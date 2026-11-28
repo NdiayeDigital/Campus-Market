@@ -9,6 +9,10 @@
 -- SANS jamais exposer les informations personnelles des acheteurs (téléphone, adresse, prix unitaire).
 -- ====================================================================================
 
+-- Colonnes additives préalables pour éviter l'erreur SQL 42703 si absentes
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN DEFAULT false;
+
 CREATE OR REPLACE FUNCTION public.get_superadmin_seller_ranking()
 RETURNS TABLE (
     id UUID,
@@ -41,7 +45,7 @@ BEGIN
             p.prenom,
             p.nom,
             p.avatar_url,
-            p.logo_url,
+            COALESCE(p.logo_url, p.avatar_url) AS logo_url,
             p.pavillon,
             p.chambre,
             COALESCE(p.is_open, true) AS is_open,

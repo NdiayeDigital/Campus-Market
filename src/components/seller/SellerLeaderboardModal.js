@@ -84,12 +84,12 @@ export function openSellerLeaderboardModal({ leaderboard = [], currentSellerId =
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
-                                <span class="px-3 py-1 rounded-full text-xs font-black ${currentSellerInfo.tier.badgeClass} border flex items-center gap-1.5 shadow-xs">
-                                    <span>${currentSellerInfo.tier.icon}</span>
-                                    <span>${currentSellerInfo.tier.name}</span>
+                                <span class="px-3 py-1 rounded-full text-xs font-black ${currentSellerInfo.tier?.badgeClass || 'bg-orange-50 text-orange-900 border-orange-300'} border flex items-center gap-1.5 shadow-xs">
+                                    <span>${currentSellerInfo.tier?.icon || '🥉'}</span>
+                                    <span>${escapeHTML(currentSellerInfo.tier?.name || 'Bronze')}</span>
                                 </span>
                                 <span class="font-heading font-black text-lg text-amber-300 tabular-nums">
-                                    ${currentSellerInfo.points} pts
+                                    ${currentSellerInfo.points || 0} pts
                                 </span>
                             </div>
                         </div>
@@ -175,8 +175,8 @@ export function openSellerLeaderboardModal({ leaderboard = [], currentSellerId =
                                             ${escapeHTML(seller.shopName)}
                                         </span>
                                         <div class="mt-2 flex items-center gap-1.5">
-                                            <span class="text-xs font-black ${seller.tier.badgeClass} px-2 py-0.5 rounded-full border">
-                                                ${seller.tier.icon} ${seller.tier.name}
+                                            <span class="text-xs font-black ${seller.tier?.badgeClass || 'bg-orange-50 text-orange-900 border-orange-300'} px-2 py-0.5 rounded-full border">
+                                                ${seller.tier?.icon || '🥉'} ${escapeHTML(seller.tier?.name || 'Bronze')}
                                             </span>
                                         </div>
                                         <span class="mt-1 font-heading font-black text-sm text-primary tabular-nums">
@@ -230,8 +230,8 @@ export function openSellerLeaderboardModal({ leaderboard = [], currentSellerId =
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-2 shrink-0">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${seller.tier.badgeClass} border hidden sm:inline-flex items-center gap-1">
-                                            ${seller.tier.icon} ${seller.tier.name}
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${seller.tier?.badgeClass || 'bg-orange-50 text-orange-900 border-orange-300'} border hidden sm:inline-flex items-center gap-1">
+                                            ${seller.tier?.icon || '🥉'} ${escapeHTML(seller.tier?.name || 'Bronze')}
                                         </span>
                                         <span class="font-heading font-black text-xs sm:text-sm text-slate-900 tabular-nums">
                                             ${seller.points} pts

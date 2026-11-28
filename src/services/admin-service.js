@@ -2050,71 +2050,151 @@ export async function fetchPushSubscribersCount() {
  * En cas d'indisponibilité, utilise le calcul SuperAdmin local direct (activeSellers + sellerStatsMap).
  * @returns {Promise<Array>}
  */
+/**
+ * Calcule une carte d'avis publics (moyenne & nombre d'avis) par seller_id.
+ * @returns {Promise<Map<string, { avgRating: number, reviewCount: number }>>}
+ */
+async function fetchSellerReviewsSummaryMap() {
+    const map = new Map();
+    try {
+        const { data, error } = await supabase
+            .from('reviews')
+            .select('seller_id, rating');
+        if (error || !Array.isArray(data)) return map;
+
+        const agg = new Map();
+        data.forEach((r) => {
+            if (!r?.seller_id) return;
+            const prev = agg.get(r.seller_id) || { sum: 0, count: 0 };
+            prev.sum += Number(r.rating) || 0;
+            prev.count += 1;
+            agg.set(r.seller_id, prev);
+        });
+
+        agg.forEach((v, k) => {
+            map.set(k, {
+                avgRating: v.count > 0 ? Number((v.sum / v.count).toFixed(1)) : 0,
+                reviewCount: v.count,
+            });
+        });
+    } catch {}
+    return map;
+}
+
+/**
+ * Construit le palier de classement à partir du score en points.
+ * @param {number} pts
+ */
+function resolveLeaderboardTier(pts = 0) {
+    if (pts >= 300) {
+        return { id: 'diamant', name: 'Diamant', icon: '💎', color: '#06b6d4', badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-300' };
+    }
+    if (pts >= 150) {
+        return { id: 'or', name: 'Or', icon: '🥇', color: '#f59e0b', badgeClass: 'bg-amber-50 text-amber-800 border-amber-300' };
+    }
+    if (pts >= 50) {
+        return { id: 'argent', name: 'Argent', icon: '🥈', color: '#64748b', badgeClass: 'bg-slate-100 text-slate-800 border-slate-300' };
+    }
+    return { id: 'bronze', name: 'Bronze', icon: '🥉', color: '#c2410c', badgeClass: 'bg-orange-50 text-orange-900 border-orange-300' };
+}
+
 export async function fetchSuperAdminLeaderboard() {
+    const reviewsMapPromise = fetchSellerReviewsSummaryMap();
+
     try {
         // 1. Appel de la RPC d'autorité SuperAdmin
-        const { data, error } = await supabase.rpc('get_superadmin_seller_ranking');
+        const [{ data, error }, reviewsMap] = await Promise.all([
+            supabase.rpc('get_superadmin_seller_ranking'),
+            reviewsMapPromise,
+        ]);
+
         if (!error && Array.isArray(data) && data.length > 0) {
-            return data.map((s, idx) => ({
-                id: s.id,
-                rank: Number(s.rank) || (idx + 1),
-                shopName: s.shop_name || `Boutique ${s.prenom || 'Marchand'}`,
-                shop_name: s.shop_name,
-                prenom: s.prenom,
-                nom: s.nom,
-                avatar_url: s.avatar_url,
-                logo_url: s.logo_url,
-                pavillon: s.pavillon,
-                chambre: s.chambre,
-                is_open: s.is_open !== false,
-                role: s.role,
-                subscription_plan: s.subscription_plan,
-                deliveredCount: Number(s.delivered_count) || 0,
-                cancelledBySellerCount: Number(s.cancelled_by_seller_count) || 0,
-                activeProducts: Number(s.active_products_count) || 0,
-                points: Number(s.points) || 0,
-                tier: {
-                    id: s.tier_id || 'bronze',
-                    name: s.tier_name || 'Bronze',
-                    icon: s.tier_icon || '🥉',
-                    color: s.tier_color || '#c2410c',
-                    badgeClass: s.tier_id === 'diamant' ? 'bg-cyan-50 text-cyan-800 border-cyan-300' :
-                                s.tier_id === 'or' ? 'bg-amber-50 text-amber-800 border-amber-300' :
-                                s.tier_id === 'argent' ? 'bg-slate-100 text-slate-800 border-slate-300' :
-                                'bg-orange-50 text-orange-900 border-orange-300',
-                },
-            }));
+            return data.map((s, idx) => {
+                const rev = reviewsMap.get(s.id) || { avgRating: 0, reviewCount: 0 };
+                return {
+                    id: s.id,
+                    rank: Number(s.rank) || (idx + 1),
+                    shopName: s.shop_name || `Boutique ${s.prenom || 'Marchand'}`,
+                    shop_name: s.shop_name,
+                    prenom: s.prenom,
+                    nom: s.nom,
+                    avatar_url: s.avatar_url,
+                    logo_url: s.logo_url || s.avatar_url || null,
+                    pavillon: s.pavillon,
+                    chambre: s.chambre,
+                    is_open: s.is_open !== false,
+                    role: s.role,
+                    subscription_plan: s.subscription_plan,
+                    deliveredCount: Number(s.delivered_count) || 0,
+                    cancelledBySellerCount: Number(s.cancelled_by_seller_count) || 0,
+                    activeProducts: Number(s.active_products_count) || 0,
+                    avgRating: rev.avgRating,
+                    reviewCount: rev.reviewCount,
+                    reviewsCount: rev.reviewCount,
+                    points: Number(s.points) || 0,
+                    tier: {
+                        id: s.tier_id || 'bronze',
+                        name: s.tier_name || 'Bronze',
+                        icon: s.tier_icon || '🥉',
+                        color: s.tier_color || '#c2410c',
+                        badgeClass: s.tier_id === 'diamant' ? 'bg-cyan-50 text-cyan-800 border-cyan-300' :
+                                    s.tier_id === 'or' ? 'bg-amber-50 text-amber-800 border-amber-300' :
+                                    s.tier_id === 'argent' ? 'bg-slate-100 text-slate-800 border-slate-300' :
+                                    'bg-orange-50 text-orange-900 border-orange-300',
+                    },
+                };
+            });
         }
     } catch (rpcErr) {
         console.warn('[AdminService] RPC get_superadmin_seller_ranking non disponible, repli local:', rpcErr);
     }
 
-    // 2. Repli résilient : Calcul via la supervision SuperAdmin
+    // 2. Repli résilient : Calcul via la supervision SuperAdmin + RPC stats publiques si RLS restreint les commandes
     try {
-        const [sellers, orders] = await Promise.all([
+        const [sellers, orders, productsRes, rpcStatsRes, reviewsMap] = await Promise.all([
             fetchActiveSellers().catch(() => []),
             fetchAllOrdersAdmin().catch(() => []),
+            supabase.from('products').select('seller_id, is_active, stock').then((r) => r.data || []).catch(() => []),
+            supabase.rpc('get_seller_stats').then((r) => (!r.error && Array.isArray(r.data) ? r.data : [])).catch(() => []),
+            reviewsMapPromise,
         ]);
 
         const statsMap = buildAllSellersStatsMap(orders);
-        const activeSellersList = (sellers || []).filter(s => s.role === 'vendeur' || s.role === 'superadmin');
+        const rpcMap = new Map();
+        (rpcStatsRes || []).forEach((st) => {
+            if (st?.seller_id) {
+                rpcMap.set(st.seller_id, {
+                    deliveredCount: Number(st.delivered_orders_count) || 0,
+                    cancelledBySellerCount: Number(st.cancelled_by_seller_count) || 0,
+                    activeProducts: Number(st.active_products_count) || 0,
+                });
+            }
+        });
+
+        const productCountMap = new Map();
+        (productsRes || []).forEach((p) => {
+            if (p?.seller_id && p.is_active !== false && p.stock !== 0) {
+                productCountMap.set(p.seller_id, (productCountMap.get(p.seller_id) || 0) + 1);
+            }
+        });
+
+        const activeSellersList = (sellers || []).filter(
+            (s) => (s.role === 'vendeur' || s.role === 'superadmin') && !s.is_suspended
+        );
 
         const rankedList = activeSellersList.map((s) => {
-            const stat = statsMap[s.id] || { deliveredCount: 0, cancelledCount: 0, cancelledBySellerCount: 0 };
-            const delivered = stat.deliveredCount || 0;
-            const cancelledBySeller = stat.cancelledBySellerCount || 0;
-            const profileBonus = (s.shop_name && s.pavillon && s.chambre) ? 5 : 0;
-            const shopBonus = (s.is_open !== false) ? 5 : 0;
-            const pts = Math.max(0, (delivered * 10) - (cancelledBySeller * 5) + profileBonus + shopBonus);
+            const stat = statsMap[s.id];
+            const rpcSt = rpcMap.get(s.id);
+            const delivered = stat ? (stat.deliveredCount || 0) : (rpcSt?.deliveredCount || 0);
+            const cancelledBySeller = stat ? (stat.cancelledBySellerCount || 0) : (rpcSt?.cancelledBySellerCount || 0);
+            const activeProducts = productCountMap.get(s.id) ?? (rpcSt?.activeProducts || 0);
+            const rev = reviewsMap.get(s.id) || { avgRating: 0, reviewCount: 0 };
 
-            let tier = { id: 'bronze', name: 'Bronze', icon: '🥉', color: '#c2410c', badgeClass: 'bg-orange-50 text-orange-900 border-orange-300' };
-            if (pts >= 300) {
-                tier = { id: 'diamant', name: 'Diamant', icon: '💎', color: '#06b6d4', badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-300' };
-            } else if (pts >= 150) {
-                tier = { id: 'or', name: 'Or', icon: '🥇', color: '#f59e0b', badgeClass: 'bg-amber-50 text-amber-800 border-amber-300' };
-            } else if (pts >= 50) {
-                tier = { id: 'argent', name: 'Argent', icon: '🥈', color: '#64748b', badgeClass: 'bg-slate-100 text-slate-800 border-slate-300' };
-            }
+            const hasCompleteProfile = Boolean(s.shop_name && (s.telephone || s.phone) && s.pavillon && s.chambre);
+            const profileBonus = hasCompleteProfile ? 5 : 0;
+            const shopBonus = (s.is_open !== false && activeProducts > 0) ? 5 : 0;
+            const pts = Math.max(0, (delivered * 10) - (cancelledBySeller * 5) + profileBonus + shopBonus);
+            const tier = resolveLeaderboardTier(pts);
 
             return {
                 id: s.id,
@@ -2123,15 +2203,18 @@ export async function fetchSuperAdminLeaderboard() {
                 prenom: s.prenom,
                 nom: s.nom,
                 avatar_url: s.avatar_url,
-                logo_url: s.logo_url,
+                logo_url: s.logo_url || s.avatar_url || null,
                 pavillon: s.pavillon,
                 chambre: s.chambre,
                 is_open: s.is_open !== false,
                 role: s.role,
                 subscription_plan: s.subscription_plan,
                 deliveredCount: delivered,
-                cancelledBySellerCount,
-                activeProducts: 0,
+                cancelledBySellerCount: cancelledBySeller,
+                activeProducts,
+                avgRating: rev.avgRating,
+                reviewCount: rev.reviewCount,
+                reviewsCount: rev.reviewCount,
                 points: pts,
                 tier,
             };
@@ -2139,7 +2222,8 @@ export async function fetchSuperAdminLeaderboard() {
 
         rankedList.sort((a, b) => {
             if (b.points !== a.points) return b.points - a.points;
-            return b.deliveredCount - a.deliveredCount;
+            if (b.deliveredCount !== a.deliveredCount) return b.deliveredCount - a.deliveredCount;
+            return b.activeProducts - a.activeProducts;
         });
 
         return rankedList.map((s, index) => ({

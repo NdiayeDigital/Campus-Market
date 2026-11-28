@@ -207,8 +207,8 @@ export function createSellerLeaderboardView({ currentSellerId, onBack, onOpenSub
                                         ${escapeHTML(seller.prenom ? `${seller.prenom} ${seller.nom || ''}`.trim() : 'Marchand')}
                                     </span>
                                     <div class="mt-2.5 flex items-center gap-1.5">
-                                        <span class="text-xs font-black ${seller.tier.badgeClass} px-2.5 py-0.5 rounded-full border">
-                                            ${seller.tier.icon} ${seller.tier.name}
+                                        <span class="text-xs font-black ${seller.tier?.badgeClass || 'bg-orange-50 text-orange-900 border-orange-300'} px-2.5 py-0.5 rounded-full border">
+                                            ${seller.tier?.icon || '🥉'} ${escapeHTML(seller.tier?.name || 'Bronze')}
                                         </span>
                                     </div>
                                     <span class="mt-2 font-heading font-black text-base text-primary tabular-nums">
@@ -245,7 +245,7 @@ export function createSellerLeaderboardView({ currentSellerId, onBack, onOpenSub
                 <div id="leaderboard-sellers-list" class="divide-y divide-slate-100 border border-slate-200/80 rounded-2xl overflow-hidden bg-slate-50/40">
                     ${leaderboard.length === 0 ? `
                         <div class="p-8 text-center text-xs sm:text-sm text-slate-500 font-medium">
-                            Aucun marchand avec pack payant actif sur la plateforme pour le moment.
+                            Aucun marchand classé disponible sur la plateforme pour le moment.
                         </div>
                     ` : leaderboard.map((seller) => {
                         const isCurrent = seller.id === currentSellerId;
@@ -276,8 +276,8 @@ export function createSellerLeaderboardView({ currentSellerId, onBack, onOpenSub
                                                     Vous
                                                 </span>
                                             ` : ''}
-                                            <span class="text-[10px] font-bold ${seller.tier.badgeClass} px-2 py-0.2 rounded-full border shrink-0">
-                                                ${seller.tier.icon} ${seller.tier.name}
+                                            <span class="text-[10px] font-bold ${seller.tier?.badgeClass || 'bg-orange-50 text-orange-900 border-orange-300'} px-2 py-0.2 rounded-full border shrink-0">
+                                                ${seller.tier?.icon || '🥉'} ${escapeHTML(seller.tier?.name || 'Bronze')}
                                             </span>
                                         </div>
                                         <div class="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 flex-wrap">
@@ -290,9 +290,9 @@ export function createSellerLeaderboardView({ currentSellerId, onBack, onOpenSub
                                                 </span>
                                             ` : ''}
                                             <span>•</span>
-                                            <span class="text-emerald-700 font-medium">${seller.deliveredCount} vente${seller.deliveredCount > 1 ? 's' : ''}</span>
+                                            <span class="text-emerald-700 font-medium">${seller.deliveredCount || 0} vente${(seller.deliveredCount || 0) > 1 ? 's' : ''}</span>
                                             <span>•</span>
-                                            <span class="text-amber-600 font-bold">★ ${seller.avgRating > 0 ? seller.avgRating.toFixed(1) : '5.0'} (${seller.reviewsCount})</span>
+                                            <span class="text-amber-600 font-bold">★ ${seller.avgRating > 0 ? seller.avgRating.toFixed(1) : '5.0'} (${seller.reviewsCount ?? seller.reviewCount ?? 0})</span>
                                         </div>
                                     </div>
                                 </div>

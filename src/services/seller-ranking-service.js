@@ -336,14 +336,53 @@ export async function fetchCampusLeaderboard({ currentSellerId = null } = {}) {
             return superAdminLeaderboard;
         }
 
-        // 2. Repli résilient : profils des marchands avec calcul sans exclusion
-        const { data: profiles } = await supabase
-            .from('profiles')
-            .select('id, role, shop_name, prenom, nom, pavillon, chambre, telephone, phone, is_open, avatar_url, logo_url, subscription_plan, subscription_expires_at, subscription_status')
-            .in('role', ['vendeur', 'superadmin']);
+        // 2. Repli résilient : profils réels (sans colonnes inexistantes phone/logo_url) + stats publiques
+        const [{ data: profiles, error: profErr }, { data: reviews }, { data: products }] = await Promise.all([
+            supabase
+                .from('profiles')
+                .select('id, role, shop_name, prenom, nom, pavillon, chambre, telephone, is_open, avatar_url, subscription_plan, subscription_expires_at, subscription_status')
+                .in('role', ['vendeur', 'superadmin']),
+            supabase.from('reviews').select('seller_id, rating'),
+            supabase.from('products').select('seller_id, is_active, stock'),
+        ]);
 
-        const allProfiles = profiles || [];
-        const leaderboard = buildSellersLeaderboard(allProfiles, [], [], {});
+        if (profErr) {
+            console.warn('[Leaderboard] Erreur lecture profils repli:', profErr.message);
+        }
+
+        const allProfiles = (profiles || []).map((p) => ({
+            ...p,
+            logo_url: p.avatar_url || null,
+        }));
+
+        const productCountsMap = new Map();
+        (products || []).forEach((prod) => {
+            if (prod?.seller_id && prod.is_active !== false && prod.stock !== 0) {
+                productCountsMap.set(prod.seller_id, (productCountsMap.get(prod.seller_id) || 0) + 1);
+            }
+        });
+
+        let syntheticOrders = [];
+        try {
+            const { data: rpcStats } = await supabase.rpc('get_seller_stats');
+            if (Array.isArray(rpcStats)) {
+                rpcStats.forEach((st) => {
+                    if (!st?.seller_id) return;
+                    const delivered = Number(st.delivered_orders_count) || 0;
+                    const cancelled = Number(st.cancelled_by_seller_count) || 0;
+                    for (let i = 0; i < delivered; i++) {
+                        syntheticOrders.push({ seller_id: st.seller_id, status: 'delivered', price: 0 });
+                    }
+                    for (let i = 0; i < cancelled; i++) {
+                        syntheticOrders.push({ seller_id: st.seller_id, status: 'cancelled', cancelled_by: 'seller', price: 0 });
+                    }
+                });
+            }
+        } catch {}
+
+        const leaderboard = buildSellersLeaderboard(allProfiles, syntheticOrders, reviews || [], productCountsMap, {
+            allowAllActive: true,
+        });
 
         if (currentSellerId) {
             const found = leaderboard.find((s) => s.id === currentSellerId);
