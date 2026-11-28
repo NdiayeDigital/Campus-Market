@@ -450,7 +450,7 @@ export function createProductManager({
         price: '',
         old_price: '',
         stock: '10',
-        category: 'restauration',
+        category: 'plats-boissons',
         description: '',
         photos: [], // Array de { file, previewUrl, compressedBlob, compressedDataUrl }
         // Getters rétrocompatibles
@@ -1573,7 +1573,7 @@ export function createProductManager({
                         price: '',
                         old_price: '',
                         stock: '10',
-                        category: 'restauration',
+                        category: 'plats-boissons',
                         description: '',
                         photos: [],
                         get imageFile() {

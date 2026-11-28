@@ -53,6 +53,20 @@ function saveLocalCachedProducts(products) {
 }
 
 /**
+ * Vide les caches mémoire et localStorage des produits/boutiques après mutation catalogue.
+ */
+export function clearProductsCache() {
+    memoryProductsCache = [];
+    memoryTopShopsCache = [];
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(PRODUCTS_CACHE_KEY);
+            localStorage.removeItem(TOPSHOPS_CACHE_KEY);
+        }
+    } catch {}
+}
+
+/**
  * Récupère les top shops depuis le cache local.
  * @returns {Array}
  */
@@ -607,6 +621,7 @@ export async function fetchProductById(productId) {
 
 export default {
     CATEGORIES,
+    clearProductsCache,
     fetchActiveProducts,
     interleaveProductsBySeller,
     fetchProductById,

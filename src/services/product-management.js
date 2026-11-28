@@ -7,12 +7,69 @@
 import { supabase } from './supabase.js';
 import { compressImage, dataURLtoBlob } from '../utils/image-compressor.js';
 import { uploadMediaFile } from './storage-service.js';
+import { clearProductsCache } from './catalog-service.js';
 import {
     computeSubscriptionStatus,
     getMaxProductsForPlan,
     SUBSCRIPTION_PLANS,
     FREE_TRIAL_CONFIG,
 } from '../config/subscription.js';
+
+const OPTIONAL_PRODUCT_COLUMNS = ['old_price', 'images', 'description'];
+
+/**
+ * Invalide les caches catalogue locaux et signale une mutation produit au reste de l'application.
+ */
+function notifyProductsChanged() {
+    clearProductsCache();
+    try {
+        if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('campus-products-changed'));
+        }
+    } catch {}
+}
+
+/**
+ * Exécute une insertion/mise à jour produit avec repli itératif si certaines colonnes optionnelles
+ * (`old_price`, `images`, `description`) ne sont pas encore migrées sur l'instance Supabase.
+ * @param {Object} payload
+ * @param {Function} runMutation
+ */
+async function executeProductMutationWithFallback(payload, runMutation) {
+    let currentPayload = { ...payload };
+    for (let attempt = 0; attempt <= OPTIONAL_PRODUCT_COLUMNS.length; attempt++) {
+        const { data, error } = await runMutation(currentPayload);
+        if (!error) {
+            return attempt > 0 && Array.isArray(payload.images)
+                ? { ...data, images: payload.images }
+                : data;
+        }
+
+        const msg = String(error.message || '');
+        const matchingCol = OPTIONAL_PRODUCT_COLUMNS.find(
+            (col) => Object.prototype.hasOwnProperty.call(currentPayload, col) && msg.includes(col)
+        );
+        const isSchemaError = error.code === '42703' || error.code === 'PGRST204' || Boolean(matchingCol);
+        if (!isSchemaError) {
+            throw error;
+        }
+
+        if (matchingCol) {
+            console.warn(`[ProductManagement] Colonne optionnelle absente (${matchingCol}), repli gracieux.`);
+            delete currentPayload[matchingCol];
+            continue;
+        }
+
+        const nextOptional = OPTIONAL_PRODUCT_COLUMNS.find((col) =>
+            Object.prototype.hasOwnProperty.call(currentPayload, col)
+        );
+        if (!nextOptional) {
+            throw error;
+        }
+        delete currentPayload[nextOptional];
+    }
+    throw new Error('Échec après repli sur les colonnes optionnelles.');
+}
 
 const STORAGE_BUCKET = 'product-images';
 
@@ -254,35 +311,15 @@ export async function createProduct({
     }
 
     try {
-        const { data, error } = await supabase
-            .from('products')
-            .insert([productPayload])
-            .select()
-            .single();
-
-        if (error) {
-            // Repli gracieux si la colonne images ou description n'a pas encore été créée en base
-            if (error.message && (error.message.includes('images') || error.message.includes('description'))) {
-                console.warn('[ProductManagement] Colonnes optionnelles absentes en base, repli gracieux:', error.message);
-                const fallbackPayload = { ...productPayload };
-                if (error.message.includes('images')) delete fallbackPayload.images;
-                if (error.message.includes('description')) delete fallbackPayload.description;
-
-                const { data: fbData, error: fbErr } = await supabase
-                    .from('products')
-                    .insert([fallbackPayload])
-                    .select()
-                    .single();
-                if (fbErr) throw fbErr;
-                return {
-                    ...fbData,
-                    images: uploadedUrls,
-                };
-            }
-            throw error;
-        }
-
-        return data;
+        const created = await executeProductMutationWithFallback(productPayload, (payloadToSend) =>
+            supabase
+                .from('products')
+                .insert([payloadToSend])
+                .select()
+                .single()
+        );
+        notifyProductsChanged();
+        return created;
     } catch (err) {
         if (err.message && err.message.includes('row-level security policy')) {
             throw new Error("Publication non autorisée : votre compte n'a pas les droits nécessaires ou votre session a expiré. Veuillez vous reconnecter avec un compte vendeur validé ou administrateur.");
@@ -361,36 +398,16 @@ export async function updateProduct({
     }
 
     try {
-        const { data, error } = await supabase
-            .from('products')
-            .update(updates)
-            .eq('id', productId)
-            .select()
-            .single();
-
-        if (error) {
-            if (error.message && (error.message.includes('images') || error.message.includes('description'))) {
-                console.warn('[ProductManagement] Colonnes optionnelles absentes lors de la mise à jour, repli:', error.message);
-                const fallbackUpdates = { ...updates };
-                if (error.message.includes('images')) delete fallbackUpdates.images;
-                if (error.message.includes('description')) delete fallbackUpdates.description;
-
-                const { data: fbData, error: fbErr } = await supabase
-                    .from('products')
-                    .update(fallbackUpdates)
-                    .eq('id', productId)
-                    .select()
-                    .single();
-                if (fbErr) throw fbErr;
-                return {
-                    ...fbData,
-                    images: updates.images || fbData?.images || [],
-                };
-            }
-            throw error;
-        }
-
-        return data;
+        const updated = await executeProductMutationWithFallback(updates, (updatesToSend) =>
+            supabase
+                .from('products')
+                .update(updatesToSend)
+                .eq('id', productId)
+                .select()
+                .single()
+        );
+        notifyProductsChanged();
+        return updated;
     } catch (err) {
         if (err.message && err.message.includes('row-level security policy')) {
             throw new Error("Modification non autorisée : vous ne pouvez modifier que les produits de votre propre boutique.");
@@ -448,6 +465,7 @@ export async function updateProductStock(productId, newStock) {
         }
         throw new Error(`Impossible de mettre à jour le stock: ${error.message}`);
     }
+    notifyProductsChanged();
     return data;
 }
 
@@ -479,6 +497,7 @@ export async function deleteProduct(productId) {
         }
         throw new Error(`Impossible de supprimer le produit: ${error.message}`);
     }
+    notifyProductsChanged();
     return true;
 }
 

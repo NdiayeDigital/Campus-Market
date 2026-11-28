@@ -1347,9 +1347,9 @@ export function createSellerDashboard({
                 onTabChange: (tab) => {
                     switchSubTab(tab);
                 },
-                onProductChanged: () => {
+                onProductChanged: async () => {
+                    await loadData(true);
                     switchSubTab('products');
-                    loadData(true);
                 },
                 onOpenSubscription: openSubscriptionHandler,
             });

@@ -28,6 +28,7 @@ import { getCurrentSeller, confirmSubscriptionPayment, registerPendingSubscripti
 import { supabase } from './services/supabase.js';
 import { cartStore } from './services/cart-store.js';
 import {
+    clearProductsCache,
     fetchActiveProducts,
     fetchProductById,
     searchProducts,
@@ -426,6 +427,12 @@ async function initApp() {
     appEl.appendChild(rootWrapper);
 
     let activeDashboardEl = null;
+    let catalogNeedsRefresh = false;
+
+    window.addEventListener('campus-products-changed', () => {
+        clearProductsCache();
+        catalogNeedsRefresh = true;
+    });
 
     async function openSellerFlow() {
         if (appState.currentSeller) {
@@ -579,6 +586,10 @@ async function initApp() {
             if (bottomNavComponent) bottomNavComponent.setHidden(false);
             setCatalogSEO(appState.currentCategory, appState.searchQuery);
             renderCatalogView();
+            if (catalogNeedsRefresh) {
+                catalogNeedsRefresh = false;
+                reloadProducts();
+            }
         }
     }
 
