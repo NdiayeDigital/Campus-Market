@@ -6,12 +6,19 @@ dist/
 build/
 .cache/
 
-# Variables d'environnement
+# Variables d'environnement (bloquer tout .env* sauf le modèle)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Sauvegardes, exports PII et dumps BDD
 backups/
+backups/*
 *.backup.json
+*.backup.sql
+*.dump.json
+*.dump.sql
+*.sql.bak
 
 # Logs
 npm-debug.log*
@@ -21,7 +28,8 @@ yarn-error.log*
 # Fichiers système & IDE
 .DS_Store
 Thumbs.db
-.vscode/
+.vscode/*
+!.vscode/launch.json
 .idea/
 *.swp
 *.swo
