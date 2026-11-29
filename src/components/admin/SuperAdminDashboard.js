@@ -138,7 +138,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         const [resAds, resStudent] = await Promise.all([
             supabase
                 .from('advertisements')
-                .select('*, seller:seller_id(prenom, nom, telephone, business_name)')
+                .select('*, seller:seller_id(prenom, nom, telephone, shop_name)')
                 .order('created_at', { ascending: false }),
             supabase
                 .from('student_announcements')
@@ -4488,7 +4488,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             const studentFullName = isStudent ? `${ad.student_prenom || ''} ${ad.student_nom || ''}`.trim() : '';
                             const sellerName = ad.seller ? `${ad.seller.prenom || ''} ${ad.seller.nom || ''}`.trim() : 'Vendeur';
                             const sellerPhone = ad.seller?.telephone || '';
-                            const sellerShop = ad.seller?.business_name || '';
+                            const sellerShop = ad.seller?.shop_name || '';
                             const createdDate = ad.created_at ? new Date(ad.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
                             const isPending = ad.status === 'a_valider' || ad.status === 'paiement_en_attente';
                             const durationDays = isStudent ? 5 : (ad.duration_days || 7);

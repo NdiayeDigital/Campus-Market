@@ -21,6 +21,9 @@ assert.ok(!publicReadPolicy.includes("'paiement_en_attente'"), 'Les annonces en 
 const adminSrc = fs.readFileSync('src/components/admin/SuperAdminDashboard.js', 'utf8');
 assert.ok(adminSrc.includes('if (resStudent.error) throw resStudent.error;'), 'SuperAdminDashboard doit faire remonter les erreurs RLS de student_announcements');
 assert.ok(!adminSrc.includes(".catch(() => ({ data: [] }))"), 'SuperAdminDashboard ne doit pas masquer les erreurs de lecture des annonces étudiantes');
+assert.ok(adminSrc.includes('seller:seller_id(prenom, nom, telephone, shop_name)'), 'La jointure vendeur doit utiliser la colonne profiles.shop_name');
+assert.ok(adminSrc.includes('ad.seller?.shop_name'), 'La fiche annonce admin doit afficher le nom de boutique depuis profiles.shop_name');
+assert.ok(!adminSrc.includes('business_name'), 'La page admin ne doit pas référencer la colonne profiles.business_name inexistante');
 console.assert(adminSrc.includes("sa.status !== 'paiement_en_attente' || sa.payment_status === 'paid'"), 'SuperAdminDashboard.fetchAds ne doit afficher que les annonces payées');
 console.assert(adminSrc.includes('Lancer dans le carrousel'), 'SuperAdminDashboard doit proposer le bouton Lancer dans le carrousel');
 console.assert(adminSrc.includes("status: 'validee'"), 'SuperAdminDashboard doit mettre à jour student_announcements avec le statut validee');
