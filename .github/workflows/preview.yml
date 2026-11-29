@@ -36,6 +36,19 @@ jobs:
       - name: Installer Vercel CLI
         run: npm install --global vercel@latest
 
+      - name: Normaliser les identifiants Vercel
+        shell: bash
+        run: |
+          for name in VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            value="${!name//$'\r'/}"
+            value="${value//$'\n'/}"
+            if [[ -z "$value" ]]; then
+              echo "::error::$name is empty"
+              exit 1
+            fi
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done
+
       - name: Récupérer les variables Preview Vercel
         run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
 
