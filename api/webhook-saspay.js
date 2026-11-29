@@ -353,6 +353,32 @@ export function createWebhookHandler(deps = {}) {
                 }
 
                 if (targetAdId) {
+                    // 1. Vérifier si c'est une annonce étudiante (student_announcements) -> passe à 'a_valider' + 'paid' pour lancement carrousel par l'admin
+                    try {
+                        const { data: studentAd } = await supabase
+                            .from('student_announcements')
+                            .select('id')
+                            .eq('id', targetAdId)
+                            .maybeSingle();
+
+                        if (studentAd?.id) {
+                            await supabase
+                                .from('student_announcements')
+                                .update({
+                                    status: 'a_valider',
+                                    payment_status: 'paid',
+                                    txn_ref: transactionId,
+                                    payment_operator: 'SasPay',
+                                    paid_at: nowIso,
+                                    updated_at: nowIso,
+                                })
+                                .eq('id', studentAd.id);
+                        }
+                    } catch (studentAdErr) {
+                        console.warn('[SasPay Webhook] Vérification student_announcements ignorée :', studentAdErr.message);
+                    }
+
+                    // 2. Compatibilité advertisements
                     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
                     const { error: adErr } = await supabase
                         .from('advertisements')
