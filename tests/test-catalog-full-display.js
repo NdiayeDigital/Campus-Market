@@ -13,6 +13,27 @@ import { fetchActiveProducts, searchProducts, interleaveProductsBySeller, CATEGO
 
 console.log('🧪 Démarrage des tests : Affichage complet du catalogue sans limite...\n');
 
+// 0. Catégories produit visibles dans les filtres et formulaires partagés
+const expectedNewCategories = [
+    { id: 'beaute-soins', label: 'Beauté & Soins' },
+    { id: 'epicerie-boissons', label: 'Épicerie & Boissons' },
+    { id: 'hightech-electronique', label: 'High-Tech & Électronique' },
+    { id: 'livres-polycopies', label: 'Livres & Polycopies' },
+    { id: 'sports-loisirs', label: 'Sports & Loisirs' },
+];
+for (const category of expectedNewCategories) {
+    assert.ok(
+        CATEGORIES.some((existing) => existing.id === category.id && existing.label === category.label),
+        `La catégorie produit ${category.label} doit exister`
+    );
+}
+assert.equal(
+    new Set(CATEGORIES.map((category) => category.id)).size,
+    CATEGORIES.length,
+    'Chaque catégorie produit doit avoir un identifiant unique'
+);
+console.log('✅ [Nouvelles catégories] Les cinq catégories sont disponibles avec des identifiants uniques !');
+
 // 1. Contrôle de fetchActiveProducts sans limite
 console.log('--- 1. Récupération complète du catalogue ---');
 const allProducts = await fetchActiveProducts({ category: 'all' });

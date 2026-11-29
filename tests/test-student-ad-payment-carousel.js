@@ -19,10 +19,18 @@ assert.ok(publicReadPolicy.includes("status = 'validee'"), 'La lecture publique 
 assert.ok(!publicReadPolicy.includes("'paiement_en_attente'"), 'Les annonces en attente ne doivent pas devenir publiquement lisibles');
 
 const adminSrc = fs.readFileSync('src/components/admin/SuperAdminDashboard.js', 'utf8');
+assert.ok(adminSrc.includes('if (resStudent.error) throw resStudent.error;'), 'SuperAdminDashboard doit faire remonter les erreurs RLS de student_announcements');
+assert.ok(!adminSrc.includes(".catch(() => ({ data: [] }))"), 'SuperAdminDashboard ne doit pas masquer les erreurs de lecture des annonces étudiantes');
 console.assert(adminSrc.includes("sa.status !== 'paiement_en_attente' || sa.payment_status === 'paid'"), 'SuperAdminDashboard.fetchAds ne doit afficher que les annonces payées');
 console.assert(adminSrc.includes('Lancer dans le carrousel'), 'SuperAdminDashboard doit proposer le bouton Lancer dans le carrousel');
 console.assert(adminSrc.includes("status: 'validee'"), 'SuperAdminDashboard doit mettre à jour student_announcements avec le statut validee');
 console.assert(adminSrc.includes('carousel_slides'), 'SuperAdminDashboard doit insérer l annonce dans carousel_slides');
+
+const adminSelectMigration = fs.readFileSync('database/migration_student_announcements_admin_select.sql', 'utf8');
+assert.ok(adminSelectMigration.includes('GRANT SELECT ON TABLE public.student_announcements TO authenticated'), 'La migration doit accorder SELECT aux utilisateurs authentifiés');
+assert.ok(adminSelectMigration.includes('CREATE POLICY "SuperAdmin Read Student Announcements"'), 'La migration doit créer la politique de lecture admin');
+assert.ok(adminSelectMigration.includes('public.is_super_admin(auth.uid())'), 'La lecture complète doit rester limitée aux superadmins');
+assert.ok(!adminSelectMigration.includes('TO anon'), 'La migration ne doit pas élargir les permissions de lecture anonymes');
 
 const webhookSrc = fs.readFileSync('api/webhook-saspay.js', 'utf8');
 console.assert(webhookSrc.includes("from('student_announcements')"), 'webhook-saspay.js doit supporter la confirmation de paiement sur student_announcements');

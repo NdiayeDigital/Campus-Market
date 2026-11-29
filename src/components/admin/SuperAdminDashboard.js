@@ -135,51 +135,49 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
 
 
     async function fetchAds() {
-        try {
-            const [resAds, resStudent] = await Promise.all([
-                supabase
-                    .from('advertisements')
-                    .select('*, seller:seller_id(prenom, nom, telephone, business_name)')
-                    .order('created_at', { ascending: false }),
-                supabase
-                    .from('student_announcements')
-                    .select('*')
-                    .order('created_at', { ascending: false })
-                    .catch(() => ({ data: [] })),
-            ]);
+        const [resAds, resStudent] = await Promise.all([
+            supabase
+                .from('advertisements')
+                .select('*, seller:seller_id(prenom, nom, telephone, business_name)')
+                .order('created_at', { ascending: false }),
+            supabase
+                .from('student_announcements')
+                .select('*')
+                .order('created_at', { ascending: false }),
+        ]);
 
-            const adsList = resAds?.data || [];
-            const studentAdsList = (resStudent?.data || [])
-                // L'admin ne reçoit dans sa page Annonces que les annonces dont le paiement est confirmé (ou historiques déjà traitées)
-                .filter((sa) => sa.status !== 'paiement_en_attente' || sa.payment_status === 'paid')
-                .map((sa) => ({
-                    id: sa.id,
-                    title: sa.title || `Annonce ${sa.prenom || ''} ${sa.nom || ''}`.trim(),
-                    content: sa.description
-                        ? sa.description
-                        : `Annonce étudiante de ${sa.prenom || ''} ${sa.nom || ''} (${sa.student_email})`,
-                    image_url: sa.image_url,
-                    amount: sa.amount || 250,
-                    status: sa.status || 'a_valider',
-                    is_student_ad: true,
-                    student_nom: sa.nom,
-                    student_prenom: sa.prenom,
-                    student_email: sa.student_email,
-                    telephone: sa.telephone || '',
-                    txn_ref: sa.txn_ref || '',
-                    payment_operator: sa.payment_operator || 'SasPay',
-                    payment_status: sa.payment_status || 'paid',
-                    paid_at: sa.paid_at || null,
-                    carousel_slide_id: sa.carousel_slide_id || null,
-                    duration_days: sa.duration_days || 5,
-                    payment_link: sa.payment_link,
-                    created_at: sa.created_at,
-                }));
+        if (resAds.error) throw resAds.error;
+        if (resStudent.error) throw resStudent.error;
 
-            return [...studentAdsList, ...adsList];
-        } catch {
-            return [];
-        }
+        const adsList = resAds.data || [];
+        const studentAdsList = (resStudent.data || [])
+            // L'admin ne reçoit dans sa page Annonces que les annonces dont le paiement est confirmé (ou historiques déjà traitées)
+            .filter((sa) => sa.status !== 'paiement_en_attente' || sa.payment_status === 'paid')
+            .map((sa) => ({
+                id: sa.id,
+                title: sa.title || `Annonce ${sa.prenom || ''} ${sa.nom || ''}`.trim(),
+                content: sa.description
+                    ? sa.description
+                    : `Annonce étudiante de ${sa.prenom || ''} ${sa.nom || ''} (${sa.student_email})`,
+                image_url: sa.image_url,
+                amount: sa.amount || 250,
+                status: sa.status || 'a_valider',
+                is_student_ad: true,
+                student_nom: sa.nom,
+                student_prenom: sa.prenom,
+                student_email: sa.student_email,
+                telephone: sa.telephone || '',
+                txn_ref: sa.txn_ref || '',
+                payment_operator: sa.payment_operator || 'SasPay',
+                payment_status: sa.payment_status || 'paid',
+                paid_at: sa.paid_at || null,
+                carousel_slide_id: sa.carousel_slide_id || null,
+                duration_days: sa.duration_days || 5,
+                payment_link: sa.payment_link,
+                created_at: sa.created_at,
+            }));
+
+        return [...studentAdsList, ...adsList];
     }
 
     async function loadAdminData() {

@@ -178,6 +178,11 @@ export const CATEGORIES = [
     { id: 'vetements', label: 'Vêtements', icon: 'fa-shirt' },
     { id: 'bijoux-accessoires', label: 'Bijoux & Accessoires', icon: 'fa-gem' },
     { id: 'fournitures', label: 'Fournitures & Tech', icon: 'fa-book' },
+    { id: 'beaute-soins', label: 'Beauté & Soins', icon: 'fa-spa' },
+    { id: 'epicerie-boissons', label: 'Épicerie & Boissons', icon: 'fa-basket-shopping' },
+    { id: 'hightech-electronique', label: 'High-Tech & Électronique', icon: 'fa-laptop' },
+    { id: 'livres-polycopies', label: 'Livres & Polycopies', icon: 'fa-book-open' },
+    { id: 'sports-loisirs', label: 'Sports & Loisirs', icon: 'fa-futbol' },
     { id: 'services', label: 'Services Campus', icon: 'fa-handshake' },
     { id: 'autres', label: 'Autres', icon: 'fa-box' },
 ];
