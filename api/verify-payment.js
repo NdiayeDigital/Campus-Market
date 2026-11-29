@@ -6,9 +6,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://fqulqgdjusfzhcjpvyay.supabase.co';
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
-const SASPAY_SECRET_KEY = process.env.SASPAY_SECRET_KEY;
+const DEFAULT_SUPABASE_URL = 'https://fqulqgdjusfzhcjpvyay.supabase.co';
 
 /**
  * Correspondances et alias commerciaux vers les clés techniques en base.
@@ -78,12 +76,16 @@ export default async function handler(req, res) {
         const expiresAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
         const nowIso = new Date().toISOString();
 
-        if (!SUPABASE_SERVICE_ROLE_KEY) {
+        const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL;
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        const saspaySecretKey = process.env.SASPAY_SECRET_KEY;
+
+        if (!serviceRoleKey) {
             console.error('[Verify Payment] Clé SUPABASE_SERVICE_ROLE_KEY manquante.');
             return res.status(500).json({ error: 'Configuration serveur incomplète (SUPABASE_SERVICE_ROLE_KEY manquant).' });
         }
 
-        const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        const supabase = createClient(supabaseUrl, serviceRoleKey, {
             auth: { persistSession: false },
         });
 
@@ -161,12 +163,12 @@ export default async function handler(req, res) {
         }
 
         // 2. Interrogation directe de l'API SasPay en temps réel
-        if (SASPAY_SECRET_KEY && SASPAY_SECRET_KEY.startsWith('sk_')) {
+        if (saspaySecretKey && saspaySecretKey.startsWith('sk_')) {
             try {
                 // Tentative via l'endpoint de vérification de paiement SasPay
                 const saspayRes = await fetch(`https://api.saspay.me/api/v1/payments/${sessionId}/verify/`, {
                     headers: {
-                        'Authorization': `Bearer ${SASPAY_SECRET_KEY}`,
+                        'Authorization': `Bearer ${saspaySecretKey}`,
                     },
                 });
 
@@ -257,7 +259,7 @@ export default async function handler(req, res) {
                         // Marquer la transaction comme réussie
                         await supabase.from('seller_payments').upsert({
                             seller_id: sellerId,
-                            amount: validPlan === 'pro' ? 2500 : 1500,
+                            amount: validPlan === 'pro' ? 2000 : 1000,
                             currency: 'XOF',
                             plan: validPlan,
                             operator: operator === 'om' ? 'om' : 'wave',

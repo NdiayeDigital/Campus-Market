@@ -28,9 +28,9 @@ Application web progressive (PWA) e-commerce conçue sur mesure pour la communau
 
 | Rôle | Identifiant / Email | Mot de passe | Accès Direct | Fonctionnalités Clés |
 | :--- | :--- | :--- | :--- | :--- |
-| 🛡️ **SuperAdmin** | `admin@univ-thies.sn` | `AdminPasser123!` | [/#admin](file:///home/mass/Documents/docs/projets/Campus-Market/#admin) *(Route secrète)* | KPI financiers réels, modération produits, arbitrage de litiges, gestion des lieux de livraison |
-| 🏪 **Vendeur Actif** | `fatou.sow@univ-thies.sn` | `Passer123!` | Menu Header ou `/#seller` | Alertes sonores temps réel, gestion & édition de produits, statut de commande |
-| ⏳ **Vendeur En Attente** | `moussa.fall@univ-thies.sn` | `Passer123!` | `/#seller` | Compte candidat en attente d'approbation par le SuperAdmin |
+| 🛡️ **SuperAdmin** | `admin-staging@univ-thies.sn` | *Généré via `npm run staging:local:seed`* | [/#admin](file:///home/mass/Documents/docs/projets/Campus-Market/#admin) *(Route secrète)* | KPI financiers réels, modération produits, arbitrage de litiges, gestion des lieux de livraison |
+| 🏪 **Vendeur Actif** | `vendeur-demo@univ-thies.sn` | *Compte créé en Staging Docker local* | Menu Header ou `/#seller` | Alertes sonores temps réel, gestion & édition de produits, statut de commande |
+| ⏳ **Vendeur En Attente** | `candidat-demo@univ-thies.sn` | *Compte créé en Staging Docker local* | `/#seller` | Compte candidat en attente d'approbation par le SuperAdmin |
 | 🎓 **Acheteur Étudiant** | *Aucun compte requis* | *Accès direct* | `/` | Achat direct sans compte, suivi `#CMD-XXXX`, WhatsApp vendeur, avis 1-5 étoiles |
 
 ---

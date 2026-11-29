@@ -1,0 +1,65 @@
+name: Sauvegarde Quotidienne Supabase (T1)
+
+on:
+  schedule:
+    # Tous les jours à 03h00 UTC (03h00 Dakar, hors heures de pointe campus)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      label:
+        description: 'Libellé optionnel (ex: pre-t2-codes-reduction)'
+        required: false
+        default: 'manual'
+
+jobs:
+  backup:
+    name: Export complet Supabase
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Exécuter la sauvegarde logique complète
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RAW_LABEL: ${{ github.event.inputs.label || 'daily' }}
+        run: |
+          STAMP=$(date -u +"%Y%m%d-%H%M%S")
+          SAFE_LABEL=$(printf '%s' "$RAW_LABEL" | tr -cd 'a-zA-Z0-9_-')
+          if [ -z "$SAFE_LABEL" ]; then
+            SAFE_LABEL="daily"
+          fi
+          node scripts/backup-db.js --out="backups/backup_${SAFE_LABEL}_${STAMP}.json"
+
+      - name: Vérifier l'intégrité SHA-256 du fichier JSON généré
+        run: |
+          node -e "
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const files = fs.readdirSync('backups').filter(f => f.startsWith('backup_') && f.endsWith('.json'));
+            if (files.length === 0) throw new Error('Aucun fichier de sauvegarde généré.');
+            const latest = 'backups/' + files.sort().pop();
+            const parsed = JSON.parse(fs.readFileSync(latest, 'utf8'));
+            const expectedHash = parsed.metadata?.sha256;
+            if (!expectedHash) throw new Error('SHA-256 manquant dans le backup.');
+            const actualHash = crypto.createHash('sha256').update(JSON.stringify(parsed.tables)).digest('hex');
+            if (actualHash !== expectedHash) throw new Error('Empreinte SHA-256 invalide !');
+            console.log('Backup vérifié (SHA-256 OK) :', latest, parsed.metadata.counts);
+          "
+
+      - name: Archiver l'artefact privé (30 jours)
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ github.run_number }}
+          path: backups/backup_*.json
+          retention-days: 30
