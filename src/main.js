@@ -5,6 +5,7 @@
  */
 
 import './index.css';
+import { inject } from '@vercel/analytics';
 import { createHeader } from './components/Header.js';
 import { createCategoryChips } from './components/CategoryChips.js';
 import { createProductCard } from './components/ProductCard.js';
@@ -1323,6 +1324,11 @@ async function initApp() {
             renderCatalogView();
         }
     }
+}
+
+// Initialisation Vercel Web Analytics
+if (typeof window !== 'undefined') {
+    inject();
 }
 
 // Lancement au chargement du DOM
