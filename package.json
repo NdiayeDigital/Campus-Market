@@ -27,5 +27,8 @@
     "@supabase/supabase-js": "^2.116.0",
     "@vercel/analytics": "^2.0.1",
     "web-push": "^3.6.7"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
   }
 }
