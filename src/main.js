@@ -21,10 +21,13 @@ import { createSellerLeaderboardView } from './components/seller/SellerLeaderboa
 import { createStudentAdView, createStudentAdCtaBanner } from './components/StudentAdView.js';
 import { fetchCarouselSlides, fetchPartners } from './services/admin-service.js';
 import { createSellerAuthModal } from './components/seller/SellerAuthModal.js';
+import { createBuyerAuthModal } from './components/BuyerAuthModal.js';
+import { createUserProfileView } from './components/UserProfileView.js';
 import { createForcePasswordChangeModal } from './components/seller/ForcePasswordChangeModal.js';
 import { createSellerShowcase } from './components/seller/SellerShowcase.js';
 import { createSellerProfileView } from './components/seller/SellerProfileView.js';
 import { getCurrentSeller, confirmSubscriptionPayment, registerPendingSubscriptionReturn } from './services/seller-service.js';
+import { getCurrentUserSession, LOCAL_USER_CACHE_KEY } from './services/buyer-service.js';
 import { supabase } from './services/supabase.js';
 import { cartStore } from './services/cart-store.js';
 import {
@@ -56,12 +59,22 @@ try {
     initialCachedSeller = null;
 }
 
+// Récupération synchrone immédiate du profil utilisateur en cache
+let initialCachedUser = null;
+try {
+    const rawUser = localStorage.getItem(LOCAL_USER_CACHE_KEY);
+    if (rawUser) initialCachedUser = JSON.parse(rawUser);
+} catch {
+    initialCachedUser = null;
+}
+
 // État local de l'application
 const appState = {
     currentCategory: 'all',
     searchQuery: '',
     currentView: 'catalog', // 'catalog' | 'orders' | 'seller' | 'admin'
     currentSeller: initialCachedSeller,
+    currentUser: initialCachedUser || initialCachedSeller,
     products: [],
     allProducts: [],
     topShops: [],
@@ -82,53 +95,98 @@ async function initApp() {
     let categoryChipsComponent = null;
     let bottomNavComponent = null;
 
-    // Validation asynchrone continue de la session auprès de Supabase sans déconnexion intempestive
-    getCurrentSeller()
-        .then((existingSeller) => {
-            if (existingSeller && existingSeller.profile && (existingSeller.profile.role === 'vendeur' || existingSeller.profile.role === 'superadmin')) {
-                appState.currentSeller = existingSeller.profile;
-                headerComponent?.updateSellerState?.(existingSeller.profile);
-                bottomNavComponent?.setSeller?.(existingSeller.profile);
-                try {
-                    localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(existingSeller.profile));
-                } catch {}
+    // Validation asynchrone continue de la session utilisateur (acheteur, vendeur ou superadmin)
+    getCurrentUserSession()
+        .then((sessionData) => {
+            if (sessionData?.profile) {
+                appState.currentUser = sessionData.profile;
+                headerComponent?.updateSellerState?.(sessionData.profile);
+                bottomNavComponent?.setSeller?.(sessionData.profile);
+                if (sessionData.profile.role === 'vendeur' || sessionData.profile.role === 'superadmin') {
+                    appState.currentSeller = sessionData.profile;
+                    try {
+                        localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(sessionData.profile));
+                    } catch {}
+                }
+            } else {
+                appState.currentUser = null;
             }
         })
         .catch((err) => {
-            console.warn('[Main] Session vendeur non bloquante:', err);
+            console.warn('[Main] Session utilisateur non bloquante:', err);
         });
 
     // Écouteur réactif des événements d'authentification Supabase (évite toute déconnexion intempestive)
     supabase.auth.onAuthStateChange((event, session) => {
         if (event === 'SIGNED_OUT') {
             appState.currentSeller = null;
+            appState.currentUser = null;
             headerComponent?.updateSellerState?.(null);
             bottomNavComponent?.setSeller?.(null);
             try {
                 localStorage.removeItem(LOCAL_SELLER_KEY);
+                localStorage.removeItem(LOCAL_USER_CACHE_KEY);
             } catch {}
             if (appState.currentView === 'seller' || appState.currentView === 'profile') {
                 navigateToView('catalog');
                 showToast('Déconnecté de votre espace marchand.', 'info');
             }
         } else if (session?.user && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED')) {
-            getCurrentSeller().then((res) => {
+            getCurrentUserSession().then((res) => {
                 if (res?.profile) {
-                    appState.currentSeller = res.profile;
+                    appState.currentUser = res.profile;
                     headerComponent?.updateSellerState?.(res.profile);
                     bottomNavComponent?.setSeller?.(res.profile);
-                    try {
-                        localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(res.profile));
-                    } catch {}
+                    if (res.profile.role === 'vendeur' || res.profile.role === 'superadmin') {
+                        appState.currentSeller = res.profile;
+                        try {
+                            localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(res.profile));
+                        } catch {}
+                    }
                 }
             }).catch(() => {});
         }
     });
 
     // 1. Modales globales
+    const buyerAuthModalController = createBuyerAuthModal({
+        onAuthenticated: ({ profile }) => {
+            appState.currentUser = profile;
+            headerComponent?.updateSellerState?.(profile);
+            bottomNavComponent?.setSeller?.(profile);
+            if (profile && (profile.role === 'vendeur' || profile.role === 'superadmin')) {
+                appState.currentSeller = profile;
+                try {
+                    localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(profile));
+                } catch {}
+            }
+            showToast(`Bienvenue ${profile?.prenom || 'sur Campus Market'} !`, 'success');
+        },
+    });
+
     const cartModalController = createCartModal({
-        onProceedToCheckout: () => {
-            checkoutModalController.open();
+        onProceedToCheckout: async () => {
+            let activeProfile = appState.currentUser;
+            if (!activeProfile) {
+                const sessionRes = await getCurrentUserSession();
+                if (sessionRes?.profile) {
+                    activeProfile = sessionRes.profile;
+                    appState.currentUser = activeProfile;
+                }
+            }
+
+            if (!activeProfile) {
+                buyerAuthModalController.open({
+                    tab: 'register',
+                    message: 'Inscription obligatoire : créez votre compte étudiant (@univ-thies.sn) ou connectez-vous pour finaliser votre commande.',
+                    onSuccess: ({ profile }) => {
+                        checkoutModalController.open(profile);
+                    },
+                });
+                return;
+            }
+
+            checkoutModalController.open(activeProfile);
         },
     });
 
@@ -204,6 +262,7 @@ async function initApp() {
     });
 
     document.body.appendChild(cartModalController.element);
+    document.body.appendChild(buyerAuthModalController.element);
     document.body.appendChild(checkoutModalController.element);
     document.body.appendChild(sellerAuthModalController.element);
     document.body.appendChild(forcePasswordChangeModalController.element);
@@ -251,7 +310,7 @@ async function initApp() {
             navigateToView('orders');
         },
         onOpenSeller: () => {
-            openSellerFlow();
+            navigateToView('profile');
         },
         onOpenProfile: () => {
             navigateToView('profile');
@@ -259,7 +318,7 @@ async function initApp() {
     });
 
     rootWrapper.appendChild(headerComponent);
-    headerComponent.updateSellerState?.(appState.currentSeller);
+    headerComponent.updateSellerState?.(appState.currentUser);
 
     // 3. Barre de sélection de catégorie (Chips)
     categoryChipsComponent = createCategoryChips({
@@ -366,7 +425,7 @@ async function initApp() {
     const existingNav = document.getElementById('app-navigation-container');
     if (existingNav) existingNav.remove();
     document.body.appendChild(bottomNavComponent);
-    bottomNavComponent.setSeller?.(appState.currentSeller);
+    bottomNavComponent.setSeller?.(appState.currentUser);
 
     // 7. Footer (Plein écran fluide aligné avec la sidebar)
     const footerEl = document.createElement('footer');
@@ -387,7 +446,7 @@ async function initApp() {
                 <div class="hidden sm:flex items-center gap-5 text-slate-600 font-medium flex-wrap justify-center">
                     <button id="footer-link-catalog" class="hover:text-primary transition-colors cursor-pointer">Offres</button>
                     <button id="footer-link-orders" class="hover:text-primary transition-colors cursor-pointer">Mes commandes</button>
-                    <button id="footer-link-seller" class="hover:text-amber-700 text-amber-900 font-semibold transition-colors cursor-pointer">Espace Vendeur</button>
+                    <button id="footer-link-seller" class="hover:text-primary text-slate-700 font-semibold transition-colors cursor-pointer">Mon Profil / Devenir Vendeur</button>
                     <a href="${SUPPORT_CONFIG.whatsappUrl}" target="_blank" rel="noopener" class="text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1 cursor-pointer">
                         <i class="fa-brands fa-whatsapp text-sm"></i> Aide & Support (${SUPPORT_CONFIG.phoneDisplay})
                     </a>
@@ -418,7 +477,7 @@ async function initApp() {
 
     footerEl.querySelector('#footer-link-catalog')?.addEventListener('click', () => navigateToView('catalog'));
     footerEl.querySelector('#footer-link-orders')?.addEventListener('click', () => navigateToView('orders'));
-    footerEl.querySelector('#footer-link-seller')?.addEventListener('click', openSellerFlow);
+    footerEl.querySelector('#footer-link-seller')?.addEventListener('click', () => navigateToView('profile'));
     footerEl.querySelector('#footer-link-about')?.addEventListener('click', () => navigateToView('about'));
     footerEl.querySelector('#footer-link-terms')?.addEventListener('click', () => navigateToView('terms'));
     footerEl.querySelector('#footer-link-privacy')?.addEventListener('click', () => navigateToView('privacy'));
@@ -653,9 +712,58 @@ async function initApp() {
         mainContentEl.appendChild(studentAdEl);
     }
 
-    // Rendu du Profil Vendeur (redirigé vers l'espace vendeur unifié avec le sous-onglet profil)
+    // Rendu de la page unifiée Profil & Paramètres (Acheteur, Visiteur ou Vendeur)
     async function renderProfileView() {
-        return renderSellerView('profile');
+        let activeProfile = appState.currentUser;
+        if (!activeProfile) {
+            try {
+                const sessionRes = await getCurrentUserSession();
+                if (sessionRes?.profile) {
+                    activeProfile = sessionRes.profile;
+                    appState.currentUser = activeProfile;
+                }
+            } catch {}
+        }
+
+        mainContentEl.innerHTML = '';
+        const profileEl = createUserProfileView({
+            profile: activeProfile,
+            onOpenAuth: () => {
+                buyerAuthModalController.open({
+                    tab: 'login',
+                    message: 'Connectez-vous ou créez votre compte étudiant (@univ-thies.sn) pour accéder à votre profil.',
+                    onSuccess: () => {
+                        renderProfileView();
+                    },
+                });
+            },
+            onOpenSellerAuth: () => {
+                openSellerFlow();
+            },
+            onProfileUpdated: (updatedProfile) => {
+                appState.currentUser = updatedProfile;
+                headerComponent?.updateSellerState?.(updatedProfile);
+                bottomNavComponent?.setSeller?.(updatedProfile);
+                if (updatedProfile?.role === 'vendeur' || updatedProfile?.role === 'superadmin') {
+                    appState.currentSeller = updatedProfile;
+                }
+            },
+            onOpenSellerDashboard: (sellerProfile) => {
+                if (sellerProfile) {
+                    appState.currentSeller = sellerProfile;
+                }
+                navigateToView('seller');
+            },
+            onLoggedOut: () => {
+                appState.currentUser = null;
+                appState.currentSeller = null;
+                headerComponent?.updateSellerState?.(null);
+                bottomNavComponent?.setSeller?.(null);
+            },
+            onBackToCatalog: () => navigateToView('catalog'),
+            onShowToast: showToast,
+        });
+        mainContentEl.appendChild(profileEl);
     }
 
     // Rendu de l'Espace Vendeur

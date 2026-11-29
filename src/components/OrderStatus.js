@@ -5,7 +5,7 @@
  * possibilité d'annulation et dépôt d'avis / notation marchand.
  */
 
-import { fetchLiveOrderStatus, cancelOrderByBuyer, submitOrderReview, confirmOrderReceiptByBuyer } from '../services/order-service.js';
+import { fetchLiveOrderStatus, fetchBuyerOrders, cancelOrderByBuyer, submitOrderReview, confirmOrderReceiptByBuyer } from '../services/order-service.js';
 import { escapeHTML, formatSenegalPhone } from '../utils/security.js';
 import { showToast, showConfirm } from '../utils/notifications.js';
 
@@ -74,14 +74,34 @@ export function createOrderStatusView({ onBackToCatalog, onShowToast } = {}) {
     }
 
     /**
-     * Synchronise les commandes actives avec Supabase pour obtenir le dernier statut.
+     * Synchronise les commandes actives avec Supabase pour obtenir le dernier statut
+     * et importe l'historique distant de l'acheteur connecté.
      */
     async function syncOrdersWithBackend() {
-        if (!navigator.onLine || recentOrders.length === 0) return;
+        if (!navigator.onLine) return;
         isRefreshing = true;
 
         let hasUpdates = false;
         try {
+            // 1. Récupération des commandes liées au compte acheteur authentifié
+            const remoteOrders = await fetchBuyerOrders();
+            if (Array.isArray(remoteOrders) && remoteOrders.length > 0) {
+                for (const rOrd of remoteOrders) {
+                    const idx = recentOrders.findIndex(
+                        (o) => (o.orderId && o.orderId === rOrd.id) || (o.id && o.id === rOrd.id) || (o.reference && rOrd.reference && o.reference === rOrd.reference)
+                    );
+                    if (idx === -1) {
+                        recentOrders.push(rOrd);
+                        hasUpdates = true;
+                    } else if (recentOrders[idx].status !== rOrd.status) {
+                        recentOrders[idx].status = rOrd.status;
+                        hasUpdates = true;
+                    }
+                }
+                recentOrders.sort((a, b) => new Date(b.date || b.created_at || 0) - new Date(a.date || a.created_at || 0));
+            }
+
+            // 2. Rafraîchissement individuel des commandes non finales
             for (let i = 0; i < recentOrders.length; i++) {
                 const ord = recentOrders[i];
                 // Ne synchronise que les commandes non finales

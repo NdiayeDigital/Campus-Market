@@ -33,16 +33,16 @@ export function createBottomNav({
     let cachedSeller = seller;
 
     function isSellerLoggedIn() {
-        return Boolean(cachedSeller && (cachedSeller.role === 'vendeur' || cachedSeller.role === 'superadmin'));
+        return Boolean(cachedSeller && (cachedSeller.id || cachedSeller.role));
     }
 
     function render() {
         const loggedIn = isSellerLoggedIn();
-        const isSellerTabActive = currentTab === 'seller';
-        const sellerMobileLabel = 'Vendeur';
-        const sellerMobileIcon = 'fa-solid fa-shop';
-        const sellerDesktopLabel = loggedIn && cachedSeller?.prenom ? `Espace Vendeur (${cachedSeller.prenom})` : 'Espace Vendeur';
-        const sellerDesktopIcon = 'fa-solid fa-shop';
+        const isSellerTabActive = currentTab === 'seller' || currentTab === 'profile';
+        const sellerMobileLabel = 'Profil';
+        const sellerMobileIcon = 'fa-solid fa-user-gear';
+        const sellerDesktopLabel = loggedIn && cachedSeller?.prenom ? `Mon Profil (${cachedSeller.prenom})` : 'Mon Profil';
+        const sellerDesktopIcon = 'fa-solid fa-user-gear';
 
         navContainer.innerHTML = `
             <!-- 1. NAVIGATION MOBILE : Barre inférieure FIXE en bas et TOUJOURS visible (lg:hidden) -->
@@ -281,8 +281,10 @@ export function createBottomNav({
         });
 
         navContainer.querySelector('#bnav-tab-seller')?.addEventListener('click', () => {
+            currentTab = 'profile';
+            render();
             if (typeof onNavigate === 'function') {
-                onNavigate('seller');
+                onNavigate('profile');
             }
         });
 
@@ -314,8 +316,10 @@ export function createBottomNav({
         });
 
         navContainer.querySelector('#sidebar-tab-seller')?.addEventListener('click', () => {
+            currentTab = 'profile';
+            render();
             if (typeof onNavigate === 'function') {
-                onNavigate('seller');
+                onNavigate('profile');
             }
         });
 

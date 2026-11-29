@@ -44,10 +44,10 @@ export function createHeader({ onSearch, onOpenCart, onOpenOrders, onOpenSeller,
                         <span>Commandes</span>
                     </button>
 
-                    <!-- Bouton 3 : Espace Vendeur Desktop & Tablette (masqué sur mobile car dans la barre inférieure fixe) -->
-                    <button id="header-seller-btn" type="button" title="Accéder à l'espace vendeur" class="hidden sm:flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-amber-950 bg-amber-100/80 hover:bg-amber-200/90 rounded-full transition-colors min-h-[44px] cursor-pointer">
-                        <i id="header-seller-icon" class="fa-solid fa-shop text-amber-700 text-sm"></i>
-                        <span id="header-seller-btn-text">Espace Vendeur</span>
+                    <!-- Bouton 3 : Profil & Paramètres Desktop & Tablette (masqué sur mobile car dans la barre inférieure fixe) -->
+                    <button id="header-seller-btn" type="button" title="Accéder à mon profil et paramètres" class="hidden sm:flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-full transition-colors min-h-[44px] cursor-pointer">
+                        <i id="header-seller-icon" class="fa-solid fa-user-gear text-primary text-sm"></i>
+                        <span id="header-seller-btn-text">Mon Profil</span>
                         <span id="header-seller-dot-desktop" class="hidden w-2 h-2 rounded-full bg-emerald-500 animate-pulse ml-0.5"></span>
                     </button>
 
@@ -197,9 +197,9 @@ export function createHeader({ onSearch, onOpenCart, onOpenOrders, onOpenSeller,
         if (sellerBtn) {
             const baseClass = 'hidden sm:flex items-center gap-1.5 px-3.5 py-2 text-xs rounded-full transition-colors min-h-[44px] cursor-pointer';
             if (tabName === 'seller' || tabName === 'profile') {
-                sellerBtn.className = `${baseClass} font-bold text-amber-950 bg-amber-200 border border-amber-400`;
+                sellerBtn.className = `${baseClass} font-bold text-white bg-primary border border-primary`;
             } else {
-                sellerBtn.className = `${baseClass} font-bold text-amber-950 bg-amber-100/80 hover:bg-amber-200/90`;
+                sellerBtn.className = `${baseClass} font-bold text-slate-800 bg-slate-100 hover:bg-slate-200`;
             }
         }
     };
@@ -227,31 +227,31 @@ export function createHeader({ onSearch, onOpenCart, onOpenOrders, onOpenSeller,
      * Si déconnecté : affiche "Espace Vendeur" et icône boutique
      * @param {Object|null} seller
      */
-    headerEl.updateSellerState = (seller) => {
-        currentSellerState = seller;
+    headerEl.updateSellerState = (userProfile) => {
+        currentSellerState = userProfile;
         const desktopText = headerEl.querySelector('#header-seller-btn-text');
         const desktopDot = headerEl.querySelector('#header-seller-dot-desktop');
         const desktopIcon = headerEl.querySelector('#header-seller-icon');
         const sellerBtn = headerEl.querySelector('#header-seller-btn');
 
-        if (seller && (seller.role === 'vendeur' || seller.role === 'superadmin')) {
-            const prenom = (seller.prenom || seller.nom || '').trim().split(' ')[0];
-            if (desktopText) desktopText.textContent = prenom ? `Vendeur (${prenom})` : 'Espace Vendeur';
+        if (userProfile && (userProfile.id || userProfile.role)) {
+            const prenom = (userProfile.prenom || userProfile.nom || '').trim().split(' ')[0];
+            if (desktopText) desktopText.textContent = prenom ? `Profil (${prenom})` : 'Mon Profil';
             if (desktopDot) desktopDot.classList.remove('hidden');
             if (desktopIcon) {
-                desktopIcon.className = 'fa-solid fa-shop text-amber-800 text-sm';
+                desktopIcon.className = 'fa-solid fa-user-gear text-primary text-sm';
             }
             if (sellerBtn) {
-                sellerBtn.title = "Accéder à mon espace vendeur";
+                sellerBtn.title = 'Accéder à mon profil et paramètres';
             }
         } else {
-            if (desktopText) desktopText.textContent = 'Espace Vendeur';
+            if (desktopText) desktopText.textContent = 'Mon Profil';
             if (desktopDot) desktopDot.classList.add('hidden');
             if (desktopIcon) {
-                desktopIcon.className = 'fa-solid fa-shop text-amber-700 text-sm';
+                desktopIcon.className = 'fa-solid fa-user-gear text-primary text-sm';
             }
             if (sellerBtn) {
-                sellerBtn.title = "Accéder à l'espace vendeur";
+                sellerBtn.title = 'Se connecter ou gérer mon profil';
             }
         }
     };
