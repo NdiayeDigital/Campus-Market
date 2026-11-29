@@ -49,3 +49,5 @@ database/mon_compte_superadmin.sql
 # État local Supabase généré (peut contenir des secrets)
 supabase/.branches/
 supabase/.temp/
+audit-report.json
+audit-details.json
