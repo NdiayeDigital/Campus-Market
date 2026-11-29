@@ -17,6 +17,12 @@ import { DEFAULT_PARTNERS, PARTNER_CATEGORIES } from '../config/partners.js';
 import { compressImage, dataURLtoBlob } from '../utils/image-compressor.js';
 import { uploadMediaFile } from './storage-service.js';
 
+function isRpcMissingError(error) {
+    const code = String(error?.code || '');
+    const msg = String(error?.message || '').toLowerCase();
+    return code === '42883' || code === 'PGRST202' || msg.includes('could not find the function') || msg.includes('does not exist');
+}
+
 /**
  * Vérifie formellement si l'utilisateur possède le rôle 'superadmin'.
  * @param {string} userId - UUID de l'utilisateur
@@ -61,29 +67,6 @@ export async function loginAdmin({ email, password }) {
     }
 
     const user = authData.user;
-
-    // Auto-réparation du profil SuperAdmin si absent ou rôle non synchronisé
-    if (user.email === 'admin@univ-thies.sn') {
-        const { data: existingProf } = await supabase
-            .from('profiles')
-            .select('id, role')
-            .eq('id', user.id)
-            .maybeSingle();
-
-        if (!existingProf) {
-            await supabase.from('profiles').insert({
-                id: user.id,
-                email: user.email,
-                prenom: 'Super',
-                nom: 'Admin',
-                telephone: '221770000000',
-                role: 'superadmin',
-                is_open: true,
-            });
-        } else if (existingProf.role !== 'superadmin') {
-            await supabase.from('profiles').update({ role: 'superadmin' }).eq('id', user.id);
-        }
-    }
 
     const isAdmin = await verifyAdminRole(user.id);
     if (!isAdmin) {
@@ -843,6 +826,18 @@ export async function suspendSeller(sellerId, suspend = true) {
     // Synchronisation immédiate du cache local (résilience hors-ligne / avant migration)
     setSuspendedSellerInCache(sellerId, suspend);
 
+    // 0. Voie autoritaire côté serveur : RPC SECURITY DEFINER
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('admin_set_seller_suspension', {
+        p_seller_id: sellerId,
+        p_suspend: Boolean(suspend),
+    });
+    if (!rpcErr && rpcData) {
+        return rpcData;
+    }
+    if (rpcErr && !isRpcMissingError(rpcErr)) {
+        throw new Error(`Échec de mise à jour du statut: ${rpcErr.message}`);
+    }
+
     // 1. Tentative avec is_suspended et rôle (schéma complet)
     try {
         const { data, error } = await supabase
@@ -910,6 +905,18 @@ export async function revokeSeller(sellerId) {
     }
 
     setSuspendedSellerInCache(sellerId, false);
+
+    // 0. Voie autoritaire côté serveur : RPC SECURITY DEFINER
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('admin_update_user_role', {
+        p_target_user_id: sellerId,
+        p_new_role: 'acheteur',
+    });
+    if (!rpcErr && rpcData) {
+        return rpcData;
+    }
+    if (rpcErr && !isRpcMissingError(rpcErr)) {
+        throw new Error(`Échec de rétrogradation: ${rpcErr.message}`);
+    }
 
     try {
         const { data, error } = await supabase
@@ -1213,6 +1220,18 @@ export async function updateUserRoleAdmin(userId, newRole) {
         throw new Error("Action non autorisée : La nomination au rôle SuperAdmin s'effectue exclusivement depuis le SQL Editor de Supabase.");
     }
 
+    // Voie autoritaire côté serveur : RPC SECURITY DEFINER
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('admin_update_user_role', {
+        p_target_user_id: userId,
+        p_new_role: newRole,
+    });
+    if (!rpcErr && rpcData) {
+        return rpcData;
+    }
+    if (rpcErr && !isRpcMissingError(rpcErr)) {
+        throw new Error(`Échec de modification du rôle : ${rpcErr.message}`);
+    }
+
     const { data, error } = await supabase
         .from('profiles')
         .update({ role: newRole })
@@ -1239,6 +1258,17 @@ export async function grantSellerTrialExtension(sellerId, extraDays = 7) {
     const { data: targetProf } = await supabase.from('profiles').select('role').eq('id', sellerId).maybeSingle();
     if (targetProf?.role === 'superadmin') {
         throw new Error("Action sans objet : Les comptes SuperAdmin disposent déjà d'un accès illimité permanent.");
+    }
+
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('admin_grant_trial_extension', {
+        p_seller_id: sellerId,
+        p_extra_days: extraDays,
+    });
+    if (!rpcErr && rpcData) {
+        return rpcData;
+    }
+    if (rpcErr && !isRpcMissingError(rpcErr)) {
+        throw new Error(`Échec de l'extension d'essai: ${rpcErr.message}`);
     }
 
     const newTrialEnd = new Date(Date.now() + extraDays * 24 * 60 * 60 * 1000).toISOString();
@@ -1285,6 +1315,20 @@ export async function manuallyActivateSubscription(sellerId, plan = 'starter', d
 
     const maxProducts = getMaxProductsForPlan(validPlan);
     const finalDurationDays = durationDays || 30;
+
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('admin_activate_subscription', {
+        p_seller_id: sellerId,
+        p_plan: validPlan,
+        p_duration_days: finalDurationDays,
+        p_max_products: maxProducts,
+    });
+    if (!rpcErr && rpcData) {
+        return rpcData;
+    }
+    if (rpcErr && !isRpcMissingError(rpcErr)) {
+        throw new Error(`Échec de l'activation d'abonnement: ${rpcErr.message}`);
+    }
+
     const expiresAt = new Date(Date.now() + finalDurationDays * 24 * 60 * 60 * 1000).toISOString();
 
     const { data, error } = await supabase
@@ -1311,10 +1355,10 @@ export async function manuallyActivateSubscription(sellerId, plan = 'starter', d
 }
 
 /**
- * Réinitialise le mot de passe d'un vendeur au mot de passe temporaire 'campus1234!'
- * et active le drapeau de changement obligatoire de mot de passe.
+ * Réinitialise le mot de passe d'un vendeur via l'endpoint serveur sécurisé (/api/admin-reset-password)
+ * qui génère un mot de passe temporaire aléatoire unique et active le changement obligatoire.
  * @param {string} sellerId - UUID du vendeur
- * @returns {Promise<Object>}
+ * @returns {Promise<{ success: boolean, sellerId: string, temporaryPassword: string }>}
  */
 export async function adminResetSellerPassword(sellerId) {
     if (!sellerId) throw new Error('ID vendeur manquant.');
@@ -1325,67 +1369,31 @@ export async function adminResetSellerPassword(sellerId) {
         throw new Error("Action non autorisée : Le mot de passe d'un compte SuperAdmin ne peut pas être réinitialisé via cette interface.");
     }
 
-    // 1. Tenter via la procédure stockée RPC Supabase (admin_reset_seller_password)
-    let rpcSuccess = false;
-    let lastError = null;
-
-    try {
-        const { data, error } = await supabase.rpc('admin_reset_seller_password', {
-            target_user_id: sellerId,
-        });
-        if (!error) {
-            rpcSuccess = true;
-        } else {
-            console.error('[AdminService] Erreur RPC admin_reset_seller_password:', error);
-            lastError = error;
-        }
-    } catch (err) {
-        console.error('[AdminService] Exception RPC admin_reset_seller_password:', err);
-        lastError = err;
+    if (typeof fetch === 'undefined') {
+        throw new Error("La réinitialisation du mot de passe requiert l'endpoint serveur /api/admin-reset-password.");
     }
 
-    // 2. Si le RPC n'a pas répondu, tenter l'API serverless /api/admin-reset-password (en environnement navigateur)
-    if (!rpcSuccess && typeof window !== 'undefined' && typeof fetch !== 'undefined') {
-        try {
-            const { data: { session } } = await supabase.auth.getSession();
-            const res = await fetch('/api/admin-reset-password', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}),
-                },
-                body: JSON.stringify({ sellerId }),
-            });
-            if (res.ok) {
-                rpcSuccess = true;
-            } else {
-                const body = await res.json().catch(() => ({}));
-                if (body.error) lastError = new Error(body.error);
-            }
-        } catch (fetchErr) {
-            console.warn('[AdminService] Note API reset password:', fetchErr);
-        }
-    }
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch('/api/admin-reset-password', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ sellerId }),
+    });
 
-    if (!rpcSuccess) {
-        const errorMsg = lastError?.message || 'Échec de la réinitialisation du mot de passe. Vérifiez vos permissions Super Administrateur.';
-        throw new Error(errorMsg);
-    }
-
-    // 3. Mise à jour de sécurité de la colonne must_change_password dans profiles
-    try {
-        await supabase
-            .from('profiles')
-            .update({ must_change_password: true })
-            .eq('id', sellerId);
-    } catch (profErr) {
-        console.warn('[AdminService] Note mise à jour drapeau profil:', profErr);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body?.success || !body?.temporaryPassword) {
+        throw new Error(
+            body?.error || 'Échec de la réinitialisation du mot de passe. Vérifiez vos permissions Super Administrateur.'
+        );
     }
 
     return {
         success: true,
         sellerId,
-        temporaryPassword: 'campus1234!',
+        temporaryPassword: body.temporaryPassword,
     };
 }
 

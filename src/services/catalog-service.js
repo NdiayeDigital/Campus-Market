@@ -36,16 +36,83 @@ function getLocalCachedProducts() {
     return [];
 }
 
+const PUBLIC_SELLER_COLUMNS =
+    'id, prenom, nom, is_open, role, pavillon, shop_name, shop_category, subscription_plan, subscription_status, pack_actuel, subscription_expires_at, trial_started_at, trial_ends_at, created_at, avatar_url';
+
+function stripSensitiveSellerFields(seller) {
+    if (!seller || typeof seller !== 'object') return seller;
+    const { telephone, phone, chambre, email, must_change_password, ...safeSeller } = seller;
+    return safeSeller;
+}
+
+function isViewMissingError(error) {
+    const code = String(error?.code || '');
+    const msg = String(error?.message || '').toLowerCase();
+    return code === '42P01' || code === 'PGRST205' || msg.includes('does not exist') || msg.includes('could not find the table');
+}
+
+async function fetchPublicSellersList({ sellerId = null, signal = null } = {}) {
+    let viewQuery = supabase.from('public_seller_profiles').select(PUBLIC_SELLER_COLUMNS);
+    if (sellerId) viewQuery = viewQuery.eq('id', sellerId);
+    if (signal) viewQuery = viewQuery.abortSignal(signal);
+
+    const viewRes = await viewQuery;
+    if (!viewRes.error) {
+        return { data: (viewRes.data || []).map(stripSensitiveSellerFields), error: null };
+    }
+
+    if (!isViewMissingError(viewRes.error)) {
+        return { data: [], error: viewRes.error };
+    }
+
+    // Repli rétrocompatible avant exécution de la migration SQL : sélection strictement sans PII
+    let fbQuery = supabase
+        .from('profiles')
+        .select(PUBLIC_SELLER_COLUMNS)
+        .in('role', ['vendeur', 'superadmin']);
+    if (sellerId) fbQuery = fbQuery.eq('id', sellerId);
+    if (signal) fbQuery = fbQuery.abortSignal(signal);
+
+    const fbRes = await fbQuery;
+    return {
+        data: (fbRes.data || []).map(stripSensitiveSellerFields),
+        error: fbRes.error || null,
+    };
+}
+
 /**
- * Sauvegarde les produits en LocalStorage et mémoire.
+ * Récupère le téléphone de contact d'un vendeur UNIQUEMENT pour un étudiant authentifié.
+ * @param {string} sellerId
+ * @returns {Promise<{ telephone: string, pavillon: string, shop_name?: string, prenom?: string, nom?: string }|null>}
+ */
+export async function fetchAuthenticatedSellerContact(sellerId) {
+    if (!sellerId) return null;
+    try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData?.session?.user) return null;
+
+        const { data, error } = await supabase.rpc('get_seller_contact', { p_seller_id: sellerId });
+        if (!error && Array.isArray(data) && data[0]) {
+            return data[0];
+        }
+    } catch {}
+    return null;
+}
+
+/**
+ * Sauvegarde les produits en LocalStorage et mémoire (sans données PII vendeur).
  * @param {Array} products
  */
 function saveLocalCachedProducts(products) {
     if (!products || !Array.isArray(products) || products.length === 0) return;
-    memoryProductsCache = products;
+    const sanitizedProducts = products.map((p) => ({
+        ...p,
+        seller: stripSensitiveSellerFields(p.seller),
+    }));
+    memoryProductsCache = sanitizedProducts;
     try {
         if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(products));
+            localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(sanitizedProducts));
         }
     } catch (err) {
         console.warn('[CatalogService] Erreur écriture cache local:', err);
@@ -219,7 +286,7 @@ export async function fetchActiveProducts({ category = 'all', limit = null, offs
     try {
         let query = supabase
             .from('products')
-            .select('*, seller:seller_id(id, prenom, nom, telephone, is_open, role, pavillon, chambre, shop_name, subscription_plan, subscription_status, subscription_expires_at, trial_started_at, trial_ends_at, created_at, avatar_url)')
+            .select('*')
             .order('created_at', { ascending: false })
             .abortSignal(controller.signal);
 
@@ -237,12 +304,19 @@ export async function fetchActiveProducts({ category = 'all', limit = null, offs
             }
         }
 
-        const { data, error } = await query;
+        const [{ data, error }, sellersRes] = await Promise.all([
+            query,
+            fetchPublicSellersList({ signal: controller.signal }).catch(() => ({ data: [], error: null })),
+        ]);
         clearTimeout(timeoutId);
 
         if (error) throw error;
 
-        const rawProducts = data || [];
+        const sellerMap = new Map((sellersRes?.data || []).map((s) => [s.id, s]));
+        const rawProducts = (data || []).map((p) => ({
+            ...p,
+            seller: p.seller ? stripSensitiveSellerFields(p.seller) : (sellerMap.get(p.seller_id) || null),
+        }));
         const suspendedIds = getSuspendedSellersCache();
         const products = rawProducts.filter((p) => {
             if (!p.seller) return true;
@@ -367,11 +441,7 @@ export async function fetchTopShops(preloadedProducts = []) {
 
     try {
         const queries = [
-            supabase
-                .from('profiles')
-                .select('id, prenom, nom, telephone, is_open, shop_name, shop_category, avatar_url, subscription_plan, subscription_status, pack_actuel, subscription_expires_at')
-                .eq('role', 'vendeur')
-                .abortSignal(controller.signal),
+            fetchPublicSellersList({ signal: controller.signal }),
             supabase
                 .from('reviews')
                 .select('seller_id, rating')
@@ -534,25 +604,26 @@ export async function fetchSellerProfile(sellerId) {
     if (!sellerId) return null;
 
     try {
-        const { data, error } = await supabase
-            .from('profiles')
-            .select('id, prenom, nom, telephone, pavillon, chambre, is_open, role, created_at, shop_name, shop_category, avatar_url')
-            .eq('id', sellerId)
-            .single();
+        const { data: sellersList, error } = await fetchPublicSellersList({ sellerId });
+        const publicProfile = (!error && Array.isArray(sellersList) && sellersList[0]) ? sellersList[0] : null;
 
-        if (error) {
-            console.warn('[CatalogService] Erreur fetchSellerProfile:', error);
+        if (!publicProfile) {
             const cached = getLocalCachedProducts();
             const found = cached.find((p) => p.seller_id === sellerId || p.seller?.id === sellerId);
-            return found?.seller || null;
+            return found?.seller ? stripSensitiveSellerFields(found.seller) : null;
         }
 
-        return data;
+        // Enrichissement du téléphone uniquement pour un étudiant authentifié
+        const contact = await fetchAuthenticatedSellerContact(sellerId);
+        if (contact?.telephone) {
+            return { ...publicProfile, telephone: contact.telephone };
+        }
+        return publicProfile;
     } catch (err) {
         console.error('[CatalogService] Exception fetchSellerProfile:', err);
         const cached = getLocalCachedProducts();
         const found = cached.find((p) => p.seller_id === sellerId || p.seller?.id === sellerId);
-        return found?.seller || null;
+        return found?.seller ? stripSensitiveSellerFields(found.seller) : null;
     }
 }
 
@@ -565,11 +636,14 @@ export async function fetchSellerProducts(sellerId) {
     if (!sellerId) return [];
 
     try {
-        const { data, error } = await supabase
-            .from('products')
-            .select('*, seller:seller_id(id, prenom, nom, telephone, is_open, role, pavillon, chambre, shop_name, shop_category, avatar_url)')
-            .eq('seller_id', sellerId)
-            .order('created_at', { ascending: false });
+        const [{ data, error }, sellerProfile] = await Promise.all([
+            supabase
+                .from('products')
+                .select('*')
+                .eq('seller_id', sellerId)
+                .order('created_at', { ascending: false }),
+            fetchSellerProfile(sellerId),
+        ]);
 
         if (error) {
             console.warn('[CatalogService] Erreur fetchSellerProducts:', error);
@@ -577,7 +651,10 @@ export async function fetchSellerProducts(sellerId) {
             return cached.filter((p) => p.seller_id === sellerId || p.seller?.id === sellerId);
         }
 
-        return data || [];
+        return (data || []).map((p) => ({
+            ...p,
+            seller: p.seller ? stripSensitiveSellerFields(p.seller) : sellerProfile,
+        }));
     } catch (err) {
         console.error('[CatalogService] Exception fetchSellerProducts:', err);
         const cached = getLocalCachedProducts();
@@ -603,16 +680,20 @@ export async function fetchProductById(productId) {
     try {
         const { data, error } = await supabase
             .from('products')
-            .select('*, seller:seller_id(id, prenom, nom, telephone, is_open, role, pavillon, chambre, shop_name, avatar_url)')
+            .select('*')
             .eq('id', productId)
             .single();
 
-        if (error) {
+        if (error || !data) {
             console.warn('[CatalogService] Erreur fetchProductById:', error);
             return null;
         }
 
-        return data;
+        const sellerProfile = data.seller_id ? await fetchSellerProfile(data.seller_id) : null;
+        return {
+            ...data,
+            seller: sellerProfile,
+        };
     } catch (err) {
         console.error('[CatalogService] Exception fetchProductById:', err);
         return null;
@@ -629,4 +710,5 @@ export default {
     fetchTopShops,
     fetchSellerProfile,
     fetchSellerProducts,
+    fetchAuthenticatedSellerContact,
 };

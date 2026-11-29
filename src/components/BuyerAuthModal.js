@@ -158,11 +158,12 @@ export function createBuyerAuthModal({ onAuthenticated } = {}) {
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1" for="buyer-reg-password">Mot de passe *</label>
                     <div class="relative">
-                        <input type="password" id="buyer-reg-password" required minlength="6" placeholder="Min. 6 caractères" class="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                        <input type="password" id="buyer-reg-password" required minlength="8" placeholder="Min. 8 car. (Maj, min, chiffre)" class="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
                         <button type="button" data-toggle-pwd="buyer-reg-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer p-1">
                             <i class="fa-regular fa-eye text-sm"></i>
                         </button>
                     </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Minimum 8 caractères dont 1 majuscule, 1 minuscule et 1 chiffre.</p>
                 </div>
 
                 <button type="submit" id="btn-buyer-register-submit" class="w-full mt-2 py-3.5 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-primary/20 transition-all min-h-[48px] cursor-pointer flex items-center justify-center gap-2">

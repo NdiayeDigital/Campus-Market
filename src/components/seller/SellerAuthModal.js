@@ -233,7 +233,7 @@ export function createSellerAuthModal({ onAuthenticated } = {}) {
                     </span>
                     <ol class="list-decimal list-inside flex flex-col gap-1.5 text-[11px] text-slate-600">
                         <li>Contactez l'assistance par <strong>WhatsApp</strong> ou par <strong>Email</strong>.</li>
-                        <li>L'administrateur réinitialisera votre compte avec le mot de passe temporaire <code class="px-1.5 py-0.5 bg-amber-100 text-amber-900 font-bold rounded">campus1234!</code>.</li>
+                        <li>L'administrateur générera pour votre compte un mot de passe temporaire unique à usage unique et vous le transmettra en privé.</li>
                         <li>Dès votre connexion avec ce code, vous serez <strong>obligé de définir votre mot de passe personnel</strong>.</li>
                     </ol>
                 </div>
@@ -407,8 +407,8 @@ export function createSellerAuthModal({ onAuthenticated } = {}) {
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1" for="reg-password">Mot de passe (min 6 car.) *</label>
-                    <input type="password" id="reg-password" required minlength="6" placeholder="••••••••" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1" for="reg-password">Mot de passe (min. 8 car. : Maj, min, chiffre) *</label>
+                    <input type="password" id="reg-password" required minlength="8" placeholder="Min. 8 caractères" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
                 </div>
 
                 <!-- Acceptation des conditions -->

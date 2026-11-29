@@ -1,10 +1,11 @@
 /**
  * Composant ForcePasswordChangeModal
  * Modal bloquant imposant au vendeur de modifier son mot de passe
- * suite à une réinitialisation administrative (mot de passe temporaire 'campus1234!').
+ * suite à une réinitialisation administrative par mot de passe temporaire unique.
  */
 
 import { changeSellerPassword, logoutSeller } from '../../services/seller-service.js';
+import { escapeHTML, validatePasswordStrength } from '../../utils/security.js';
 
 /**
  * Crée le contrôleur du modal bloquant de changement obligatoire de mot de passe.
@@ -43,7 +44,7 @@ export function createForcePasswordChangeModal({ onSuccess, onLogout } = {}) {
                     <!-- Message explicatif -->
                     <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed flex flex-col gap-1.5">
                         <p>
-                            Bonjour <strong class="text-slate-900">${currentProfile?.prenom ? currentProfile.prenom : 'Cher marchand'}</strong>, votre mot de passe a été réinitialisé avec le code temporaire <code class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">campus1234!</code>.
+                            Bonjour <strong class="text-slate-900">${escapeHTML(currentProfile?.prenom || 'Cher marchand')}</strong>, votre mot de passe a été réinitialisé par l'administration avec un code temporaire à usage unique.
                         </p>
                         <p class="text-[11px] text-slate-500">
                             Pour protéger votre boutique, vos produits et vos paiements sur Campus Market, vous devez <strong>définir votre mot de passe personnel dès maintenant</strong>.
@@ -68,12 +69,12 @@ export function createForcePasswordChangeModal({ onSuccess, onLogout } = {}) {
                                     type="${showPassword ? 'text' : 'password'}" 
                                     id="force-new-password" 
                                     required 
-                                    minlength="6"
-                                    placeholder="Minimum 6 caractères" 
+                                    minlength="8"
+                                    placeholder="Min. 8 car. (Maj, min, chiffre)" 
                                     class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none transition-all"
                                 >
                             </div>
-                            <p class="text-[10px] text-slate-400 mt-1">Au moins 6 caractères (différent de <code>campus1234!</code>)</p>
+                            <p class="text-[10px] text-slate-400 mt-1">Minimum 8 caractères dont 1 majuscule, 1 minuscule et 1 chiffre.</p>
                         </div>
 
                         <!-- Confirmation -->
@@ -83,7 +84,7 @@ export function createForcePasswordChangeModal({ onSuccess, onLogout } = {}) {
                                 type="${showPassword ? 'text' : 'password'}" 
                                 id="force-confirm-password" 
                                 required 
-                                minlength="6"
+                                minlength="8"
                                 placeholder="Confirmez à l'identique" 
                                 class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none transition-all"
                             >
@@ -153,14 +154,6 @@ export function createForcePasswordChangeModal({ onSuccess, onLogout } = {}) {
 
             if (errorEl) errorEl.classList.add('hidden');
 
-            if (newPassword === 'campus1234!') {
-                if (errorEl) {
-                    errorEl.textContent = 'Pour votre sécurité, vous ne pouvez pas conserver le mot de passe temporaire "campus1234!". Veuillez en choisir un autre.';
-                    errorEl.classList.remove('hidden');
-                }
-                return;
-            }
-
             if (newPassword !== confirmPassword) {
                 if (errorEl) {
                     errorEl.textContent = 'Les deux mots de passe ne correspondent pas.';
@@ -169,9 +162,10 @@ export function createForcePasswordChangeModal({ onSuccess, onLogout } = {}) {
                 return;
             }
 
-            if (newPassword.length < 6) {
+            const pwdCheck = validatePasswordStrength(newPassword);
+            if (!pwdCheck.valid) {
                 if (errorEl) {
-                    errorEl.textContent = 'Le mot de passe doit comporter au moins 6 caractères.';
+                    errorEl.textContent = pwdCheck.error;
                     errorEl.classList.remove('hidden');
                 }
                 return;

@@ -48,46 +48,46 @@ assert.ok(
 );
 console.log('✅ [api/send-order-push.js] Tolérance VAPID et requête fusionnée validées !');
 
-// 3. Contrôle des requêtes de catalogue (catalog-service.js)
+// 3. Contrôle des requêtes de catalogue sécurisées (catalog-service.js — CM-07)
 console.log('\n--- 3. Contrôle des Requêtes Catalogue (catalog-service.js) ---');
 const catalogJs = fs.readFileSync(path.join(rootDir, 'src/services/catalog-service.js'), 'utf-8');
 assert.ok(
-    catalogJs.includes("pavillon, chambre, shop_name"),
-    "catalog-service.js doit sélectionner pavillon, chambre, shop_name dans fetchActiveProducts"
+    catalogJs.includes("public_seller_profiles") && catalogJs.includes("pavillon, shop_name"),
+    "catalog-service.js doit interroger la vue publique public_seller_profiles avec pavillon et shop_name"
 );
 assert.ok(
-    catalogJs.includes("id, prenom, nom, telephone, pavillon, chambre, is_open"),
-    "catalog-service.js doit sélectionner pavillon et chambre dans fetchSellerProfile"
+    catalogJs.includes("get_seller_contact") && !catalogJs.includes("SELECT id, prenom, nom, telephone, pavillon, chambre"),
+    "catalog-service.js ne doit pas exposer chambre dans les requêtes publiques"
 );
-console.log('✅ [catalog-service.js] Inclusion de pavillon et chambre dans les jointures validée !');
+console.log('✅ [catalog-service.js] Vue publique sans PII (pavillon public, chambre protégée) validée !');
 
 // 4. Contrôle des composants UI Acheteur (ProductCard, ProductDetailModal, SellerShowcase)
 console.log('\n--- 4. Contrôle UI Acheteur (Cartes, Détails, Vitrine) ---');
 const productCardJs = fs.readFileSync(path.join(rootDir, 'src/components/ProductCard.js'), 'utf-8');
 assert.ok(
-    productCardJs.includes("product.seller?.pavillon") && productCardJs.includes("fa-location-dot"),
-    "ProductCard.js doit afficher la pastille de localisation du vendeur"
+    productCardJs.includes("product.seller?.pavillon") && productCardJs.includes("fa-location-dot") && !productCardJs.includes("product.seller.chambre"),
+    "ProductCard.js doit afficher le pavillon sans divulguer la chambre"
 );
 
 const detailModalJs = fs.readFileSync(path.join(rootDir, 'src/components/ProductDetailModal.js'), 'utf-8');
 assert.ok(
-    detailModalJs.includes("p.seller?.pavillon") && detailModalJs.includes("Chambre"),
-    "ProductDetailModal.js doit afficher le pavillon et la chambre du vendeur"
+    detailModalJs.includes("p.seller?.pavillon") && !detailModalJs.includes("p.seller.chambre"),
+    "ProductDetailModal.js doit afficher le pavillon sans divulguer la chambre en vitrine"
 );
 
 const showcaseJs = fs.readFileSync(path.join(rootDir, 'src/components/seller/SellerShowcase.js'), 'utf-8');
 assert.ok(
-    showcaseJs.includes("seller.pavillon") && showcaseJs.includes("Chambre"),
-    "SellerShowcase.js doit afficher l'adresse de la boutique dans le bandeau marchand"
+    showcaseJs.includes("seller.pavillon") && !showcaseJs.includes("seller.chambre"),
+    "SellerShowcase.js doit afficher le pavillon sans divulguer la chambre en vitrine"
 );
-console.log('✅ [UI Acheteur] Affichage de la localisation marchand validé !');
+console.log('✅ [UI Acheteur] Affichage sécurisé du pavillon marchand validé !');
 
 // 5. Contrôle du Panier, Tunnel de Commande & Suivi (cart-store, CheckoutModal, OrderStatus, order-service)
 console.log('\n--- 5. Contrôle Panier, Checkout & Suivi de Commande ---');
 const cartStoreJs = fs.readFileSync(path.join(rootDir, 'src/services/cart-store.js'), 'utf-8');
 assert.ok(
-    cartStoreJs.includes("seller_pavillon:") && cartStoreJs.includes("seller_chambre:"),
-    "cart-store.js doit préserver seller_pavillon et seller_chambre dans les articles du panier"
+    cartStoreJs.includes("seller_pavillon:") && cartStoreJs.includes("seller_chambre: null"),
+    "cart-store.js doit préserver seller_pavillon sans fuiter seller_chambre"
 );
 
 const checkoutJs = fs.readFileSync(path.join(rootDir, 'src/components/CheckoutModal.js'), 'utf-8');
@@ -102,8 +102,8 @@ assert.ok(
     "order-service.js doit retourner sellerPavillon et sellerChambre dans createOrder"
 );
 assert.ok(
-    orderServiceJs.includes("seller_pavillon: data.seller?.pavillon") && orderServiceJs.includes("seller_chambre: data.seller?.chambre"),
-    "order-service.js doit enrichir fetchLiveOrderStatus avec pavillon et chambre"
+    orderServiceJs.includes("fetchAuthenticatedSellerContact") && orderServiceJs.includes("seller_pavillon:"),
+    "order-service.js doit enrichir fetchLiveOrderStatus de façon authentifiée sans exposer profiles"
 );
 
 const orderStatusJs = fs.readFileSync(path.join(rootDir, 'src/components/OrderStatus.js'), 'utf-8');

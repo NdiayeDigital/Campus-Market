@@ -12,6 +12,7 @@ import { clearCart } from './cart-store.js';
 import { submitReview } from './review-service.js';
 import { isValidSenegalPhone } from '../utils/security.js';
 import { checkAndReserveOrderQuota, confirmOrderReceiptByBuyer } from './quota-service.js';
+import { fetchAuthenticatedSellerContact } from './catalog-service.js';
 
 const OFFLINE_QUEUE_KEY = 'pending_sync_orders';
 
@@ -236,16 +237,19 @@ export async function createOrder({
                     try {
                         const { data: prodData } = await supabase
                             .from('products')
-                            .select('seller_id, seller:seller_id(id, prenom, nom, telephone)')
+                            .select('seller_id')
                             .eq('id', prodId)
                             .maybeSingle();
 
                         if (prodData?.seller_id) {
                             item.seller_id = prodData.seller_id;
-                            if (prodData.seller) {
-                                item.seller = prodData.seller;
-                                item.seller_name = `${prodData.seller.prenom || ''} ${prodData.seller.nom || ''}`.trim();
-                                item.seller_phone = prodData.seller.telephone || '';
+                            const contact = await fetchAuthenticatedSellerContact(prodData.seller_id);
+                            if (contact) {
+                                item.seller = contact;
+                                item.seller_name = `${contact.prenom || ''} ${contact.nom || ''}`.trim();
+                                item.seller_phone = contact.telephone || '';
+                                item.seller_pavillon = contact.pavillon || '';
+                                item.seller_shop_name = contact.shop_name || '';
                             }
                         }
                     } catch (fetchErr) {
@@ -430,18 +434,19 @@ export async function fetchLiveOrderStatus({ orderId, reference, phone } = {}) {
             if (orderId) {
                 const { data, error } = await supabase
                     .from('orders')
-                    .select('id, status, price, quantity, delivery_address, created_at, seller_id, seller:seller_id(id, prenom, nom, telephone, pavillon, chambre, shop_name)')
+                    .select('id, status, price, quantity, delivery_address, created_at, seller_id')
                     .eq('id', orderId)
                     .maybeSingle();
 
                 if (!error && data) {
+                    const contact = data.seller_id ? await fetchAuthenticatedSellerContact(data.seller_id) : null;
                     return {
                         ...data,
-                        seller_name: data.seller ? `${data.seller.prenom} ${data.seller.nom}`.trim() : 'Vendeur UIDT',
-                        seller_phone: data.seller?.telephone || '',
-                        seller_pavillon: data.seller?.pavillon || '',
-                        seller_chambre: data.seller?.chambre || '',
-                        seller_shop_name: data.seller?.shop_name || '',
+                        seller_name: contact ? `${contact.prenom || ''} ${contact.nom || ''}`.trim() : 'Vendeur UIDT',
+                        seller_phone: contact?.telephone || '',
+                        seller_pavillon: contact?.pavillon || '',
+                        seller_chambre: '',
+                        seller_shop_name: contact?.shop_name || '',
                     };
                 }
             }
@@ -465,22 +470,34 @@ export async function fetchLiveOrderStatus({ orderId, reference, phone } = {}) {
 
             const { data, error } = await supabase
                 .from('orders')
-                .select('id, reference, buyer_name, buyer_phone, delivery_address, payment_method, price, quantity, status, created_at, seller_id, product_id, product:product_id(title, image_url), seller:seller_id(id, prenom, nom, telephone, pavillon, chambre, shop_name)')
+                .select('id, reference, buyer_name, buyer_phone, delivery_address, payment_method, price, quantity, status, created_at, seller_id, product_id, product:product_id(title, image_url)')
                 .eq('buyer_id', userId)
                 .order('created_at', { ascending: false })
                 .limit(30);
 
             if (error || !Array.isArray(data)) return [];
-            return data.map((row) => ({
-                ...row,
-                orderId: row.id,
-                seller_name: row.seller ? `${row.seller.prenom || ''} ${row.seller.nom || ''}`.trim() : 'Vendeur UIDT',
-                seller_phone: row.seller?.telephone || '',
-                seller_pavillon: row.seller?.pavillon || '',
-                seller_chambre: row.seller?.chambre || '',
-                seller_shop_name: row.seller?.shop_name || '',
-                date: row.created_at,
-            }));
+            const sellerIds = [...new Set(data.map((r) => r.seller_id).filter(Boolean))];
+            const contactMap = new Map();
+            await Promise.all(
+                sellerIds.map(async (sId) => {
+                    const c = await fetchAuthenticatedSellerContact(sId);
+                    if (c) contactMap.set(sId, c);
+                })
+            );
+
+            return data.map((row) => {
+                const contact = contactMap.get(row.seller_id) || null;
+                return {
+                    ...row,
+                    orderId: row.id,
+                    seller_name: contact ? `${contact.prenom || ''} ${contact.nom || ''}`.trim() : 'Vendeur UIDT',
+                    seller_phone: contact?.telephone || '',
+                    seller_pavillon: contact?.pavillon || '',
+                    seller_chambre: '',
+                    seller_shop_name: contact?.shop_name || '',
+                    date: row.created_at,
+                };
+            });
         } catch {
             return [];
         }

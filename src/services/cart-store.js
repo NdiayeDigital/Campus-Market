@@ -137,7 +137,7 @@ class CartStore {
                 seller_name: product.seller ? `${product.seller.prenom} ${product.seller.nom}`.trim() : (product.seller_name || null),
                 seller_phone: product.seller?.telephone || product.seller_phone || null,
                 seller_pavillon: product.seller?.pavillon || product.seller_pavillon || null,
-                seller_chambre: product.seller?.chambre || product.seller_chambre || null,
+                seller_chambre: null,
                 seller_shop_name: product.seller?.shop_name || product.seller_shop_name || null,
                 image_url: product.image_url || null,
                 icon: product.icon || 'fa-box',

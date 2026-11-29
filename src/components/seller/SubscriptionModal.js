@@ -5,6 +5,7 @@
  */
 
 import { SUBSCRIPTION_PLANS } from '../../config/subscription.js';
+import { escapeHTML } from '../../utils/security.js';
 import { 
     initiateSubscriptionPayment, 
     confirmSubscriptionPayment, 
@@ -365,7 +366,7 @@ export function createSubscriptionModal({ seller, onSubscribed, onShowToast } = 
                     </span>
                     <h3 class="font-heading font-black text-xl text-slate-900 mt-2">Preuve de paiement transmise !</h3>
                     <p class="text-xs text-slate-500 mt-1 max-w-sm leading-relaxed">
-                        Votre référence <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">${submittedReference}</code> a été envoyée à l'équipe SuperAdmin. Dès constatation du crédit SasPay, votre boutique sera activée pour 30 jours.
+                        Votre référence <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">${escapeHTML(submittedReference)}</code> a été envoyée à l'équipe SuperAdmin. Dès constatation du crédit SasPay, votre boutique sera activée pour 30 jours.
                     </p>
                 </div>
 

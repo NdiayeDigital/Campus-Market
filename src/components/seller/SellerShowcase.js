@@ -179,8 +179,8 @@ export function createSellerShowcase({
                         <div class="relative">
                             <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-primary to-blue-600 text-white font-heading font-extrabold text-xl sm:text-2xl flex items-center justify-center shadow-md shadow-primary/20 shrink-0 overflow-hidden border-2 border-white">
                                 ${seller.avatar_url 
-                                    ? `<img src="${escapeHTML(seller.avatar_url)}" alt="${escapeHTML(shopTitle)}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.parentElement.innerHTML='${initials}'; }">`
-                                    : initials
+                                    ? `<img src="${escapeHTML(seller.avatar_url)}" alt="${escapeHTML(shopTitle)}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.parentElement.textContent='${escapeHTML(initials)}'; }">`
+                                    : escapeHTML(initials)
                                 }
                             </div>
                             <span class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white border-2 border-white flex items-center justify-center shadow-xs">
@@ -216,7 +216,7 @@ export function createSellerShowcase({
                             ${seller.pavillon ? `
                                 <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100/90 text-slate-700 text-xs font-semibold border border-slate-200/80 mt-1.5 w-fit">
                                     <i class="fa-solid fa-location-dot text-rose-500 text-xs"></i>
-                                    <span>${escapeHTML(seller.pavillon)}${seller.chambre ? ` • Chambre ${escapeHTML(seller.chambre)}` : ''}</span>
+                                    <span>${escapeHTML(seller.pavillon)}</span>
                                 </div>
                             ` : ''}
 

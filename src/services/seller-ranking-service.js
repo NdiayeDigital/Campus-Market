@@ -336,15 +336,25 @@ export async function fetchCampusLeaderboard({ currentSellerId = null } = {}) {
             return superAdminLeaderboard;
         }
 
-        // 2. Repli résilient : profils réels (sans colonnes inexistantes phone/logo_url) + stats publiques
-        const [{ data: profiles, error: profErr }, { data: reviews }, { data: products }] = await Promise.all([
-            supabase
+        // 2. Repli résilient : vue publique sans PII (ni chambre, ni téléphone) + stats publiques
+        let profRes = await supabase
+            .from('public_seller_profiles')
+            .select('id, role, shop_name, prenom, nom, pavillon, is_open, avatar_url, subscription_plan, subscription_expires_at, subscription_status')
+            .in('role', ['vendeur', 'superadmin']);
+
+        if (profRes.error && (profRes.error.code === '42P01' || profRes.error.code === 'PGRST205')) {
+            profRes = await supabase
                 .from('profiles')
-                .select('id, role, shop_name, prenom, nom, pavillon, chambre, telephone, is_open, avatar_url, subscription_plan, subscription_expires_at, subscription_status')
-                .in('role', ['vendeur', 'superadmin']),
+                .select('id, role, shop_name, prenom, nom, pavillon, is_open, avatar_url, subscription_plan, subscription_expires_at, subscription_status')
+                .in('role', ['vendeur', 'superadmin']);
+        }
+
+        const [{ data: reviews }, { data: products }] = await Promise.all([
             supabase.from('reviews').select('seller_id, rating'),
             supabase.from('products').select('seller_id, is_active, stock'),
         ]);
+        const profiles = profRes.data;
+        const profErr = profRes.error;
 
         if (profErr) {
             console.warn('[Leaderboard] Erreur lecture profils repli:', profErr.message);

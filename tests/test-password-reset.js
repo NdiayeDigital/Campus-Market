@@ -3,9 +3,10 @@
  */
 
 import { SUPPORT_CONFIG } from '../src/config/support.js';
-import { changeSellerPassword, loginSeller } from '../src/services/seller-service.js';
+import { changeSellerPassword } from '../src/services/seller-service.js';
 import { adminResetSellerPassword } from '../src/services/admin-service.js';
 import { createForcePasswordChangeModal } from '../src/components/seller/ForcePasswordChangeModal.js';
+import { generateTemporaryPassword } from '../api/admin-reset-password.js';
 
 console.log('🧪 Démarrage des tests de réinitialisation de mot de passe vendeur...\n');
 
@@ -51,7 +52,7 @@ assert(
 // =========================================================================
 console.log('\n🔒 2. Validation stricte du changement de mot de passe...');
 
-// Règle A : Rejet si nouveau mot de passe est "campus1234!" (interdiction de garder le temporaire)
+// Règle A : Rejet si nouveau mot de passe est un mot de passe interdit/faible (ex: "campus1234!")
 let rejectedCampus1234 = false;
 try {
     await changeSellerPassword({
@@ -59,11 +60,11 @@ try {
         confirmPassword: 'campus1234!',
     });
 } catch (err) {
-    rejectedCampus1234 = err.message.includes('campus1234!');
+    rejectedCampus1234 = err.message.includes('courant') || err.message.includes('interdit');
 }
 assert(
     rejectedCampus1234 === true,
-    'Interdiction formelle de conserver le mot de passe temporaire "campus1234!" comme nouveau mot de passe'
+    'Interdiction formelle d\'utiliser l\'ancien mot de passe faible "campus1234!"'
 );
 
 // Règle B : Rejet si mots de passe différents
@@ -81,19 +82,34 @@ assert(
     'Rejet lorsque la confirmation ne correspond pas au nouveau mot de passe'
 );
 
-// Règle C : Rejet si longueur inférieure à 6 caractères
+// Règle C : Rejet si longueur inférieure à 8 caractères
 let rejectedTooShort = false;
 try {
     await changeSellerPassword({
-        newPassword: 'abc',
-        confirmPassword: 'abc',
+        newPassword: 'Abc12',
+        confirmPassword: 'Abc12',
     });
 } catch (err) {
-    rejectedTooShort = err.message.includes('6 caractères');
+    rejectedTooShort = err.message.includes('8 caractères');
 }
 assert(
     rejectedTooShort === true,
-    'Rejet si le mot de passe comporte moins de 6 caractères'
+    'Rejet si le mot de passe comporte moins de 8 caractères'
+);
+
+// Règle C2 : Rejet si complexité insuffisante (sans majuscule/chiffre)
+let rejectedWeakComplexity = false;
+try {
+    await changeSellerPassword({
+        newPassword: 'motdepassesanschiffre',
+        confirmPassword: 'motdepassesanschiffre',
+    });
+} catch (err) {
+    rejectedWeakComplexity = err.message.includes('majuscule') || err.message.includes('chiffre');
+}
+assert(
+    rejectedWeakComplexity === true,
+    'Rejet si le mot de passe ne contient pas majuscule, minuscule et chiffre'
 );
 
 // Règle D : Rejet si champs vides
@@ -128,22 +144,14 @@ assert(
     'Rejet si aucun ID vendeur n\'est transmis pour la réinitialisation'
 );
 
-// Règle B : Signature et mot de passe par défaut automatique campus1234!
-try {
-    const mockSellerId = '11111111-2222-3333-4444-555555555555';
-    const resetResult = await adminResetSellerPassword(mockSellerId);
-    assert(
-        resetResult && resetResult.temporaryPassword === 'campus1234!',
-        'Le mot de passe automatique attribué par l\'administrateur est strictement "campus1234!"'
-    );
-    assert(
-        resetResult && resetResult.success === true,
-        'La réinitialisation renvoie success: true'
-    );
-} catch (err) {
-    // Si environnement sans connexion DB active, valider que la fonction est accessible
-    assert(typeof adminResetSellerPassword === 'function', 'adminResetSellerPassword est définie et exportée');
-}
+// Règle B : Génération d'un mot de passe temporaire aléatoire unique (jamais statique)
+const pwd1 = generateTemporaryPassword();
+const pwd2 = generateTemporaryPassword();
+assert(
+    typeof pwd1 === 'string' && pwd1.length >= 12 && pwd1 !== 'campus1234!' && pwd1 !== pwd2,
+    'generateTemporaryPassword génère des secrets aléatoires uniques (>= 12 car.) différents à chaque appel'
+);
+assert(typeof adminResetSellerPassword === 'function', 'adminResetSellerPassword est définie et exportée');
 
 // =========================================================================
 // 4. VÉRIFICATION DU MODAL BLOQUANT DE CHANGEMENT OBLIGATOIRE

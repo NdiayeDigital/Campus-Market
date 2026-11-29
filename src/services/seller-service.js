@@ -5,7 +5,7 @@
  */
 
 import { supabase } from './supabase.js';
-import { isUniversityEmail } from '../utils/security.js';
+import { isUniversityEmail, assertStrongPassword } from '../utils/security.js';
 import { compressImage, dataURLtoBlob } from '../utils/image-compressor.js';
 import { uploadMediaFile } from './storage-service.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
@@ -101,9 +101,7 @@ export async function registerSeller({
         throw new Error("L'adresse email doit obligatoirement se terminer par @univ-thies.sn");
     }
 
-    if (password.length < 6) {
-        throw new Error('Le mot de passe doit contenir au moins 6 caractères.');
-    }
+    assertStrongPassword(password);
 
     const cleanEmail = email.trim().toLowerCase();
     const finalShopName = (shopName && shopName.trim()) || `${prenom} Shop`;
@@ -211,7 +209,8 @@ export async function verifySellerOtp({ email, token, password = null, registrat
     }
 
     // 2. Définition du mot de passe pour permettre les futures connexions par mot de passe
-    if (password && password.length >= 6) {
+    if (password) {
+        assertStrongPassword(password);
         try {
             await supabase.auth.updateUser({ password });
         } catch (pwdErr) {
@@ -363,8 +362,7 @@ export async function loginSeller({ email, password }) {
         throw new Error('Profil vendeur introuvable.');
     }
 
-    const isTempPassword = password === 'campus1234!';
-    const mustChangePassword = isTempPassword || profile.must_change_password === true;
+    const mustChangePassword = profile.must_change_password === true;
 
     if (mustChangePassword) {
         profile.must_change_password = true;
@@ -1033,7 +1031,7 @@ export async function fetchSellerPendingPayments(sellerId) {
 
 /**
  * Modifie le mot de passe du vendeur connecté.
- * Vérifie que le mot de passe fait au moins 6 caractères et est strictement différent de 'campus1234!'.
+ * Vérifie que le mot de passe satisfait la politique de sécurité (min. 8 car., majuscule, minuscule, chiffre).
  * Lève ensuite l'obligation de changement de mot de passe (must_change_password = false).
  *
  * @param {Object} params
@@ -1050,13 +1048,7 @@ export async function changeSellerPassword({ newPassword, confirmPassword }) {
         throw new Error('Les deux mots de passe ne correspondent pas.');
     }
 
-    if (newPassword.length < 6) {
-        throw new Error('Le nouveau mot de passe doit contenir au moins 6 caractères.');
-    }
-
-    if (newPassword === 'campus1234!') {
-        throw new Error('Le nouveau mot de passe doit être différent du mot de passe temporaire "campus1234!".');
-    }
+    assertStrongPassword(newPassword);
 
     // 1. Mise à jour dans Supabase Auth
     const { data: updateData, error: updateError } = await supabase.auth.updateUser({

@@ -17,8 +17,9 @@ import { createSendOrderPushHandler } from '../api/send-order-push.js';
 import { createSubscriptionCheckoutHandler } from '../api/create-subscription-checkout.js';
 import { createVerifyPaymentHandler } from '../api/verify-payment.js';
 import { createGetR2UploadUrlHandler } from '../api/get-r2-upload-url.js';
-import { createAdminResetPasswordHandler } from '../api/admin-reset-password.js';
+import { createAdminResetPasswordHandler, generateTemporaryPassword } from '../api/admin-reset-password.js';
 import { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
+import { validatePasswordStrength } from '../src/utils/security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -358,6 +359,12 @@ const resetOk = createMockReqRes({
 });
 await resetHandler(resetOk.req, resetOk.res);
 assert.equal(resetOk.getStatus(), 200);
+assert.ok(
+    typeof resetOk.getBody().temporaryPassword === 'string' &&
+        resetOk.getBody().temporaryPassword.length >= 12 &&
+        resetOk.getBody().temporaryPassword !== 'campus1234!',
+    'Reset password doit retourner un mot de passe temporaire aléatoire fort (>= 12 car.)'
+);
 assert.equal(adminMock.db.audit_logs.length, 1, 'Reset password doit écrire dans audit_logs');
 assert.equal(adminMock.db.audit_logs[0].action, 'ADMIN_RESET_SELLER_PASSWORD');
 
@@ -414,6 +421,76 @@ function walkComponents(dir) {
 walkComponents(path.join(rootDir, 'src', 'components'));
 assert.equal(missingNoopener.length, 0, `Liens target="_blank" sans rel="noopener": ${missingNoopener.join('; ')}`);
 console.log('✅ [P0/P2] Migration SQL RLS, CSP Report-Only et rel="noopener" sur tous les liens validés');
+
+// ---------------------------------------------------------------------------
+// 6. Audit CM-01 à CM-07 : Éradication campus1234!, auto-promotion, politique MDP, PII
+// ---------------------------------------------------------------------------
+function collectJsFiles(dir) {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...collectJsFiles(full));
+        else if (entry.name.endsWith('.js')) out.push(full);
+    }
+    return out;
+}
+
+const appJsFiles = [
+    ...collectJsFiles(path.join(rootDir, 'src')),
+    ...collectJsFiles(path.join(rootDir, 'api')),
+];
+
+for (const file of appJsFiles) {
+    const rel = path.relative(rootDir, file).replace(/\\/g, '/');
+    const src = fs.readFileSync(file, 'utf8');
+    if (rel !== 'src/utils/security.js') {
+        assert.ok(!src.includes('campus1234!'), `CM-03 : campus1234! interdit dans ${rel}`);
+    }
+    assert.ok(!src.includes('admin@univ-thies.sn'), `CM-05 : email admin codé en dur interdit dans ${rel}`);
+    assert.ok(!/minlength=["']6["']/i.test(src), `CM-04 : minlength="6" interdit dans ${rel}`);
+}
+
+const adminSvcSrc = fs.readFileSync(path.join(rootDir, 'src', 'services', 'admin-service.js'), 'utf8');
+assert.ok(
+    !adminSvcSrc.includes("role: 'superadmin'") && !adminSvcSrc.includes('role:"superadmin"'),
+    'CM-02 : aucune auto-promotion role: superadmin dans admin-service.js'
+);
+assert.ok(
+    adminSvcSrc.includes('admin_update_user_role') &&
+        adminSvcSrc.includes('admin_set_seller_suspension') &&
+        adminSvcSrc.includes('admin_grant_trial_extension') &&
+        adminSvcSrc.includes('admin_activate_subscription'),
+    'CM-01 : mutations admin critiques routées vers RPC serveur SECURITY DEFINER'
+);
+
+// CM-03 : unicité des mots de passe temporaires générés
+const genA = generateTemporaryPassword();
+const genB = generateTemporaryPassword();
+assert.ok(genA.length >= 12 && genA !== genB && validatePasswordStrength(genA).valid, 'CM-03 : mots de passe temporaires aléatoires forts');
+
+// CM-04 : politique de mot de passe robuste
+assert.equal(validatePasswordStrength('123456').valid, false);
+assert.equal(validatePasswordStrength('abcdefgh').valid, false);
+assert.equal(validatePasswordStrength('campus1234!').valid, false);
+assert.equal(validatePasswordStrength('Campus2026!').valid, true);
+
+// CM-07 : Verrouillage PII publiques
+const auditSqlPath = path.join(rootDir, 'database', 'migration_security_audit_fixes.sql');
+assert.ok(fs.existsSync(auditSqlPath), 'CM-07/CM-01 : migration_security_audit_fixes.sql doit exister');
+const auditSql = fs.readFileSync(auditSqlPath, 'utf8');
+assert.ok(
+    auditSql.includes('CREATE VIEW public.public_seller_profiles') &&
+        auditSql.includes('CREATE OR REPLACE FUNCTION public.get_seller_contact') &&
+        auditSql.includes('TO authenticated') &&
+        auditSql.includes('auth.uid() = id'),
+    'CM-07 : migration SQL verrouille profiles et expose public_seller_profiles sans PII'
+);
+const catalogSvcSrc = fs.readFileSync(path.join(rootDir, 'src', 'services', 'catalog-service.js'), 'utf8');
+assert.ok(
+    catalogSvcSrc.includes('public_seller_profiles') && catalogSvcSrc.includes('stripSensitiveSellerFields'),
+    'CM-07 : catalog-service.js utilise public_seller_profiles et assainit les champs vendeurs'
+);
+console.log('✅ [CM-01..CM-07] Tous les correctifs du rapport d’audit de vulnérabilités sont validés !');
 
 // Restauration env
 for (const [k, v] of Object.entries(prevEnv)) {

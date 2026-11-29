@@ -419,25 +419,19 @@ console.assert(SUPPORT_CONFIG.email === 'assistance@campusmarket-uidt.com', 'Ema
 console.assert(SUPPORT_CONFIG.whatsappResetUrl.includes('mot%20de%20passe'), 'URL WhatsApp réinitialisation incorrecte');
 console.assert(SUPPORT_CONFIG.mailResetUrl.includes('assistance@campusmarket-uidt.com'), 'URL Mailto réinitialisation incorrecte');
 
-let rejectedCampus1234 = false;
+let rejectedWeakResetPwd = false;
 try {
     await changeSellerPassword({
         newPassword: 'campus1234!',
         confirmPassword: 'campus1234!',
     });
 } catch (e) {
-    rejectedCampus1234 = e.message.includes('campus1234!');
+    rejectedWeakResetPwd = e.message.includes('courant') || e.message.includes('interdit');
 }
-console.assert(rejectedCampus1234 === true, 'Interdiction de conserver campus1234! comme nouveau mot de passe non respectée');
+console.assert(rejectedWeakResetPwd === true, 'Interdiction de choisir le mot de passe faible campus1234! non respectée');
 
-try {
-    const resetResult = await adminResetSellerPassword('11111111-2222-3333-4444-555555555555');
-    console.assert(resetResult.temporaryPassword === 'campus1234!', 'Mot de passe temporaire doit être campus1234!');
-    console.assert(resetResult.success === true, 'Résultat de réinitialisation invalide');
-} catch {
-    console.assert(typeof adminResetSellerPassword === 'function', 'adminResetSellerPassword doit être une fonction');
-}
-console.log('✅ [PasswordReset] Assistance WhatsApp & Mail, réinitialisation campus1234! et changement obligatoire validés !');
+console.assert(typeof adminResetSellerPassword === 'function', 'adminResetSellerPassword doit être une fonction');
+console.log('✅ [PasswordReset] Assistance WhatsApp & Mail, politique mot de passe fort et réinitialisation sécurisée validés !');
 
 // 12. Test Validation OTP Vendeur (Brevo / Supabase)
 import { verifySellerOtp, resendSellerOtp } from '../src/services/seller-service.js';

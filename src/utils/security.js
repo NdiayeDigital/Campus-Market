@@ -66,9 +66,70 @@ export function formatSenegalPhone(phone) {
     return cleaned;
 }
 
+/**
+ * Liste noire de mots de passe triviaux ou historiquement exposés à rejeter systématiquement.
+ */
+const FORBIDDEN_WEAK_PASSWORDS = new Set([
+    'password',
+    'password1',
+    'password123',
+    '12345678',
+    '123456789',
+    '1234567890',
+    'azerty123',
+    'qwerty123',
+    'admin123',
+    'admin1234',
+    'campus123',
+    'campus1234',
+    'campus1234!',
+    'campusmarket',
+    'senegal123',
+]);
+
+/**
+ * Valide la robustesse d'un mot de passe (min. 8 caractères, 1 majuscule, 1 minuscule, 1 chiffre, hors dictionnaire faible).
+ * @param {string} password
+ * @returns {{ valid: boolean, error: string|null }}
+ */
+export function validatePasswordStrength(password) {
+    if (!password || typeof password !== 'string') {
+        return { valid: false, error: 'Le mot de passe est requis.' };
+    }
+    if (password.length < 8) {
+        return { valid: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' };
+    }
+    if (FORBIDDEN_WEAK_PASSWORDS.has(password.trim().toLowerCase())) {
+        return {
+            valid: false,
+            error: 'Ce mot de passe est trop courant ou interdit. Veuillez choisir un mot de passe personnel unique.',
+        };
+    }
+    if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+        return {
+            valid: false,
+            error: 'Le mot de passe doit inclure au moins une majuscule, une minuscule et un chiffre.',
+        };
+    }
+    return { valid: true, error: null };
+}
+
+/**
+ * Lève une erreur explicite si le mot de passe ne satisfait pas la politique de sécurité.
+ * @param {string} password
+ */
+export function assertStrongPassword(password) {
+    const res = validatePasswordStrength(password);
+    if (!res.valid) {
+        throw new Error(res.error);
+    }
+}
+
 export default {
     escapeHTML,
     isUniversityEmail,
     formatSenegalPhone,
     isValidSenegalPhone,
+    validatePasswordStrength,
+    assertStrongPassword,
 };

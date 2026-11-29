@@ -5,7 +5,7 @@
  */
 
 import { supabase } from './supabase.js';
-import { isUniversityEmail, isValidSenegalPhone } from '../utils/security.js';
+import { isUniversityEmail, isValidSenegalPhone, assertStrongPassword } from '../utils/security.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
 import { SUBSCRIPTION_PLANS, getMaxProductsForPlan } from '../config/subscription.js';
 
@@ -65,9 +65,7 @@ export async function registerBuyer({
         throw new Error('Numéro de téléphone invalide. Renseignez un numéro sénégalais à 9 chiffres (ex: 77 123 45 67).');
     }
 
-    if (password.length < 6) {
-        throw new Error('Le mot de passe doit contenir au moins 6 caractères.');
-    }
+    assertStrongPassword(password);
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanPrenom = prenom.trim();
@@ -164,7 +162,8 @@ export async function verifyBuyerOtp({ email, token, password = null, registrati
         throw new Error("Échec de confirmation de l'adresse email.");
     }
 
-    if (password && password.length >= 6) {
+    if (password) {
+        assertStrongPassword(password);
         try {
             await supabase.auth.updateUser({ password });
         } catch (pwdErr) {

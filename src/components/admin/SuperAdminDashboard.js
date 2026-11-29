@@ -731,7 +731,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         <!-- Profil Superviseur & Bouton Quitter -->
                         <div class="flex items-center gap-2.5 pl-1">
                             <div class="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center font-extrabold text-xs shadow-xs">
-                                ${((currentAdmin?.prenom?.[0] || '') + (currentAdmin?.nom?.[0] || 'A')).toUpperCase()}
+                                ${escapeHTML(((currentAdmin?.prenom?.[0] || '') + (currentAdmin?.nom?.[0] || 'A')).toUpperCase())}
                             </div>
                             <div class="flex flex-col text-left">
                                 <span class="text-xs font-extrabold text-slate-900 leading-tight truncate max-w-[120px]">${escapeHTML(currentAdmin?.prenom || '')} ${escapeHTML(currentAdmin?.nom || 'Admin')}</span>
@@ -1336,7 +1336,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                         <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
                                                             suspended ? 'bg-rose-100 text-rose-700' : prof.role === 'superadmin' ? 'bg-primary text-white shadow-xs' : prof.role === 'vendeur' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'
                                                         }">
-                                                            ${((prof.prenom?.[0] || '') + (prof.nom?.[0] || '')).toUpperCase() || 'U'}
+                                                            ${escapeHTML(((prof.prenom?.[0] || '') + (prof.nom?.[0] || '')).toUpperCase() || 'U')}
                                                         </div>
                                                         <div class="min-w-0">
                                                             <div class="flex items-center gap-1.5">
@@ -1424,7 +1424,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                             <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
                                                 suspended ? 'bg-rose-100 text-rose-700' : prof.role === 'superadmin' ? 'bg-primary text-white shadow-xs' : prof.role === 'vendeur' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'
                                             }">
-                                                ${((prof.prenom?.[0] || '') + (prof.nom?.[0] || '')).toUpperCase() || 'U'}
+                                                ${escapeHTML(((prof.prenom?.[0] || '') + (prof.nom?.[0] || '')).toUpperCase() || 'U')}
                                             </div>
                                             <div class="min-w-0 flex-1">
                                                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -1772,7 +1772,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                     <td class="py-3 px-4">
                                         <div class="flex items-center gap-3">
                                             <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs shrink-0">
-                                                ${((prof.prenom?.[0] || '') + (prof.nom?.[0] || '')).toUpperCase() || 'V'}
+                                                ${escapeHTML(((prof.prenom?.[0] || '') + (prof.nom?.[0] || '')).toUpperCase() || 'V')}
                                             </div>
                                             <div class="min-w-0">
                                                 <span class="font-bold text-slate-900 block truncate">${escapeHTML(prof.prenom || '')} ${escapeHTML(prof.nom || '')}</span>
@@ -2109,7 +2109,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                             <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
                                                 isSuspended ? 'bg-slate-200 text-slate-500' : (isSuperAdmin ? 'bg-primary text-white shadow-2xs' : 'bg-primary/10 text-primary')
                                             }">
-                                                ${((s.prenom?.[0] || '') + (s.nom?.[0] || '')).toUpperCase() || 'V'}
+                                                ${escapeHTML(((s.prenom?.[0] || '') + (s.nom?.[0] || '')).toUpperCase() || 'V')}
                                             </div>
                                             <div class="min-w-0">
                                                 <span class="font-bold text-slate-900 block truncate">${escapeHTML(s.prenom)} ${escapeHTML(s.nom)}</span>
@@ -2248,7 +2248,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                     data-id="${s.id}" 
                                                     data-name="${escapeHTML(s.prenom)} ${escapeHTML(s.nom)}"
                                                     class="px-2 py-1.5 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
-                                                    title="Réinitialiser le mot de passe à campus1234!"
+                                                    title="Générer un mot de passe temporaire unique"
                                                 >
                                                     <i class="fa-solid fa-key text-[10px]"></i>
                                                     <span>Reset MDP</span>
@@ -2332,7 +2332,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                 <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
                                     isSuspended ? 'bg-slate-200 text-slate-500' : (isSuperAdmin ? 'bg-primary text-white shadow-2xs' : 'bg-primary/10 text-primary')
                                 }">
-                                    ${((s.prenom?.[0] || '') + (s.nom?.[0] || '')).toUpperCase() || 'V'}
+                                    ${escapeHTML(((s.prenom?.[0] || '') + (s.nom?.[0] || '')).toUpperCase() || 'V')}
                                 </div>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-1.5 flex-wrap">
@@ -2458,7 +2458,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                         data-id="${s.id}" 
                                         data-name="${escapeHTML(s.prenom)} ${escapeHTML(s.nom)}"
                                         class="py-2 px-2.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 text-xs font-semibold min-h-[44px] cursor-pointer flex items-center gap-1 shadow-2xs"
-                                        title="Réinitialiser le mot de passe à campus1234!"
+                                        title="Générer un mot de passe temporaire unique"
                                     >
                                         <i class="fa-solid fa-key text-xs"></i>
                                         <span>Reset MDP</span>
@@ -4001,7 +4001,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     <form id="superadmin-login-form" class="flex flex-col gap-4">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1" for="admin-login-email">Email institutionnel SuperAdmin</label>
-                            <input type="email" id="admin-login-email" required placeholder="admin@univ-thies.sn" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all">
+                            <input type="email" id="admin-login-email" required placeholder="identifiant@univ-thies.sn" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all">
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1" for="admin-login-password">Mot de passe</label>
@@ -6235,7 +6235,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 });
             });
 
-            // Réinitialiser le mot de passe marchand à "campus1234!"
+            // Réinitialiser le mot de passe marchand avec un secret temporaire unique généré côté serveur
             containerEl.querySelectorAll('button[data-action="reset-password"]').forEach((btn) => {
                 btn.addEventListener('click', async () => {
                     const id = btn.getAttribute('data-id');
@@ -6243,8 +6243,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
 
                     const confirmed = await showConfirm({
                         title: 'Réinitialiser le mot de passe',
-                        message: `Voulez-vous réinitialiser le mot de passe de "${name}" ?\n\nLe mot de passe sera automatiquement défini à "campus1234!". Le vendeur sera obligatoirement contraint de le changer lors de sa prochaine connexion.`,
-                        confirmText: 'Réinitialiser à campus1234!',
+                        message: `Voulez-vous réinitialiser le mot de passe de "${name}" ?\n\nUn mot de passe temporaire unique aléatoire sera généré côté serveur. Le vendeur sera contraint de le modifier dès sa prochaine connexion.`,
+                        confirmText: 'Générer un mot de passe temporaire',
                         cancelText: 'Annuler',
                         isDestructive: false,
                         icon: 'fa-key',
@@ -6254,12 +6254,42 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         btn.disabled = true;
                         btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-xs"></i> <span>Reset...</span>`;
                         try {
-                            await adminResetSellerPassword(id);
+                            const resetRes = await adminResetSellerPassword(id);
                             const target = activeSellers.find((s) => s.id === id);
                             if (target) {
                                 target.must_change_password = true;
                             }
-                            showToast(`Mot de passe de "${name}" réinitialisé à campus1234! 🔑`, 'success');
+                            showToast(`Mot de passe temporaire unique généré pour "${name}" 🔑`, 'success');
+
+                            // Affichage unique et copiable du secret temporaire généré
+                            const pwdModal = document.createElement('div');
+                            pwdModal.className = 'fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4';
+                            pwdModal.innerHTML = `
+                                <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 flex flex-col gap-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center"><i class="fa-solid fa-key"></i></div>
+                                        <div>
+                                            <h3 class="font-heading font-extrabold text-sm text-slate-900">Mot de passe temporaire unique</h3>
+                                            <p class="text-xs text-slate-500">À transmettre en privé à ${escapeHTML(name)}</p>
+                                        </div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                                        <code id="temp-pwd-value" class="font-mono text-sm font-bold text-slate-900 select-all">${escapeHTML(resetRes.temporaryPassword)}</code>
+                                        <button type="button" id="btn-copy-temp-pwd" class="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold cursor-pointer">Copier</button>
+                                    </div>
+                                    <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">Ce mot de passe ne sera plus affiché après fermeture et devra être changé par le vendeur à la première connexion.</p>
+                                    <button type="button" id="btn-close-temp-pwd" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">J'ai copié le mot de passe</button>
+                                </div>
+                            `;
+                            document.body.appendChild(pwdModal);
+                            pwdModal.querySelector('#btn-copy-temp-pwd')?.addEventListener('click', async () => {
+                                try {
+                                    await navigator.clipboard.writeText(resetRes.temporaryPassword);
+                                    showToast('Mot de passe temporaire copié dans le presse-papiers.', 'success');
+                                } catch {}
+                            });
+                            pwdModal.querySelector('#btn-close-temp-pwd')?.addEventListener('click', () => pwdModal.remove());
+
                             const contentEl = containerEl.querySelector('#admin-tab-content');
                             if (contentEl && activeTab === 'sellers') {
                                 contentEl.innerHTML = renderSellersTab();

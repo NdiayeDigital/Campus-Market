@@ -139,8 +139,8 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
                     >
                         <span class="w-4 h-4 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[9px] font-bold overflow-hidden shrink-0">
                             ${sellerAvatar 
-                                ? `<img src="${escapeHTML(sellerAvatar)}" ${rawSellerAvatar && rawSellerAvatar !== sellerAvatar ? `data-fallback-url="${escapeHTML(rawSellerAvatar)}"` : ''} alt="${escapeHTML(sellerName)}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.parentElement.textContent='${(sellerName[0] || 'V').toUpperCase()}'; }">`
-                                : (sellerName[0] || 'V').toUpperCase()
+                                ? `<img src="${escapeHTML(sellerAvatar)}" ${rawSellerAvatar && rawSellerAvatar !== sellerAvatar ? `data-fallback-url="${escapeHTML(rawSellerAvatar)}"` : ''} alt="${escapeHTML(sellerName)}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.parentElement.textContent='${escapeHTML((sellerName[0] || 'V').toUpperCase())}'; }">`
+                                : escapeHTML((sellerName[0] || 'V').toUpperCase())
                             }
                         </span>
                         <span class="truncate hover:underline">${escapeHTML(sellerName)}</span>
@@ -148,7 +148,7 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
                     ${product.seller?.pavillon ? `
                         <span class="text-[10px] text-slate-600 font-semibold bg-slate-100/90 border border-slate-200/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0" title="Localisation du vendeur">
                             <i class="fa-solid fa-location-dot text-rose-500 text-[8px]"></i>
-                            <span class="truncate max-w-[95px]">${escapeHTML(product.seller.pavillon)}${product.seller.chambre ? ` • Ch.${escapeHTML(product.seller.chambre)}` : ''}</span>
+                            <span class="truncate max-w-[95px]">${escapeHTML(product.seller.pavillon)}</span>
                         </span>
                     ` : ''}
                 </div>

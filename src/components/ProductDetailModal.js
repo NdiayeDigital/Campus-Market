@@ -10,6 +10,7 @@ import { showToast } from '../utils/notifications.js';
 import { setProductSEO, resetDefaultSEO } from '../utils/seo.js';
 import { resolveMediaUrl } from '../utils/image-compressor.js';
 import { FEATURE_FLAGS } from '../config/subscription.js';
+import { fetchAuthenticatedSellerContact } from '../services/catalog-service.js';
 
 /**
  * Crée le modal de détails d'un produit.
@@ -193,8 +194,8 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-full bg-primary/10 text-primary font-heading font-extrabold flex items-center justify-center text-sm overflow-hidden shrink-0 border border-slate-200">
                                 ${p.seller?.avatar_url 
-                                    ? `<img src="${escapeHTML(resolveMediaUrl(p.seller.avatar_url))}" ${p.seller.avatar_url !== resolveMediaUrl(p.seller.avatar_url) ? `data-fallback-url="${escapeHTML(p.seller.avatar_url)}"` : ''} alt="${escapeHTML(sellerName)}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.parentElement.textContent='${((sellerName[0] || 'V')).toUpperCase()}'; }">`
-                                    : ((sellerName[0] || 'V')).toUpperCase()
+                                    ? `<img src="${escapeHTML(resolveMediaUrl(p.seller.avatar_url))}" ${p.seller.avatar_url !== resolveMediaUrl(p.seller.avatar_url) ? `data-fallback-url="${escapeHTML(p.seller.avatar_url)}"` : ''} alt="${escapeHTML(sellerName)}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.parentElement.textContent='${escapeHTML((sellerName[0] || 'V').toUpperCase())}'; }">`
+                                    : escapeHTML((sellerName[0] || 'V').toUpperCase())
                                 }
                             </div>
                             <div class="flex flex-col">
@@ -203,7 +204,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                                 ${p.seller?.pavillon ? `
                                     <span class="text-[11px] text-slate-600 font-semibold flex items-center gap-1.5 mt-0.5 bg-slate-100/90 border border-slate-200/80 px-2 py-0.5 rounded-lg w-fit">
                                         <i class="fa-solid fa-location-dot text-rose-500 text-[10px]"></i>
-                                        <span>${escapeHTML(p.seller.pavillon)}${p.seller.chambre ? ` • Chambre ${escapeHTML(p.seller.chambre)}` : ''}</span>
+                                        <span>${escapeHTML(p.seller.pavillon)}</span>
                                     </span>
                                 ` : ''}
                                 ${p.seller ? `
@@ -371,6 +372,20 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         modalEl.classList.remove('opacity-0', 'pointer-events-none');
         modalEl.classList.add('opacity-100');
         document.body.style.overflow = 'hidden';
+
+        const sellerId = product?.seller_id || product?.seller?.id;
+        if (sellerId && !product?.seller?.telephone && !product?.seller_phone) {
+            fetchAuthenticatedSellerContact(sellerId).then((contact) => {
+                if (contact?.telephone && currentProduct === product) {
+                    currentProduct = {
+                        ...product,
+                        seller_phone: contact.telephone,
+                        seller: { ...(product.seller || {}), telephone: contact.telephone },
+                    };
+                    render();
+                }
+            }).catch(() => {});
+        }
     }
 
     function close() {
