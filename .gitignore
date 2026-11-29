@@ -45,3 +45,7 @@ tests/screenshots/
 
 # Comptes et scripts SQL contenant des identifiants sensibles
 database/mon_compte_superadmin.sql
+
+# État local Supabase généré (peut contenir des secrets)
+supabase/.branches/
+supabase/.temp/

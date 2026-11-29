@@ -494,6 +494,21 @@ async function initApp() {
         catalogNeedsRefresh = true;
     });
 
+    function promptBuyerAccountBeforeSellerLogin() {
+        buyerAuthModalController.open({
+            tab: 'login',
+            message: 'Pour accéder à la connexion vendeur, connectez-vous ou créez d’abord votre compte étudiant acheteur (@univ-thies.sn).',
+            onSuccess: ({ profile }) => {
+                renderProfileView();
+                if (profile?.role !== 'acheteur') {
+                    showToast('Un compte étudiant acheteur est nécessaire avant la connexion vendeur.', 'warning');
+                    return;
+                }
+                sellerAuthModalController.open('login');
+            },
+        });
+    }
+
     async function openSellerFlow() {
         if (appState.currentSeller) {
             if (appState.currentSeller.must_change_password) {
@@ -515,7 +530,13 @@ async function initApp() {
             }
             navigateToView('seller');
         } else {
-            sellerAuthModalController.open('login');
+            const userSession = await getCurrentUserSession();
+            if (userSession?.profile?.role === 'acheteur') {
+                appState.currentUser = userSession.profile;
+                sellerAuthModalController.open('login');
+            } else {
+                promptBuyerAccountBeforeSellerLogin();
+            }
         }
     }
 
@@ -729,9 +750,9 @@ async function initApp() {
         mainContentEl.innerHTML = '';
         const profileEl = createUserProfileView({
             profile: activeProfile,
-            onOpenAuth: () => {
+            onOpenAuth: (tab = 'login') => {
                 buyerAuthModalController.open({
-                    tab: 'login',
+                    tab,
                     message: 'Connectez-vous ou créez votre compte étudiant (@univ-thies.sn) pour accéder à votre profil.',
                     onSuccess: () => {
                         renderProfileView();
@@ -812,8 +833,8 @@ async function initApp() {
         // 3. Si aucune session n'est active, inviter à la connexion et retourner au catalogue
         if (!appState.currentSeller) {
             mainContentEl.innerHTML = '';
-            sellerAuthModalController.open('login');
             navigateToView('catalog');
+            openSellerFlow();
             return;
         }
 

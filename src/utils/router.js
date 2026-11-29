@@ -58,9 +58,9 @@ export function resolveRoute(rawHash = '', search = '') {
         return { view: 'seller', params: { subTab: 'dashboard' } };
     }
 
-    // 6. Page Profil Vendeur Privé (#profile) -> active le 5e onglet profile de l'Espace Vendeur
+    // 6. Profil public/unifié (#profile); le profil vendeur privé reste sous #seller/profile
     if (hash === '#profile' || hash.startsWith('#profile?') || hash.startsWith('#profile/')) {
-        return { view: 'seller', params: { subTab: 'profile' } };
+        return { view: 'profile', params: {} };
     }
 
     // 5. Suivi des commandes (#orders)

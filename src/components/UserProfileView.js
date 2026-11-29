@@ -16,7 +16,7 @@ import { escapeHTML } from '../utils/security.js';
  * Crée la vue Profil & Paramètres.
  * @param {Object} props
  * @param {Object|null} props.profile - Profil utilisateur connecté ou null
- * @param {Function} props.onOpenAuth - Ouvre la connexion/inscription acheteur
+ * @param {Function} props.onOpenAuth - Ouvre la connexion ou l'inscription acheteur
  * @param {Function} props.onOpenSellerAuth - Ouvre l'inscription/connexion vendeur (si visiteur)
  * @param {Function} props.onProfileUpdated - Callback lors d'une mise à jour de profil
  * @param {Function} props.onOpenSellerDashboard - Redirige vers l'Espace Vendeur
@@ -70,8 +70,11 @@ export function createUserProfileView({
                         </p>
                     </div>
                     <div class="flex flex-col gap-2.5">
-                        <button type="button" id="btn-guest-login" class="w-full py-3 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-primary/20 transition-all min-h-[44px] cursor-pointer">
-                            Se connecter / Créer un compte
+                        <button type="button" id="btn-guest-register" class="w-full py-3 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-primary/20 transition-all min-h-[44px] cursor-pointer">
+                            Créer un compte
+                        </button>
+                        <button type="button" id="btn-guest-login" class="w-full py-3 bg-white hover:bg-slate-50 text-primary border border-primary/30 font-heading font-bold text-sm rounded-xl transition-all min-h-[44px] cursor-pointer">
+                            Se connecter
                         </button>
                     </div>
                 </div>
@@ -97,8 +100,11 @@ export function createUserProfileView({
         container.querySelector('#btn-profile-back-catalog')?.addEventListener('click', () => {
             if (typeof onBackToCatalog === 'function') onBackToCatalog();
         });
+        container.querySelector('#btn-guest-register')?.addEventListener('click', () => {
+            if (typeof onOpenAuth === 'function') onOpenAuth('register');
+        });
         container.querySelector('#btn-guest-login')?.addEventListener('click', () => {
-            if (typeof onOpenAuth === 'function') onOpenAuth();
+            if (typeof onOpenAuth === 'function') onOpenAuth('login');
         });
         container.querySelector('#btn-guest-become-seller')?.addEventListener('click', () => {
             if (typeof onOpenSellerAuth === 'function') onOpenSellerAuth();

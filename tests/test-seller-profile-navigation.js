@@ -1,21 +1,22 @@
 /**
- * Test de validation de la navigation vers le Profil Vendeur et de la synchronisation d'onglets.
+ * Test de validation de la navigation vers les profils public et vendeur privé.
  * Vérifie :
- * 1. Résolution de #profile et #seller/profile par le routeur
+ * 1. Résolution distincte de #profile et #seller/profile par le routeur
  * 2. Transmission intégrale des paramètres de route
  * 3. Initialisation et bascule d'onglet vers le profil sans redirection intempestive
  */
 
 import assert from 'node:assert';
 import { resolveRoute } from '../src/utils/router.js';
+import { createUserProfileView } from '../src/components/UserProfileView.js';
 
 console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Vendeur...');
 
-// Test 1 : Résolution des routes du profil vendeur
+// Test 1 : Résolution des routes profil
 {
     const rProfile = resolveRoute('#profile');
-    assert.strictEqual(rProfile.view, 'seller', '#profile doit router vers la vue seller');
-    assert.strictEqual(rProfile.params.subTab, 'profile', '#profile doit avoir subTab=profile');
+    assert.strictEqual(rProfile.view, 'profile', '#profile doit router vers le profil unifié');
+    assert.deepStrictEqual(rProfile.params, {});
 
     const rSellerProfile = resolveRoute('#seller/profile');
     assert.strictEqual(rSellerProfile.view, 'seller', '#seller/profile doit router vers la vue seller');
@@ -29,7 +30,7 @@ console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Ve
     assert.strictEqual(rSellerAdd.view, 'seller');
     assert.strictEqual(rSellerAdd.params.subTab, 'add-product');
 
-    console.log('✅ [Router] Résolution déterministe de #profile et des sous-onglets vendeur validée !');
+    console.log('✅ [Router] Résolution distincte des profils public et vendeur validée !');
 }
 
 // Test 2 : Simulation de la logique de routage dans main.js
@@ -74,8 +75,8 @@ console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Ve
     }
 
     mockHandleCurrentRoute('#profile');
-    assert.strictEqual(routedView, 'seller');
-    assert.strictEqual(routedParams.subTab, 'profile', 'handleCurrentRoute(#profile) doit transmettre { subTab: "profile" }');
+    assert.strictEqual(routedView, 'profile');
+    assert.deepStrictEqual(routedParams, {}, 'handleCurrentRoute(#profile) doit ouvrir le profil unifié');
 
     mockHandleCurrentRoute('#seller/profile');
     assert.strictEqual(routedView, 'seller');
@@ -86,6 +87,59 @@ console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Ve
     assert.strictEqual(routedParams.subTab, 'orders', 'handleCurrentRoute(#seller/orders) doit transmettre { subTab: "orders" }');
 
     console.log('✅ [Route Dispatcher] Préservation intégrale des paramètres vers navigateToView validée !');
+}
+
+// Test 4 : Actions séparées du visiteur pour créer un compte, se connecter et devenir vendeur
+{
+    const originalDocument = globalThis.document;
+    const handlers = new Map();
+    let markup = '';
+    globalThis.document = {
+        createElement: () => ({
+            set className(value) {
+                this._className = value;
+            },
+            set innerHTML(value) {
+                markup = value;
+            },
+            querySelector(selector) {
+                return {
+                    addEventListener(eventName, handler) {
+                        assert.strictEqual(eventName, 'click');
+                        handlers.set(selector, handler);
+                    },
+                };
+            },
+        }),
+    };
+
+    try {
+        const authTabs = [];
+        let sellerAuthRequested = false;
+        createUserProfileView({
+            onOpenAuth: (tab) => authTabs.push(tab),
+            onOpenSellerAuth: () => {
+                sellerAuthRequested = true;
+            },
+        });
+
+        assert.match(markup, /id="btn-guest-register"[^>]*>[\s\S]*?Créer un compte/);
+        assert.match(markup, /id="btn-guest-login"[^>]*>[\s\S]*?Se connecter/);
+        assert.match(markup, /id="btn-guest-become-seller"/);
+        handlers.get('#btn-guest-register')();
+        handlers.get('#btn-guest-login')();
+        handlers.get('#btn-guest-become-seller')();
+        assert.deepStrictEqual(authTabs, ['register', 'login']);
+        assert.equal(sellerAuthRequested, true);
+    } finally {
+        if (originalDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = originalDocument;
+        }
+    }
+
+    console.log('✅ [Profil visiteur] Actions acheteur distinctes et demande vendeur validées !');
 }
 
 console.log('🎉 TOUS LES TESTS DE NAVIGATION PROFIL VENDEUR ONT RÉUSSI AVEC SUCCÈS !');

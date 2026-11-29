@@ -77,11 +77,15 @@ assert.equal(r9.view, 'product');
 assert.equal(r9.params.productId, '449ec51b-8bd5-4311-afb6-fdada19dbc0e');
 console.log('✅ [#product/UUID] Fiche produit deep-link validée !');
 
-// Test 10: Profil Vendeur (#profile)
+// Test 10: Profil public/unifié (#profile) et profil vendeur privé
 const r10_profile = resolveRoute('#profile');
-assert.equal(r10_profile.view, 'seller', '#profile doit diriger vers le sous-onglet profil de l\'espace vendeur');
-assert.equal(r10_profile.params.subTab, 'profile');
-console.log('✅ [#profile] Accès au 5e sous-onglet Profil de l\'Espace Vendeur validé !');
+assert.equal(r10_profile.view, 'profile', '#profile doit ouvrir le profil unifié et non le backoffice vendeur');
+assert.deepEqual(r10_profile.params, {});
+
+const r10_seller_profile = resolveRoute('#seller/profile');
+assert.equal(r10_seller_profile.view, 'seller');
+assert.equal(r10_seller_profile.params.subTab, 'profile');
+console.log('✅ [#profile] Profil unifié et [#seller/profile] profil vendeur privé validés !');
 
 // Test 11: Pages institutionnelles et légales (#about, #terms, #privacy)
 const r11_about = resolveRoute('#about');
