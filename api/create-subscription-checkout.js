@@ -5,23 +5,26 @@
  */
 
 const PLAN_PRICES = {
-    starter: { 
-        amount: '1500.00', 
-        maxProducts: 5, 
-        label: 'Pack Starter', 
-        period: 'mois', 
+    starter: {
+        amount: '1000.00',
+        maxProducts: 5,
+        label: 'Pack Pro',
+        period: 'mois',
         durationDays: 30,
         paymentLink: 'https://link.saspay.me/hgc4jifsarq',
     },
-    pro: { 
-        amount: '2500.00', 
-        maxProducts: 10, 
-        label: 'Pack Pro', 
-        period: 'mois', 
+    pro: {
+        amount: '2000.00',
+        maxProducts: 10,
+        label: 'Pack Business',
+        period: 'mois',
         durationDays: 30,
         paymentLink: 'https://link.saspay.me/gxky6adwejc',
     },
 };
+PLAN_PRICES.business = PLAN_PRICES.pro;
+PLAN_PRICES.pack_pro = PLAN_PRICES.starter;
+PLAN_PRICES.pack_business = PLAN_PRICES.pro;
 
 export default async function handler(req, res) {
     if (req.method !== 'POST') {
@@ -103,29 +106,29 @@ export default async function handler(req, res) {
                     const saspayData = await saspayRes.json();
                     const liveSessionId = saspayData.id || saspayData.session_id;
 
-                    // Trace d'intention de paiement en attente
+                    // Trace d'intention de paiement en attente (strictement via clé serveur service_role)
                     try {
-                        const { createClient } = await import('@supabase/supabase-js');
-                        const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://fqulqgdjusfzhcjpvyay.supabase.co';
-                        const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_QiS6HTBjjJo423rgUxdQ5A_A5NySDl7';
-                        if (!SUPABASE_KEY) {
-                            throw new Error('SUPABASE_SERVICE_ROLE_KEY ou SUPABASE_ANON_KEY manquant.');
+                        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+                        if (serviceRoleKey) {
+                            const { createClient } = await import('@supabase/supabase-js');
+                            const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://fqulqgdjusfzhcjpvyay.supabase.co';
+                            const sb = createClient(SUPABASE_URL, serviceRoleKey, { auth: { persistSession: false } });
+                            const normalizedPlan = plan === 'business' || plan === 'pack_business' ? 'pro' : (plan === 'pro' ? 'pro' : 'starter');
+                            await sb.from('seller_payments').insert({
+                                seller_id: sellerId,
+                                amount: Number(planConfig.amount),
+                                currency: 'XOF',
+                                plan: normalizedPlan,
+                                operator: validOperator,
+                                provider: 'saspay',
+                                provider_session_id: liveSessionId,
+                                status: 'pending',
+                                metadata: {
+                                    initiated_at: new Date().toISOString(),
+                                    mode: 'checkout_session',
+                                },
+                            });
                         }
-                        const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
-                        await sb.from('seller_payments').insert({
-                            seller_id: sellerId,
-                            amount: Number(planConfig.amount),
-                            currency: 'XOF',
-                            plan,
-                            operator: validOperator,
-                            provider: 'saspay',
-                            provider_session_id: liveSessionId,
-                            status: 'pending',
-                            metadata: {
-                                initiated_at: new Date().toISOString(),
-                                mode: 'checkout_session',
-                            },
-                        });
                     } catch {}
 
                     return res.status(200).json({

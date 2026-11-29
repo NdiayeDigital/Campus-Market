@@ -1,0 +1,30 @@
+name: CI — Contrôle Qualité & Sécurité
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['feature/**', 'feat/**', 'fix/**', 'hotfix/**']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Anti-Secrets, Tests & Build Vite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Exécuter le contrôle complet (secrets, tests, build)
+        run: npm run check
