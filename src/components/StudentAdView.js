@@ -590,7 +590,9 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
             }
 
             // 3. Enregistrement initial dans student_announcements en attente de paiement (sans doublon dans advertisements)
+            const insertedId = crypto.randomUUID();
             const adPayload = {
+                id: insertedId,
                 nom: cleanNom,
                 prenom: cleanPrenom,
                 student_email: cleanEmail,
@@ -605,17 +607,14 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                 payment_status: 'pending',
             };
 
-            let insertedId = null;
-            const { data: insertedRows, error: insErr } = await supabase
+            const { error: insErr } = await supabase
                 .from('student_announcements')
-                .insert([adPayload])
-                .select('id');
+                .insert([adPayload]);
 
-            if (!insErr && Array.isArray(insertedRows) && insertedRows[0]?.id) {
-                insertedId = insertedRows[0].id;
-            } else if (insErr && (insErr.message?.includes('telephone') || insErr.message?.includes('payment_status'))) {
+            if (insErr && (insErr.message?.includes('telephone') || insErr.message?.includes('payment_status'))) {
                 // Repli si les nouvelles colonnes SQL ne sont pas encore migrées
                 const legacyPayload = {
+                    id: insertedId,
                     nom: cleanNom,
                     prenom: cleanPrenom,
                     student_email: cleanEmail,
@@ -627,12 +626,10 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                     payment_link: STUDENT_AD_CONFIG.paymentLink,
                     status: 'paiement_en_attente',
                 };
-                const { data: legacyRows, error: legacyErr } = await supabase
+                const { error: legacyErr } = await supabase
                     .from('student_announcements')
-                    .insert([legacyPayload])
-                    .select('id');
+                    .insert([legacyPayload]);
                 if (legacyErr) throw legacyErr;
-                insertedId = legacyRows?.[0]?.id || null;
             } else if (insErr) {
                 throw insErr;
             }
