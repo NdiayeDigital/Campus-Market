@@ -171,7 +171,7 @@ export function createUserProfileView({
                             <select id="prof-pavillon" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
                                 <option value="">Sélectionnez un pavillon...</option>
                                 ${PAVILLONS_UIDT.map((p) => `
-                                    <option value="${escapeHTML(p)}" ${currentProfile.pavillon === p ? 'selected' : ''}>${escapeHTML(p)}</option>
+                                    <option value="${escapeHTML(p.id)}" ${currentProfile.pavillon === p.id ? 'selected' : ''}>${escapeHTML(p.label)}</option>
                                 `).join('')}
                             </select>
                         </div>

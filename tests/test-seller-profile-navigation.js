@@ -142,4 +142,43 @@ console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Ve
     console.log('✅ [Profil visiteur] Actions acheteur distinctes et demande vendeur validées !');
 }
 
+// Test 5 : Le profil acheteur affiche les objets de pavillon avec leurs valeurs et libellés.
+{
+    const originalDocument = globalThis.document;
+    let markup = '';
+    globalThis.document = {
+        createElement: () => ({
+            set className(value) {
+                this._className = value;
+            },
+            set innerHTML(value) {
+                markup = value;
+            },
+            querySelector() {
+                return {
+                    addEventListener() {},
+                };
+            },
+        }),
+    };
+
+    try {
+        createUserProfileView({
+            profile: { id: 'buyer-1', role: 'acheteur', prenom: 'Mansour', nom: 'Diouf', pavillon: 'Pavillon B' },
+        });
+
+        assert.match(markup, /<option value="Pavillon A" >Pavillon A<\/option>/);
+        assert.match(markup, /<option value="Pavillon B" selected>Pavillon B<\/option>/);
+        assert.doesNotMatch(markup, /\[object Object\]/);
+    } finally {
+        if (originalDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = originalDocument;
+        }
+    }
+
+    console.log('✅ [Profil acheteur] Libellés et sélection des pavillons validés !');
+}
+
 console.log('🎉 TOUS LES TESTS DE NAVIGATION PROFIL VENDEUR ONT RÉUSSI AVEC SUCCÈS !');
