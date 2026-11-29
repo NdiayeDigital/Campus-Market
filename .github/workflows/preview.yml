@@ -1,22 +1,15 @@
-name: Déploiement Vercel Preview (Pull Requests)
+name: Déploiement Vercel Preview (Manuel)
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   preview:
     name: Build & Deploy Preview Vercel
-    if: github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
-    env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - name: Récupérer le code source
         uses: actions/checkout@v4
@@ -36,48 +29,29 @@ jobs:
       - name: Installer Vercel CLI
         run: npm install --global vercel@latest
 
+      - name: Normaliser les identifiants Vercel
+        shell: bash
+        env:
+          RAW_VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RAW_VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          RAW_VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          for pair in "VERCEL_TOKEN:$RAW_VERCEL_TOKEN" "VERCEL_ORG_ID:$RAW_VERCEL_ORG_ID" "VERCEL_PROJECT_ID:$RAW_VERCEL_PROJECT_ID"; do
+            name="${pair%%:*}"
+            raw="${pair#*:}"
+            clean="$(printf '%s' "$raw" | tr -d '[:space:]')"
+            if [[ -z "$clean" ]]; then
+              echo "::error::Secret $name manquant ou vide."
+              exit 1
+            fi
+            printf '%s=%s\n' "$name" "$clean" >> "$GITHUB_ENV"
+          done
+
       - name: Récupérer les variables Preview Vercel
-        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
 
       - name: Compiler le build Preview
-        run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --token="$VERCEL_TOKEN"
 
       - name: Déployer la Preview sur Vercel
-        id: deploy
-        run: |
-          PREVIEW_URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})
-          echo "url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
-
-      - name: Publier le lien Preview dans la PR
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const url = '${{ steps.deploy.outputs.url }}';
-            const body = [
-              '### Aperçu Vercel Preview prêt pour test mobile',
-              '',
-              `- URL de test : ${url}`,
-              `- Webhook test (si Preview configuré) : \`${url}/api/webhook-saspay\``,
-            ].join('\n');
-
-            const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-            });
-            const existing = comments.find((c) => c.body && c.body.includes('Aperçu Vercel Preview prêt pour test mobile'));
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body,
-              });
-            }
+        run: vercel deploy --prebuilt --token="$VERCEL_TOKEN"

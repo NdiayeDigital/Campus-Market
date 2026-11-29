@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createWebhookHandler } from '../api/webhook-saspay.js';
-import createCheckoutHandler from '../api/create-subscription-checkout.js';
+import { createSubscriptionCheckoutHandler } from '../api/create-subscription-checkout.js';
 import { scanContentForSecrets, runSecretScan } from '../scripts/verify-no-secrets.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -151,13 +151,44 @@ console.log('✅ [Vercel] Rewrite SPA exclut bien /api/*');
 // 3. Tarifs alignés dans create-subscription-checkout.js (1000 / 2000 FCFA)
 const prevSaspaySecret = process.env.SASPAY_SECRET_KEY;
 delete process.env.SASPAY_SECRET_KEY;
-const checkoutPro = createMockReqRes({ body: { sellerId: 'seller-1', plan: 'starter', operator: 'wave' } });
-await createCheckoutHandler(checkoutPro.req, checkoutPro.res);
+const checkoutAuthDb = {
+    profiles: [{ id: 'seller-1', role: 'vendeur' }],
+};
+const checkoutHandlerWithAuth = createSubscriptionCheckoutHandler({
+    createClientFn: () => ({
+        auth: {
+            async getUser(token) {
+                if (token === 'valid_seller_token') {
+                    return { data: { user: { id: 'seller-1', email: 'vendeur@univ-thies.sn' } }, error: null };
+                }
+                return { data: { user: null }, error: { message: 'Invalid token' } };
+            },
+        },
+        from(table) {
+            return {
+                select() { return this; },
+                eq(col, val) { this._val = val; this._col = col; return this; },
+                async maybeSingle() {
+                    const row = (checkoutAuthDb[table] || []).find((r) => r[this._col] === this._val) || null;
+                    return { data: row, error: null };
+                },
+            };
+        },
+    }),
+});
+const checkoutPro = createMockReqRes({
+    body: { sellerId: 'seller-1', plan: 'starter', operator: 'wave' },
+    headers: { authorization: 'Bearer valid_seller_token' },
+});
+await checkoutHandlerWithAuth(checkoutPro.req, checkoutPro.res);
 assert.equal(checkoutPro.getStatus(), 200);
 assert.equal(checkoutPro.getBody().amount, '1000.00', 'Pack Pro doit coûter 1000.00 FCFA');
 
-const checkoutBiz = createMockReqRes({ body: { sellerId: 'seller-1', plan: 'business', operator: 'om' } });
-await createCheckoutHandler(checkoutBiz.req, checkoutBiz.res);
+const checkoutBiz = createMockReqRes({
+    body: { sellerId: 'seller-1', plan: 'business', operator: 'om' },
+    headers: { authorization: 'Bearer valid_seller_token' },
+});
+await checkoutHandlerWithAuth(checkoutBiz.req, checkoutBiz.res);
 assert.equal(checkoutBiz.getStatus(), 200);
 assert.equal(checkoutBiz.getBody().amount, '2000.00', 'Pack Business doit coûter 2000.00 FCFA');
 if (prevSaspaySecret !== undefined) process.env.SASPAY_SECRET_KEY = prevSaspaySecret;

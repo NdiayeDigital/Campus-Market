@@ -6,10 +6,6 @@ on:
       - main
   workflow_dispatch:
 
-env:
-  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
 jobs:
   deploy:
     name: Build & Deploy to Vercel
@@ -33,11 +29,29 @@ jobs:
       - name: Installer Vercel CLI
         run: npm install --global vercel@latest
 
+      - name: Normaliser les identifiants Vercel
+        shell: bash
+        env:
+          RAW_VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RAW_VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          RAW_VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          for pair in "VERCEL_TOKEN:$RAW_VERCEL_TOKEN" "VERCEL_ORG_ID:$RAW_VERCEL_ORG_ID" "VERCEL_PROJECT_ID:$RAW_VERCEL_PROJECT_ID"; do
+            name="${pair%%:*}"
+            raw="${pair#*:}"
+            clean="$(printf '%s' "$raw" | tr -d '[:space:]')"
+            if [[ -z "$clean" ]]; then
+              echo "::error::Secret $name manquant ou vide."
+              exit 1
+            fi
+            printf '%s=%s\n' "$name" "$clean" >> "$GITHUB_ENV"
+          done
+
       - name: Récupérer la configuration et variables d'environnement Vercel
-        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
       - name: Compiler le projet en mode production (Prebuilt)
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - name: Déployer les artefacts pré-compilés sur Vercel
-        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"

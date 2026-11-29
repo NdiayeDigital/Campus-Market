@@ -420,7 +420,7 @@ export function createSellerAuthModal({ onAuthenticated } = {}) {
                         class="mt-0.5 w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer"
                     >
                     <span class="text-[11px] text-slate-600 leading-tight group-hover:text-slate-900 select-none">
-                        J'ai lu et j'accepte les <a href="#terms" target="_blank" class="text-primary hover:underline font-bold">conditions d'utilisation</a> et je confirme être étudiant inscrit à l'UIDT.
+                        J'ai lu et j'accepte les <a href="#terms" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline font-bold">conditions d'utilisation</a> et je confirme être étudiant inscrit à l'UIDT.
                     </span>
                 </label>
 

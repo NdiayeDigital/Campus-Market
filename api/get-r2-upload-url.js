@@ -1,154 +1,141 @@
 /**
  * API Serverless Endpoint : /api/get-r2-upload-url
- * Génère une URL pré-signée S3 sécurisée pour téléverser directement un fichier vers Cloudflare R2
- * avec en-têtes de cache optimisés (max-age 1 an immuable, 0$ frais d'egress).
- *
+ * Génère une URL pré-signée S3 sécurisée pour téléverser directement un fichier vers Cloudflare R2.
  * SÉCURITÉ :
- * Requiert formellement un jeton d'authentification Bearer valide auprès de Supabase Auth
- * d'un compte actif (vendeur ou superadmin).
+ * - Requiert un jeton Bearer valide d'un compte vendeur ou superadmin actif.
+ * - Normalise le dossier cible en minuscules avant contrôle d'accès (anti-contournement par casse).
+ * - Bloque image/svg+xml pour les comptes non-superadmin (anti-Stored XSS sur R2).
  */
 
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createClient } from '@supabase/supabase-js';
+import { parseJsonBody, requireAuthenticatedUser } from './_lib/supabase-auth.js';
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://fqulqgdjusfzhcjpvyay.supabase.co';
-const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_QiS6HTBjjJo423rgUxdQ5A_A5NySDl7';
-
-const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
-const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
-const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
-const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || 'campus-market-storage';
-const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || process.env.VITE_R2_PUBLIC_URL;
-
-// Initialisation paresseuse du client S3 pour éviter toute erreur si variables absentes
 let cachedS3Client = null;
 function getS3Client() {
-    if (!cachedS3Client && R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY) {
+    const accountId = process.env.R2_ACCOUNT_ID;
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+    if (!cachedS3Client && accountId && accessKeyId && secretAccessKey) {
         cachedS3Client = new S3Client({
             region: 'auto',
-            endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-            credentials: {
-                accessKeyId: R2_ACCESS_KEY_ID,
-                secretAccessKey: R2_SECRET_ACCESS_KEY,
-            },
+            endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+            credentials: { accessKeyId, secretAccessKey },
         });
     }
     return cachedS3Client;
 }
 
-const ALLOWED_CONTENT_TYPES = new Set([
-    'image/webp',
-    'image/jpeg',
-    'image/png',
-    'image/svg+xml',
-    'image/gif',
-]);
+const SELLER_CONTENT_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png', 'image/gif']);
+const SUPERADMIN_EXTRA_TYPES = new Set(['image/svg+xml']);
+const RESTRICTED_FOLDERS = new Set(['carousel', 'partners']);
 
-export default async function handler(req, res) {
-    if (req.method !== 'POST') {
-        res.setHeader('Allow', ['POST']);
-        return res.status(405).json({ error: 'Méthode non autorisée. Utilisez POST.' });
-    }
+export function createGetR2UploadUrlHandler(deps = {}) {
+    const createClientFn = deps.createClientFn || createClient;
+    const signUrlFn = deps.signUrlFn || getSignedUrl;
+    const getClientFn = deps.getS3ClientFn || getS3Client;
 
-    // 1. Contrôle de présence de la configuration Cloudflare R2
-    if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) {
-        return res.status(200).json({
-            fallbackToSupabase: true,
-            reason: 'Configuration Cloudflare R2 incomplète ou absente sur cet environnement.',
-        });
-    }
-
-    try {
-        let body = req.body;
-        if (typeof body === 'string') {
-            try {
-                body = JSON.parse(body);
-            } catch {
-                body = {};
-            }
+    return async function handler(req, res) {
+        if (req.method !== 'POST') {
+            res.setHeader('Allow', ['POST']);
+            return res.status(405).json({ error: 'Méthode non autorisée. Utilisez POST.' });
         }
 
-        const { filename, contentType = 'image/webp', folder = 'products' } = body || {};
+        const r2AccountId = process.env.R2_ACCOUNT_ID;
+        const r2AccessKeyId = process.env.R2_ACCESS_KEY_ID;
+        const r2SecretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+        const r2BucketName = process.env.R2_BUCKET_NAME || 'campus-market-storage';
+        const r2PublicUrl = process.env.R2_PUBLIC_URL || process.env.VITE_R2_PUBLIC_URL;
 
-        if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
-            return res.status(400).json({
-                error: `Format de fichier non autorisé (${contentType}). Seules les images webp, jpeg, png, svg sont acceptées.`,
+        if (!r2AccountId || !r2AccessKeyId || !r2SecretAccessKey || !r2PublicUrl) {
+            return res.status(200).json({
+                fallbackToSupabase: true,
+                reason: 'Configuration Cloudflare R2 incomplète ou absente sur cet environnement.',
             });
         }
 
-        // 2. Vérification obligatoire de l'authentification Supabase
-        const authHeader = req.headers.authorization || req.headers.Authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Authentification requise. Jeton Bearer manquant.' });
-        }
+        try {
+            const { filename, contentType = 'image/webp', folder = 'products' } = parseJsonBody(req);
 
-        const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-        const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            auth: { persistSession: false },
-            global: {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-            },
-        });
-
-        const { data: userData, error: userError } = await authClient.auth.getUser(token);
-        if (userError || !userData?.user) {
-            return res.status(401).json({ error: 'Jeton de session invalide ou expiré.' });
-        }
-
-        const callerId = userData.user.id;
-
-        // 3. Sécurisation des dossiers selon les rôles
-        // Les dossiers "carousel" et "partners" nécessitent le rôle superadmin
-        if (folder === 'carousel' || folder === 'partners') {
-            const { data: profile } = await authClient
-                .from('profiles')
-                .select('role')
-                .eq('id', callerId)
-                .maybeSingle();
-
-            if (!profile || profile.role !== 'superadmin') {
-                return res.status(403).json({ error: 'Accès refusé. Action réservée aux Super Administrateurs.' });
+            // 1. Authentification + contrôle de rôle vendeur/superadmin
+            const authRes = await requireAuthenticatedUser(req, {
+                createClientFn,
+                allowedRoles: ['vendeur', 'superadmin'],
+                forbiddenMessage: 'Accès refusé. Téléversement réservé aux comptes vendeurs certifiés ou SuperAdmin.',
+            });
+            if (!authRes.ok) {
+                return res.status(authRes.status).json({ error: authRes.error });
             }
+
+            const isSuperAdmin = authRes.role === 'superadmin';
+
+            // 2. Contrôle strict du Content-Type (SVG réservé au SuperAdmin uniquement — anti-Stored XSS)
+            const isAllowedType =
+                SELLER_CONTENT_TYPES.has(contentType) || (isSuperAdmin && SUPERADMIN_EXTRA_TYPES.has(contentType));
+            if (!isAllowedType) {
+                return res.status(400).json({
+                    error: `Format de fichier non autorisé (${contentType}). Seules les images webp, jpeg, png ou gif sont acceptées.`,
+                });
+            }
+
+            // 3. Normalisation du dossier en minuscules avant contrôle d'accès
+            const cleanFolder = String(folder || authRes.userId)
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9_\-\/]/g, '')
+                .replace(/^\/+|\/+$/g, '');
+
+            const topFolder = cleanFolder.split('/')[0] || '';
+            if (RESTRICTED_FOLDERS.has(topFolder) && !isSuperAdmin) {
+                return res.status(403).json({
+                    error: 'Accès refusé. Action réservée aux Super Administrateurs.',
+                });
+            }
+
+            const extMap = {
+                'image/webp': 'webp',
+                'image/png': 'png',
+                'image/gif': 'gif',
+                'image/svg+xml': 'svg',
+                'image/jpeg': 'jpg',
+            };
+            const ext = extMap[contentType] || 'jpg';
+            const cleanName = filename ? String(filename).replace(/[^a-zA-Z0-9_\-]/g, '') : 'media';
+            const safeFolder = cleanFolder || authRes.userId;
+            const key = `${safeFolder}/${Date.now()}_${cleanName}.${ext}`;
+
+            const s3 = getClientFn();
+            const command = new PutObjectCommand({
+                Bucket: r2BucketName,
+                Key: key,
+                ContentType: contentType,
+                CacheControl: 'public, max-age=31536000, immutable',
+            });
+
+            const uploadUrl = await signUrlFn(s3, command, { expiresIn: 600 });
+            const cleanPublicBase = r2PublicUrl.replace(/\/+$/, '');
+            const publicUrl = `${cleanPublicBase}/${key}`;
+
+            return res.status(200).json({
+                success: true,
+                provider: 'cloudflare-r2',
+                uploadUrl,
+                publicUrl,
+                key,
+                headers: {
+                    'Content-Type': contentType,
+                    'Cache-Control': 'public, max-age=31536000, immutable',
+                },
+            });
+        } catch (err) {
+            console.error('[API get-r2-upload-url] Erreur inattendue:', err);
+            return res.status(500).json({
+                error: `Échec de préparation du téléversement : ${err.message || 'Erreur interne'}`,
+                fallbackToSupabase: true,
+            });
         }
-
-        // 4. Génération de la clé d'objet S3 / R2
-        const cleanFolder = String(folder || callerId).replace(/[^a-zA-Z0-9_\-\/]/g, '').replace(/^\/+|\/+$/g, '');
-        const ext = contentType === 'image/webp' ? 'webp' : (contentType === 'image/png' ? 'png' : 'jpg');
-        const cleanName = filename ? String(filename).replace(/[^a-zA-Z0-9_\-]/g, '') : 'media';
-        const key = `${cleanFolder}/${Date.now()}_${cleanName}.${ext}`;
-
-        // 5. Génération de l'URL pré-signée S3 PUT (valable 10 minutes)
-        const s3 = getS3Client();
-        const command = new PutObjectCommand({
-            Bucket: R2_BUCKET_NAME,
-            Key: key,
-            ContentType: contentType,
-            CacheControl: 'public, max-age=31536000, immutable',
-        });
-
-        const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 600 });
-        const cleanPublicBase = R2_PUBLIC_URL.replace(/\/+$/, '');
-        const publicUrl = `${cleanPublicBase}/${key}`;
-
-        return res.status(200).json({
-            success: true,
-            provider: 'cloudflare-r2',
-            uploadUrl,
-            publicUrl,
-            key,
-            headers: {
-                'Content-Type': contentType,
-                'Cache-Control': 'public, max-age=31536000, immutable',
-            },
-        });
-    } catch (err) {
-        console.error('[API get-r2-upload-url] Erreur inattendue:', err);
-        return res.status(500).json({
-            error: `Échec de préparation du téléversement : ${err.message || 'Erreur interne'}`,
-            fallbackToSupabase: true,
-        });
-    }
+    };
 }
+
+export default createGetR2UploadUrlHandler();
