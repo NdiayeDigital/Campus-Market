@@ -79,33 +79,30 @@ export async function subscribePlatformPush({ role = 'visitor', userId = null } 
             return false;
         }
 
-        // 1. Sauvegarde dans la table globale push_subscriptions
-        const { error: globalErr } = await supabase
-            .from('push_subscriptions')
-            .upsert(
-                {
-                    user_id: userId || null,
-                    role: role || 'visitor',
-                    endpoint,
-                    p256dh,
-                    auth,
-                    user_agent: navigator.userAgent || 'Inconnu',
-                    updated_at: new Date().toISOString(),
-                },
-                { onConflict: 'endpoint' }
-            );
-
-        if (globalErr) {
-            console.warn('[WebPush] push_subscriptions upsert (repli normal si non migré):', globalErr.message);
+        // 1. Sauvegarde via la RPC sécurisée (ne nécessite pas de lecture RLS sur les autres abonnés)
+        let rpcSaved = false;
+        try {
+            const { error: rpcErr } = await supabase.rpc('upsert_push_subscription', {
+                p_endpoint: endpoint,
+                p_p256dh: p256dh,
+                p_auth: auth,
+                p_role: role || 'visitor',
+                p_user_agent: navigator.userAgent || 'Inconnu',
+            });
+            if (!rpcErr) {
+                rpcSaved = true;
+            }
+        } catch {
+            // Repli ci-dessous si la RPC n'est pas encore déployée en base
         }
 
-        // 2. Rétrocompatibilité : si c'est un vendeur connecté, alimenter aussi seller_push_subscriptions
-        if (userId && (role === 'vendeur' || role === 'superadmin')) {
-            await supabase
-                .from('seller_push_subscriptions')
+        if (!rpcSaved) {
+            const { error: globalErr } = await supabase
+                .from('push_subscriptions')
                 .upsert(
                     {
-                        seller_id: userId,
+                        user_id: userId || null,
+                        role: role || 'visitor',
                         endpoint,
                         p256dh,
                         auth,
@@ -113,8 +110,28 @@ export async function subscribePlatformPush({ role = 'visitor', userId = null } 
                         updated_at: new Date().toISOString(),
                     },
                     { onConflict: 'endpoint' }
-                )
-                .catch(() => {});
+                );
+
+            if (globalErr) {
+                console.warn('[WebPush] push_subscriptions upsert (repli normal si non migré):', globalErr.message);
+            }
+
+            if (userId && (role === 'vendeur' || role === 'superadmin')) {
+                await supabase
+                    .from('seller_push_subscriptions')
+                    .upsert(
+                        {
+                            seller_id: userId,
+                            endpoint,
+                            p256dh,
+                            auth,
+                            user_agent: navigator.userAgent || 'Inconnu',
+                            updated_at: new Date().toISOString(),
+                        },
+                        { onConflict: 'endpoint' }
+                    )
+                    .catch(() => {});
+            }
         }
 
         console.log('[WebPush] Terminal abonné avec succès aux annonces Campus Market !');
@@ -162,20 +179,32 @@ export async function subscribeSellerToPush(sellerId) {
             return false;
         }
 
-        // Enregistrer la clé push dans Supabase
-        const { error } = await supabase
-            .from('seller_push_subscriptions')
-            .upsert(
-                {
-                    seller_id: sellerId,
-                    endpoint,
-                    p256dh,
-                    auth,
-                    user_agent: navigator.userAgent || 'Inconnu',
-                    updated_at: new Date().toISOString(),
-                },
-                { onConflict: 'endpoint' }
-            );
+        // Enregistrer la clé push via RPC sécurisée avec repli table directe
+        let error = null;
+        const { error: rpcErr } = await supabase.rpc('upsert_push_subscription', {
+            p_endpoint: endpoint,
+            p_p256dh: p256dh,
+            p_auth: auth,
+            p_role: 'vendeur',
+            p_user_agent: navigator.userAgent || 'Inconnu',
+        });
+
+        if (rpcErr) {
+            const directRes = await supabase
+                .from('seller_push_subscriptions')
+                .upsert(
+                    {
+                        seller_id: sellerId,
+                        endpoint,
+                        p256dh,
+                        auth,
+                        user_agent: navigator.userAgent || 'Inconnu',
+                        updated_at: new Date().toISOString(),
+                    },
+                    { onConflict: 'endpoint' }
+                );
+            error = directRes.error;
+        }
 
         if (error) {
             console.warn('[WebPush] Erreur sauvegarde souscription Supabase:', error.message);

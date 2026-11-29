@@ -212,6 +212,7 @@ export function createSellerProfileView({
                             <a 
                                 href="https://wa.me/?text=${whatsappShareText}" 
                                 target="_blank" 
+                                rel="noopener noreferrer" 
                                 class="py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                                 title="Partager sur WhatsApp"
                             >
@@ -491,6 +492,7 @@ export function createSellerProfileView({
                             <a 
                                 href="${SUPPORT_CONFIG.whatsappUrl}" 
                                 target="_blank" 
+                                rel="noopener noreferrer" 
                                 class="text-xs text-slate-600 hover:text-emerald-700 font-semibold flex items-center gap-1.5 transition-colors"
                             >
                                 <i class="fa-brands fa-whatsapp text-emerald-600"></i>

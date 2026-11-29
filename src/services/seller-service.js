@@ -713,10 +713,18 @@ export async function initiateSubscriptionPayment({ sellerId, plan, operator, se
     const validOperator = operator === 'om' ? 'om' : 'wave';
 
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+    let accessToken = null;
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        accessToken = session?.access_token || null;
+    } catch {}
 
     const response = await fetch('/api/create-subscription-checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+            'Content-Type': 'application/json',
+            ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
             sellerId,
             plan: validPlan,
@@ -764,9 +772,18 @@ export async function confirmSubscriptionPayment({ sessionId, sellerId, plan, op
     const validOperator = operator === 'om' ? 'om' : 'wave';
 
     // 1. Appel du point d'API de vérification réelle
+    let verifyToken = null;
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        verifyToken = session?.access_token || null;
+    } catch {}
+
     const verifyRes = await fetch('/api/verify-payment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+            'Content-Type': 'application/json',
+            ...(verifyToken ? { 'Authorization': `Bearer ${verifyToken}` } : {}),
+        },
         body: JSON.stringify({
             sessionId,
             sellerId: targetSellerId,

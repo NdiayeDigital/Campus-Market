@@ -243,9 +243,9 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
                     </button>
                     <p class="text-[11px] text-slate-400 text-center mt-2.5 leading-snug">
                         En confirmant, vous acceptez les 
-                        <a href="#terms" target="_blank" class="text-primary hover:underline font-semibold">Conditions d'utilisation</a> 
+                        <a href="#terms" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline font-semibold">Conditions d'utilisation</a> 
                         et la 
-                        <a href="#privacy" target="_blank" class="text-primary hover:underline font-semibold">Politique de confidentialité</a>.
+                        <a href="#privacy" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline font-semibold">Politique de confidentialité</a>.
                     </p>
                 </div>
             </form>
