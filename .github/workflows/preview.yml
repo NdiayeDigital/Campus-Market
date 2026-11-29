@@ -1,18 +1,14 @@
-name: Déploiement Vercel Preview (Pull Requests)
+name: Déploiement Vercel Preview (Manuel)
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   preview:
     name: Build & Deploy Preview Vercel
-    if: github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code source
@@ -58,41 +54,4 @@ jobs:
         run: vercel build --token="$VERCEL_TOKEN"
 
       - name: Déployer la Preview sur Vercel
-        id: deploy
-        run: |
-          PREVIEW_URL=$(vercel deploy --prebuilt --token="$VERCEL_TOKEN")
-          echo "url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
-
-      - name: Publier le lien Preview dans la PR
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const url = '${{ steps.deploy.outputs.url }}';
-            const body = [
-              '### Aperçu Vercel Preview prêt pour test mobile',
-              '',
-              `- URL de test : ${url}`,
-              `- Webhook test (si Preview configuré) : \`${url}/api/webhook-saspay\``,
-            ].join('\n');
-
-            const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-            });
-            const existing = comments.find((c) => c.body && c.body.includes('Aperçu Vercel Preview prêt pour test mobile'));
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body,
-              });
-            }
+        run: vercel deploy --prebuilt --token="$VERCEL_TOKEN"
