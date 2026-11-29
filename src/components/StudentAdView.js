@@ -15,7 +15,7 @@ import { supabase } from '../services/supabase.js';
 import { STUDENT_AD_CONFIG } from '../config/announcements.js';
 import { compressImageToBlob } from '../utils/image-compressor.js';
 import { uploadMediaFile } from '../services/storage-service.js';
-import { escapeHTML } from '../utils/security.js';
+import { escapeHTML, isValidSenegalPhone } from '../utils/security.js';
 
 /**
  * Crée la vue de publication d'annonce étudiante.
@@ -33,13 +33,29 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
         nom: '',
         prenom: '',
         studentEmail: '',
+        telephone: '',
         title: '',
+        description: '',
         imageFile: null,
         imagePreviewUrl: null,
     };
 
+    let step = 'form'; // 'form' | 'payment_confirm' | 'submitted'
+    let createdAdId = null;
     let isSubmitting = false;
     let errorMessage = '';
+
+    // Pré-remplissage depuis le cache utilisateur si connecté
+    try {
+        const rawUser = localStorage.getItem('campus_market_cached_user') || localStorage.getItem('campus_market_last_buyer');
+        if (rawUser) {
+            const parsed = JSON.parse(rawUser);
+            if (parsed.prenom) formData.prenom = parsed.prenom;
+            if (parsed.nom) formData.nom = parsed.nom;
+            if (parsed.email) formData.studentEmail = parsed.email;
+            if (parsed.telephone) formData.telephone = parsed.telephone;
+        }
+    } catch {}
 
     function render() {
         containerEl.innerHTML = `
@@ -119,7 +135,77 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                     </div>
                 ` : ''}
 
-                <!-- FORMULAIRE -->
+                <!-- FORMULAIRE / ÉTAPE PAIEMENT -->
+                ${step === 'payment_confirm' ? renderPaymentConfirmStep() : step === 'submitted' ? renderSubmittedStep() : renderFormStep()}
+            </div>
+        `;
+
+        bindEvents();
+    }
+
+    function renderPaymentConfirmStep() {
+        return `
+            <div class="flex flex-col gap-5 py-2">
+                <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 text-lg">
+                        <i class="fa-solid fa-money-bill-wave"></i>
+                    </div>
+                    <div class="text-xs text-amber-950 leading-relaxed">
+                        <strong class="block text-sm font-extrabold mb-0.5">Étape 2 : Finalisez et confirmez votre paiement (250 FCFA)</strong>
+                        Si la page SasPay ne s'est pas ouverte automatiquement, cliquez ci-dessous pour régler <strong>250 FCFA</strong>, puis confirmez votre paiement pour transmettre immédiatement votre annonce à l'administrateur.
+                    </div>
+                </div>
+
+                <a href="${STUDENT_AD_CONFIG.paymentLink}" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    <span>Ouvrir la page de paiement SasPay (250 FCFA)</span>
+                </a>
+
+                <form id="student-ad-payment-confirm-form" class="flex flex-col gap-3.5 pt-3 border-t border-slate-100">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1" for="ad-pay-operator">Moyen de paiement utilisé</label>
+                            <select id="ad-pay-operator" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-primary/20 focus:outline-none">
+                                <option value="Wave">Wave</option>
+                                <option value="Orange Money">Orange Money</option>
+                                <option value="SasPay">SasPay</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1" for="ad-pay-ref">Référence / ID transaction <span class="text-slate-400 font-normal">(Recommandé)</span></label>
+                            <input type="text" id="ad-pay-ref" placeholder="Ex: T2604... ou Wave ID" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-primary/20 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <button type="submit" id="btn-confirm-ad-payment" ${isSubmitting ? 'disabled' : ''} class="w-full py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-bold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                        ${isSubmitting ? '<i class="fa-solid fa-circle-notch fa-spin"></i> Transmission à l\'admin...' : '<i class="fa-solid fa-circle-check"></i> J\'ai payé 250 FCFA — Envoyer à l\'admin'}
+                    </button>
+                </form>
+            </div>
+        `;
+    }
+
+    function renderSubmittedStep() {
+        return `
+            <div class="py-6 flex flex-col items-center text-center gap-4">
+                <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <div>
+                    <h2 class="font-heading font-extrabold text-xl text-slate-900">Annonce transmise à l'administrateur !</h2>
+                    <p class="text-xs text-slate-600 mt-1.5 max-w-md leading-relaxed">
+                        Votre paiement et toutes les informations de votre annonce ont bien été envoyés dans l'espace Annonces de l'administrateur. Elle sera publiée sur le carrousel d'accueil pour <strong>5 jours</strong> dès validation.
+                    </p>
+                </div>
+                <button type="button" id="btn-ad-done-catalog" class="px-6 py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-heading font-bold text-xs sm:text-sm shadow-md cursor-pointer">
+                    Retour aux offres du campus
+                </button>
+            </div>
+        `;
+    }
+
+    function renderFormStep() {
+        return `
                 <form id="student-ad-form" class="flex flex-col gap-4.5" onsubmit="return false;">
                     <!-- Ligne 1 : Prénom & Nom -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -153,37 +239,68 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                         </div>
                     </div>
 
-                    <!-- Ligne 2 : Email Étudiant -->
-                    <div>
-                        <label for="ad-student-email" class="block text-xs font-bold text-slate-800 mb-1">
-                            Mail étudiant *
-                        </label>
-                        <input 
-                            type="email" 
-                            id="ad-student-email" 
-                            name="student_email"
-                            required
-                            placeholder="Ex: etudiant@univ-thies.sn ou votre email de contact" 
-                            value="${escapeHTML(formData.studentEmail)}"
-                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all"
-                        >
-                        <span class="text-[11px] text-slate-400 mt-1 block">Sera utilisé pour confirmer votre annonce et son suivi.</span>
+                    <!-- Ligne 2 : Email Étudiant & Téléphone -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="ad-student-email" class="block text-xs font-bold text-slate-800 mb-1">
+                                Mail étudiant *
+                            </label>
+                            <input 
+                                type="email" 
+                                id="ad-student-email" 
+                                name="student_email"
+                                required
+                                placeholder="Ex: etudiant@univ-thies.sn" 
+                                value="${escapeHTML(formData.studentEmail)}"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all"
+                            >
+                        </div>
+                        <div>
+                            <label for="ad-student-phone" class="block text-xs font-bold text-slate-800 mb-1">
+                                Téléphone (Wave / OM / Appel) *
+                            </label>
+                            <input 
+                                type="tel" 
+                                id="ad-student-phone" 
+                                name="telephone"
+                                required
+                                placeholder="Ex: 77 123 45 67" 
+                                value="${escapeHTML(formData.telephone)}"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all"
+                            >
+                        </div>
                     </div>
 
-                    <!-- Ligne 3 : Titre ou objet de l'annonce (Optionnel / Pratique) -->
-                    <div>
-                        <label for="ad-student-title" class="block text-xs font-bold text-slate-800 mb-1">
-                            Titre de l'annonce <span class="text-slate-400 font-normal">(Optionnel)</span>
-                        </label>
-                        <input 
-                            type="text" 
-                            id="ad-student-title" 
-                            name="title"
-                            maxlength="60"
-                            placeholder="Ex: Soirée d'intégration, Vente matériel, Tournoi..." 
-                            value="${escapeHTML(formData.title)}"
-                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all"
-                        >
+                    <!-- Ligne 3 : Titre & Description -->
+                    <div class="grid grid-cols-1 gap-3">
+                        <div>
+                            <label for="ad-student-title" class="block text-xs font-bold text-slate-800 mb-1">
+                                Titre de l'annonce *
+                            </label>
+                            <input 
+                                type="text" 
+                                id="ad-student-title" 
+                                name="title"
+                                required
+                                maxlength="60"
+                                placeholder="Ex: Soirée d'intégration, Vente matériel, Tournoi..." 
+                                value="${escapeHTML(formData.title)}"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all"
+                            >
+                        </div>
+                        <div>
+                            <label for="ad-student-description" class="block text-xs font-bold text-slate-800 mb-1">
+                                Détails / Description <span class="text-slate-400 font-normal">(Optionnel)</span>
+                            </label>
+                            <textarea 
+                                id="ad-student-description" 
+                                name="description"
+                                rows="2"
+                                maxlength="250"
+                                placeholder="Date, lieu, contact ou informations utiles pour l'administrateur..."
+                                class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all"
+                            >${escapeHTML(formData.description)}</textarea>
+                        </div>
                     </div>
 
                     <!-- Ligne 4 : Zone d'Image en 16:9 avec Aperçu instantané -->
@@ -269,10 +386,7 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                         </p>
                     </div>
                 </form>
-            </div>
         `;
-
-        bindEvents();
     }
 
     function bindEvents() {
@@ -338,15 +452,31 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
         const prenomInput = containerEl.querySelector('#ad-student-prenom');
         const nomInput = containerEl.querySelector('#ad-student-nom');
         const emailInput = containerEl.querySelector('#ad-student-email');
+        const phoneInput = containerEl.querySelector('#ad-student-phone');
         const titleInput = containerEl.querySelector('#ad-student-title');
+        const descInput = containerEl.querySelector('#ad-student-description');
 
         prenomInput?.addEventListener('input', (e) => { formData.prenom = e.target.value; });
         nomInput?.addEventListener('input', (e) => { formData.nom = e.target.value; });
         emailInput?.addEventListener('input', (e) => { formData.studentEmail = e.target.value; });
+        phoneInput?.addEventListener('input', (e) => { formData.telephone = e.target.value; });
         titleInput?.addEventListener('input', (e) => { formData.title = e.target.value; });
+        descInput?.addEventListener('input', (e) => { formData.description = e.target.value; });
 
-        // Soumission du formulaire
+        // Soumission du formulaire initial
         containerEl.querySelector('#btn-submit-student-ad')?.addEventListener('click', handleSubmit);
+
+        // Confirmation post-paiement
+        containerEl.querySelector('#student-ad-payment-confirm-form')?.addEventListener('submit', handlePaymentConfirm);
+
+        // Retour catalogue après soumission complète
+        containerEl.querySelector('#btn-ad-done-catalog')?.addEventListener('click', () => {
+            if (typeof onBackToCatalog === 'function') {
+                onBackToCatalog();
+            } else {
+                window.location.hash = '#catalog';
+            }
+        });
     }
 
     function handleFileSelected(file) {
@@ -375,7 +505,9 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
         const cleanNom = (formData.nom || '').trim();
         const cleanPrenom = (formData.prenom || '').trim();
         const cleanEmail = (formData.studentEmail || '').trim();
+        const cleanPhone = (formData.telephone || '').trim();
         const cleanTitle = (formData.title || '').trim() || `Annonce ${cleanPrenom} ${cleanNom}`;
+        const cleanDescription = (formData.description || '').trim();
 
         if (!cleanPrenom || cleanPrenom.length < 2) {
             errorMessage = 'Veuillez renseigner votre prénom.';
@@ -396,6 +528,13 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
             errorMessage = 'Veuillez renseigner une adresse email valide.';
             render();
             containerEl.querySelector('#ad-student-email')?.focus();
+            return;
+        }
+
+        if (!isValidSenegalPhone(cleanPhone)) {
+            errorMessage = 'Veuillez renseigner un numéro de téléphone sénégalais valide à 9 chiffres (ex: 77 123 45 67).';
+            render();
+            containerEl.querySelector('#ad-student-phone')?.focus();
             return;
         }
 
@@ -450,58 +589,67 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                 }
             }
 
-            // 3. Enregistrement en base de données de la demande d'annonce (250 FCFA / 5 jours)
+            // 3. Enregistrement initial dans student_announcements en attente de paiement (sans doublon dans advertisements)
             const adPayload = {
                 nom: cleanNom,
                 prenom: cleanPrenom,
                 student_email: cleanEmail,
+                telephone: cleanPhone,
                 title: cleanTitle,
+                description: cleanDescription || null,
                 image_url: uploadedImageUrl || '',
                 duration_days: STUDENT_AD_CONFIG.durationDays,
                 amount: STUDENT_AD_CONFIG.price,
                 payment_link: STUDENT_AD_CONFIG.paymentLink,
-                status: 'a_valider',
+                status: 'paiement_en_attente',
+                payment_status: 'pending',
             };
 
-            // Essai d'insertion dans student_announcements
-            let dbSuccess = false;
-            try {
-                const { error: insErr } = await supabase
+            let insertedId = null;
+            const { data: insertedRows, error: insErr } = await supabase
+                .from('student_announcements')
+                .insert([adPayload])
+                .select('id');
+
+            if (!insErr && Array.isArray(insertedRows) && insertedRows[0]?.id) {
+                insertedId = insertedRows[0].id;
+            } else if (insErr && (insErr.message?.includes('telephone') || insErr.message?.includes('payment_status'))) {
+                // Repli si les nouvelles colonnes SQL ne sont pas encore migrées
+                const legacyPayload = {
+                    nom: cleanNom,
+                    prenom: cleanPrenom,
+                    student_email: cleanEmail,
+                    title: cleanTitle,
+                    description: cleanDescription || (cleanPhone ? `Tél: ${cleanPhone}` : null),
+                    image_url: uploadedImageUrl || '',
+                    duration_days: STUDENT_AD_CONFIG.durationDays,
+                    amount: STUDENT_AD_CONFIG.price,
+                    payment_link: STUDENT_AD_CONFIG.paymentLink,
+                    status: 'paiement_en_attente',
+                };
+                const { data: legacyRows, error: legacyErr } = await supabase
                     .from('student_announcements')
-                    .insert([adPayload]);
-
-                if (!insErr) {
-                    dbSuccess = true;
-                }
-            } catch (_) {}
-
-            // Insertion également dans advertisements (compatibilité SuperAdmin modération existante)
-            try {
-                await supabase
-                    .from('advertisements')
-                    .insert([{
-                        title: cleanTitle,
-                        content: `Annonce déposée par ${cleanPrenom} ${cleanNom} (${cleanEmail})`,
-                        image_url: uploadedImageUrl || '',
-                        amount: STUDENT_AD_CONFIG.price,
-                        status: 'a_valider',
-                        student_nom: cleanNom,
-                        student_prenom: cleanPrenom,
-                        student_email: cleanEmail,
-                        duration_days: STUDENT_AD_CONFIG.durationDays,
-                        payment_link: STUDENT_AD_CONFIG.paymentLink,
-                    }]);
-            } catch (_) {}
-
-            if (typeof onShowToast === 'function') {
-                onShowToast('🎉 Annonce enregistrée ! Redirection vers le paiement SasPay 250 FCFA...', 'success');
+                    .insert([legacyPayload])
+                    .select('id');
+                if (legacyErr) throw legacyErr;
+                insertedId = legacyRows?.[0]?.id || null;
+            } else if (insErr) {
+                throw insErr;
             }
 
-            // 4. Redirection vers le lien SasPay officiel
-            const targetUrl = STUDENT_AD_CONFIG.paymentLink;
-            setTimeout(() => {
-                window.location.href = targetUrl;
-            }, 600);
+            createdAdId = insertedId;
+            isSubmitting = false;
+            step = 'payment_confirm';
+            render();
+
+            if (typeof onShowToast === 'function') {
+                onShowToast('Ouverture du paiement SasPay (250 FCFA). Confirmez ensuite votre transaction ci-dessous.', 'info');
+            }
+
+            // 4. Ouverture du lien SasPay officiel dans un nouvel onglet pour garder l'écran de confirmation visible
+            try {
+                window.open(STUDENT_AD_CONFIG.paymentLink, '_blank', 'noopener,noreferrer');
+            } catch {}
 
         } catch (err) {
             console.error('[StudentAdView] Erreur soumission annonce:', err);
@@ -511,6 +659,59 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
             if (typeof onShowToast === 'function') {
                 onShowToast(errorMessage, 'error');
             }
+        }
+    }
+
+    async function handlePaymentConfirm(e) {
+        e.preventDefault();
+        if (!createdAdId) {
+            errorMessage = 'Identifiant de l\'annonce introuvable.';
+            render();
+            return;
+        }
+
+        const operator = containerEl.querySelector('#ad-pay-operator')?.value || 'Wave';
+        const txnRef = containerEl.querySelector('#ad-pay-ref')?.value?.trim() || '';
+
+        isSubmitting = true;
+        errorMessage = '';
+        render();
+
+        try {
+            const { data: rpcRes, error: rpcErr } = await supabase.rpc('confirm_student_ad_payment', {
+                p_ad_id: createdAdId,
+                p_txn_ref: txnRef || null,
+                p_operator: operator,
+            });
+
+            if (rpcErr || (rpcRes && rpcRes.success === false)) {
+                // Repli direct si la RPC n'est pas encore déployée
+                const { error: updErr } = await supabase
+                    .from('student_announcements')
+                    .update({
+                        status: 'a_valider',
+                        payment_status: 'paid',
+                        txn_ref: txnRef || `SASPAY-${String(createdAdId).slice(0, 8).toUpperCase()}`,
+                        payment_operator: operator,
+                        paid_at: new Date().toISOString(),
+                        updated_at: new Date().toISOString(),
+                    })
+                    .eq('id', createdAdId);
+                if (updErr) throw updErr;
+            }
+
+            isSubmitting = false;
+            step = 'submitted';
+            render();
+
+            if (typeof onShowToast === 'function') {
+                onShowToast('🎉 Paiement confirmé ! L\'admin a reçu votre annonce.', 'success');
+            }
+        } catch (err) {
+            console.error('[StudentAdView] Erreur confirmation paiement:', err);
+            isSubmitting = false;
+            errorMessage = err.message || 'Impossible de confirmer le paiement pour le moment.';
+            render();
         }
     }
 

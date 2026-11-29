@@ -89,15 +89,15 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
         },
     });
 
-    assert.ok(nav.innerHTML.includes('Vendeur'), 'Le libellé mobile doit afficher Vendeur quand le vendeur est connecté dans la boutique');
-    assert.ok(nav.innerHTML.includes('Espace Vendeur (Fatou)'), 'La sidebar desktop doit afficher Espace Vendeur (Fatou)');
+    assert.ok(nav.innerHTML.includes('Profil'), 'Le libellé mobile doit afficher Profil');
+    assert.ok(nav.innerHTML.includes('Mon Profil (Fatou)'), 'La sidebar desktop doit afficher Mon Profil (Fatou)');
 
-    // Clic sur l'onglet mobile vendeur
+    // Clic sur l'onglet mobile profil
     const mobileBtn = nav.querySelector('#bnav-tab-seller');
     assert.doesNotThrow(() => {
         mobileBtn.click();
     }, 'Le clic sur #bnav-tab-seller ne doit pas lever de ReferenceError');
-    assert.strictEqual(targetView, 'seller', 'Le clic mobile dans la boutique doit naviguer vers la vue "seller"');
+    assert.strictEqual(targetView, 'profile', 'Le clic mobile doit naviguer vers la vue "profile"');
 
     // Clic sur le bouton de la sidebar desktop
     targetView = null;
@@ -105,12 +105,12 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
     assert.doesNotThrow(() => {
         desktopBtn.click();
     }, 'Le clic sur #sidebar-tab-seller ne doit pas lever de ReferenceError');
-    assert.strictEqual(targetView, 'seller', 'Le clic desktop doit naviguer vers la vue "seller"');
+    assert.strictEqual(targetView, 'profile', 'Le clic desktop doit naviguer vers la vue "profile"');
 
-    console.log('✅ [BottomNav] Navigation vers "seller" pour un vendeur connecté validée !');
+    console.log('✅ [BottomNav] Navigation vers "profile" pour un utilisateur connecté validée !');
 }
 
-// Test 2 : Vendeur initialement déconnecté (Visiteur)
+// Test 2 : Utilisateur initialement déconnecté (Visiteur)
 {
     let targetView = null;
     const nav = createBottomNav({
@@ -121,19 +121,19 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
         },
     });
 
-    assert.ok(nav.innerHTML.includes('Vendeur'), 'Le libellé mobile doit afficher Vendeur quand déconnecté');
-    assert.ok(nav.innerHTML.includes('Espace Vendeur'), 'La sidebar desktop doit afficher Espace Vendeur quand déconnecté');
+    assert.ok(nav.innerHTML.includes('Profil'), 'Le libellé mobile doit afficher Profil quand déconnecté');
+    assert.ok(nav.innerHTML.includes('Mon Profil'), 'La sidebar desktop doit afficher Mon Profil quand déconnecté');
 
     const mobileBtn = nav.querySelector('#bnav-tab-seller');
     mobileBtn.click();
-    assert.strictEqual(targetView, 'seller', 'Le clic mobile déconnecté doit ouvrir l\'espace vendeur');
+    assert.strictEqual(targetView, 'profile', 'Le clic mobile déconnecté doit ouvrir la vue profil');
 
     targetView = null;
     const desktopBtn = nav.querySelector('#sidebar-tab-seller');
     desktopBtn.click();
-    assert.strictEqual(targetView, 'seller', 'Le clic desktop déconnecté doit ouvrir l\'espace vendeur');
+    assert.strictEqual(targetView, 'profile', 'Le clic desktop déconnecté doit ouvrir la vue profil');
 
-    console.log('✅ [BottomNav] Navigation vers "seller" pour un visiteur déconnecté validée !');
+    console.log('✅ [BottomNav] Navigation vers "profile" pour un visiteur déconnecté validée !');
 }
 
 // Test 3 : Changement d'état dynamique via setSeller()
@@ -147,29 +147,29 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
         },
     });
 
-    // Connexion après coup (SuperAdmin)
-    nav.setSeller({ role: 'superadmin', prenom: 'Moussa' });
-    assert.ok(nav.innerHTML.includes('Espace Vendeur (Moussa)'), 'Doit basculer vers Espace Vendeur (Moussa) après setSeller');
+    // Connexion après coup (Acheteur ou SuperAdmin)
+    nav.setSeller({ role: 'acheteur', prenom: 'Moussa' });
+    assert.ok(nav.innerHTML.includes('Mon Profil (Moussa)'), 'Doit basculer vers Mon Profil (Moussa) après setSeller');
 
     const mobileBtn = nav.querySelector('#bnav-tab-seller');
     mobileBtn.click();
-    assert.strictEqual(targetView, 'seller', 'Après setSeller, le clic mobile doit naviguer vers "seller"');
+    assert.strictEqual(targetView, 'profile', 'Après setSeller, le clic mobile doit naviguer vers "profile"');
 
     targetView = null;
     const desktopBtn = nav.querySelector('#sidebar-tab-seller');
     desktopBtn.click();
-    assert.strictEqual(targetView, 'seller', 'Après setSeller, le clic desktop doit naviguer vers "seller"');
+    assert.strictEqual(targetView, 'profile', 'Après setSeller, le clic desktop doit naviguer vers "profile"');
 
     // Déconnexion via setSeller(null)
     targetView = null;
     nav.setSeller(null);
-    assert.ok(nav.innerHTML.includes('Espace Vendeur'), 'Doit repasser en Espace Vendeur après déconnexion');
+    assert.ok(nav.innerHTML.includes('Mon Profil'), 'Doit repasser en Mon Profil après déconnexion');
 
     mobileBtn.click();
-    assert.strictEqual(targetView, 'seller', 'Après déconnexion, le clic mobile doit renvoyer vers "seller"');
+    assert.strictEqual(targetView, 'profile', 'Après déconnexion, le clic mobile doit renvoyer vers "profile"');
 
     desktopBtn.click();
-    assert.strictEqual(targetView, 'seller', 'Après déconnexion, le clic desktop doit renvoyer vers "seller"');
+    assert.strictEqual(targetView, 'profile', 'Après déconnexion, le clic desktop doit renvoyer vers "profile"');
 
     console.log('✅ [BottomNav] Bascule dynamique de setSeller (connexion/déconnexion) validée !');
 }

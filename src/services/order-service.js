@@ -1,11 +1,10 @@
 /**
  * Service de gestion des commandes Campus Market.
  *
- * RÈGLE D'OR DU PROJET :
- * Strictement AUCUN blocage d'authentification pour les acheteurs.
- * Tout étudiant peut finaliser son achat en indiquant simplement son pavillon et sa chambre.
- * Si l'acheteur est connecté, son identifiant est automatiquement rattaché (`buyer_id`),
- * sinon la commande est enregistrée avec `buyer_id: null` conformément aux politiques RLS Supabase.
+ * RÈGLE MÉTIER & SÉCURITÉ :
+ * L'inscription / connexion étudiante (@univ-thies.sn) est obligatoire pour passer commande.
+ * Chaque commande est obligatoirement rattachée à l'identifiant authentifié (`buyer_id = auth.uid()`),
+ * conformément aux politiques RLS Supabase.
  */
 
 import { supabase } from './supabase.js';
@@ -80,7 +79,18 @@ export async function syncPendingOrders() {
     }
 
     try {
-        const { error } = await supabase.from('orders').insert(pending);
+        const { data: authData } = await supabase.auth.getUser();
+        const userId = authData?.user?.id || null;
+        if (!userId) {
+            return { syncedCount: 0, error: 'Authentification requise pour synchroniser les commandes.' };
+        }
+
+        const sanitizedPending = pending.map((ord) => ({
+            ...ord,
+            buyer_id: userId,
+        }));
+
+        const { error } = await supabase.from('orders').insert(sanitizedPending);
         if (error) throw error;
 
         const count = pending.length;
@@ -201,192 +211,196 @@ export async function createOrder({
 
     const reference = generateOrderReference();
 
-    // Vérification facultative de la session : si l'acheteur est authentifié, on l'associe.
-    // S'il n'est pas connecté, buyer_id reste null (AUCUN blocage).
+    // Vérification obligatoire de la session acheteur (@univ-thies.sn)
     let buyerId = null;
     try {
         const { data: authData } = await supabase.auth.getUser();
-        if (authData?.user) {
-            buyerId = authData.user.id;
+            if (authData?.user?.id) {
+                buyerId = authData.user.id;
+            }
+        } catch {
+            buyerId = null;
         }
-    } catch {
-        // Mode invité sans compte
-        buyerId = null;
-    }
 
-    // 1. Vérification et rattachement dynamique de seller_id pour chaque article du panier
-    for (const item of items) {
-        if (!item.seller_id && !item.seller?.id && !item.sellerId) {
-            const prodId = item.id || item.product_id;
-            if (prodId) {
-                try {
-                    const { data: prodData } = await supabase
-                        .from('products')
-                        .select('seller_id, seller:seller_id(id, prenom, nom, telephone)')
-                        .eq('id', prodId)
-                        .maybeSingle();
+        if (!buyerId) {
+            const authErr = new Error('Veuillez créer un compte ou vous connecter avec votre email @univ-thies.sn pour passer commande.');
+            authErr.code = 'AUTH_REQUIRED';
+            throw authErr;
+        }
 
-                    if (prodData?.seller_id) {
-                        item.seller_id = prodData.seller_id;
-                        if (prodData.seller) {
-                            item.seller = prodData.seller;
-                            item.seller_name = `${prodData.seller.prenom || ''} ${prodData.seller.nom || ''}`.trim();
-                            item.seller_phone = prodData.seller.telephone || '';
+        // 1. Vérification et rattachement dynamique de seller_id pour chaque article du panier
+        for (const item of items) {
+            if (!item.seller_id && !item.seller?.id && !item.sellerId) {
+                const prodId = item.id || item.product_id;
+                if (prodId) {
+                    try {
+                        const { data: prodData } = await supabase
+                            .from('products')
+                            .select('seller_id, seller:seller_id(id, prenom, nom, telephone)')
+                            .eq('id', prodId)
+                            .maybeSingle();
+
+                        if (prodData?.seller_id) {
+                            item.seller_id = prodData.seller_id;
+                            if (prodData.seller) {
+                                item.seller = prodData.seller;
+                                item.seller_name = `${prodData.seller.prenom || ''} ${prodData.seller.nom || ''}`.trim();
+                                item.seller_phone = prodData.seller.telephone || '';
+                            }
                         }
+                    } catch (fetchErr) {
+                        console.warn('[OrderService] Erreur récupération seller_id pour produit:', prodId, fetchErr);
                     }
-                } catch (fetchErr) {
-                    console.warn('[OrderService] Erreur récupération seller_id pour produit:', prodId, fetchErr);
                 }
             }
         }
-    }
 
-    const missingSeller = items.find((i) => !i.seller_id && !i.seller?.id && !i.sellerId);
-    if (missingSeller) {
-        throw new Error(`Impossible d'identifier le vendeur pour l'article "${missingSeller.title || 'sélectionné'}". Veuillez retirer cet article et réessayer.`);
-    }
+        const missingSeller = items.find((i) => !i.seller_id && !i.seller?.id && !i.sellerId);
+        if (missingSeller) {
+            throw new Error(`Impossible d'identifier le vendeur pour l'article "${missingSeller.title || 'sélectionné'}". Veuillez retirer cet article et réessayer.`);
+        }
 
-    // 1.5. Contrôle Anti-Fraude (FR-03, FR-04, FR-05) et Quotas Serveur (FR-17)
-    const distinctSellerIds = [...new Set(items.map((i) => i.seller_id || i.seller?.id || i.sellerId).filter(Boolean))];
-    const sameRoomMap = new Map();
+        // 1.5. Contrôle Anti-Fraude (FR-03, FR-04, FR-05) et Quotas Serveur (FR-17)
+        const distinctSellerIds = [...new Set(items.map((i) => i.seller_id || i.seller?.id || i.sellerId).filter(Boolean))];
+        const sameRoomMap = new Map();
 
-    for (const sId of distinctSellerIds) {
-        const quotaCheck = await checkAndReserveOrderQuota({
-            sellerId: sId,
-            buyerPhone: clientTelephone,
-            buyerPavillon: pavillon,
-            buyerChambre: chambre,
+        for (const sId of distinctSellerIds) {
+            const quotaCheck = await checkAndReserveOrderQuota({
+                sellerId: sId,
+                buyerPhone: clientTelephone,
+                buyerPavillon: pavillon,
+                buyerChambre: chambre,
+                buyerId,
+            });
+            if (quotaCheck?.isSameRoom) {
+                sameRoomMap.set(sId, true);
+            }
+        }
+
+        // 2. Préparation rigoureuse des lignes de commandes pour Supabase (strictement conformes aux 10 colonnes)
+        const ordersToInsert = buildOrderPayload({
+            clientNom,
+            clientPrenom,
+            clientTelephone,
+            pavillon,
+            chambre,
+            paymentMethod,
+            items,
             buyerId,
         });
-        if (quotaCheck?.isSameRoom) {
-            sameRoomMap.set(sId, true);
-        }
-    }
 
-    // 2. Préparation rigoureuse des lignes de commandes pour Supabase (strictement conformes aux 10 colonnes)
-    const ordersToInsert = buildOrderPayload({
-        clientNom,
-        clientPrenom,
-        clientTelephone,
-        pavillon,
-        chambre,
-        paymentMethod,
-        items,
-        buyerId,
-    });
-
-    // Gestion du mode hors-ligne immédiat
-    if (!navigator.onLine) {
-        savePendingOrdersLocally(ordersToInsert);
-        clearCart();
-        return {
-            success: true,
-            reference,
-            isOffline: true,
-            message: 'Commande enregistrée hors-ligne. Elle sera expédiée dès le retour de votre connexion.',
-        };
-    }
-
-    try {
-        // Tentative d'insertion avec colonne reference et is_same_room
-        const payloadWithRef = ordersToInsert.map((ord) => ({
-            ...ord,
-            reference,
-            is_same_room: Boolean(sameRoomMap.get(ord.seller_id)),
-        }));
-
-        let insertError = null;
-        // On effectue un insert SANS .select() pour utiliser "Prefer: return=minimal".
-        // RÈGLE RLS CRUCIALE : Les acheteurs non-connectés (invités) ne disposent pas
-        // de permission SELECT sur la table orders (pour protéger la vie privée des étudiants).
-        // Par conséquent, un .select() ou RETURNING * déclenche une erreur RLS 42501 et annule l'insertion.
-        // L'insertion sans .select() utilise Prefer: return=minimal et réussit toujours.
-        const { error: errWithRef } = await supabase.from('orders').insert(payloadWithRef);
-
-        if (errWithRef) {
-            // Si la colonne 'reference' ou 'is_same_room' n'existe pas en base, repli sur le payload strict 10 colonnes
-            if (errWithRef.message && (errWithRef.message.includes('reference') || errWithRef.message.includes('is_same_room') || errWithRef.message.includes('column'))) {
-                const { error: errCore } = await supabase.from('orders').insert(ordersToInsert);
-                if (errCore) insertError = errCore;
-            } else {
-                insertError = errWithRef;
-            }
+        // Gestion du mode hors-ligne immédiat
+        if (!navigator.onLine) {
+            savePendingOrdersLocally(ordersToInsert);
+            clearCart();
+            return {
+                success: true,
+                reference,
+                isOffline: true,
+                message: 'Commande enregistrée hors-ligne. Elle sera expédiée dès le retour de votre connexion.',
+            };
         }
 
-        if (insertError) {
-            // En cas d'échec réseau imprévu, fallback dans la file hors-ligne
-            if (insertError.message && (insertError.message.includes('fetch') || insertError.message.includes('network') || insertError.message.includes('Failed to fetch'))) {
-                savePendingOrdersLocally(ordersToInsert);
-                clearCart();
-                return {
-                    success: true,
-                    reference,
-                    isOffline: true,
-                    message: 'Réseau instable. Commande mise en file d’attente locale pour synchronisation.',
-                };
-            }
-            throw insertError;
-        }
-
-        // Succès : vidage automatique du panier
-        clearCart();
-
-        // Déclenchement asynchrone sécurisé de la notification Web Push vers le téléphone du marchand (en veille)
         try {
-            const sellerIds = [...new Set(ordersToInsert.map((o) => o.seller_id).filter(Boolean))];
-            const totalPrice = ordersToInsert.reduce((sum, o) => sum + (Number(o.price) || 0), 0);
-            const deliveryLocation = `${pavillon || ''} - ${chambre || ''}`.trim();
+            // Tentative d'insertion avec colonne reference et is_same_room
+            const payloadWithRef = ordersToInsert.map((ord) => ({
+                ...ord,
+                reference,
+                is_same_room: Boolean(sameRoomMap.get(ord.seller_id)),
+            }));
 
-            const pushPromises = sellerIds.map((sId) =>
-                fetch('/api/send-order-push', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    keepalive: true, // Crucial pour mobile : empêche le navigateur d'avorter la requête lors de la navigation
-                    body: JSON.stringify({
-                        sellerId: sId,
-                        buyerName: `${clientPrenom} ${clientNom}`.trim(),
-                        totalPrice,
-                        deliveryLocation,
-                        orderReference: reference,
-                    }),
-                }).catch((pushErr) => {
-                    console.warn('[OrderService] Push non-bloquant:', pushErr);
-                })
-            );
+            let insertError = null;
+            // On effectue un insert SANS .select() pour utiliser "Prefer: return=minimal".
+            // RÈGLE RLS CRUCIALE : Les acheteurs non-connectés (invités) ne disposent pas
+            // de permission SELECT sur la table orders (pour protéger la vie privée des étudiants).
+            // Par conséquent, un .select() ou RETURNING * déclenche une erreur RLS 42501 et annule l'insertion.
+            // L'insertion sans .select() utilise Prefer: return=minimal et réussit toujours.
+            const { error: errWithRef } = await supabase.from('orders').insert(payloadWithRef);
 
-            // Attente courte bornée (800ms max) pour laisser le temps au navigateur mobile d'initier la requête
-            await Promise.race([
-                Promise.allSettled(pushPromises),
-                new Promise((resolve) => setTimeout(resolve, 800)),
-            ]);
-        } catch {
-            // Envoi push non bloquant
+            if (errWithRef) {
+                // Si la colonne 'reference' ou 'is_same_room' n'existe pas en base, repli sur le payload strict 10 colonnes
+                if (errWithRef.message && (errWithRef.message.includes('reference') || errWithRef.message.includes('is_same_room') || errWithRef.message.includes('column'))) {
+                    const { error: errCore } = await supabase.from('orders').insert(ordersToInsert);
+                    if (errCore) insertError = errCore;
+                } else {
+                    insertError = errWithRef;
+                }
+            }
+
+            if (insertError) {
+                // En cas d'échec réseau imprévu, fallback dans la file hors-ligne
+                if (insertError.message && (insertError.message.includes('fetch') || insertError.message.includes('network') || insertError.message.includes('Failed to fetch'))) {
+                    savePendingOrdersLocally(ordersToInsert);
+                    clearCart();
+                    return {
+                        success: true,
+                        reference,
+                        isOffline: true,
+                        message: 'Réseau instable. Commande mise en file d’attente locale pour synchronisation.',
+                    };
+                }
+                throw insertError;
+            }
+
+            // Succès : vidage automatique du panier
+            clearCart();
+
+            // Déclenchement asynchrone sécurisé de la notification Web Push vers le téléphone du marchand (en veille)
+            try {
+                const sellerIds = [...new Set(ordersToInsert.map((o) => o.seller_id).filter(Boolean))];
+                const totalPrice = ordersToInsert.reduce((sum, o) => sum + (Number(o.price) || 0), 0);
+                const deliveryLocation = `${pavillon || ''} - ${chambre || ''}`.trim();
+
+                const pushPromises = sellerIds.map((sId) =>
+                    fetch('/api/send-order-push', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        keepalive: true, // Crucial pour mobile : empêche le navigateur d'avorter la requête lors de la navigation
+                        body: JSON.stringify({
+                            sellerId: sId,
+                            buyerName: `${clientPrenom} ${clientNom}`.trim(),
+                            totalPrice,
+                            deliveryLocation,
+                            orderReference: reference,
+                        }),
+                    }).catch((pushErr) => {
+                        console.warn('[OrderService] Push non-bloquant:', pushErr);
+                    })
+                );
+
+                // Attente courte bornée (800ms max) pour laisser le temps au navigateur mobile d'initier la requête
+                await Promise.race([
+                    Promise.allSettled(pushPromises),
+                    new Promise((resolve) => setTimeout(resolve, 800)),
+                ]);
+            } catch {
+                // Envoi push non bloquant
+            }
+
+            const firstItem = items[0] || {};
+            const sellerName = firstItem.seller_name || (firstItem.seller ? `${firstItem.seller.prenom} ${firstItem.seller.nom}`.trim() : 'Vendeur UIDT');
+            const sellerPhone = firstItem.seller_phone || firstItem.seller?.telephone || '';
+            const sellerPavillon = firstItem.seller_pavillon || firstItem.seller?.pavillon || '';
+            const sellerChambre = firstItem.seller_chambre || firstItem.seller?.chambre || '';
+            const sellerShopName = firstItem.seller_shop_name || firstItem.seller?.shop_name || '';
+
+            return {
+                success: true,
+                reference,
+                isOffline: false,
+                orders: ordersToInsert,
+                orderId: reference,
+                sellerName,
+                sellerPhone,
+                sellerPavillon,
+                sellerChambre,
+                sellerShopName,
+            };
+        } catch (err) {
+            console.error('[OrderService] Erreur lors de l’insertion de la commande:', err);
+            throw new Error(err.message || 'Erreur lors de l’envoi de votre commande. Veuillez réessayer.');
         }
-
-        const firstItem = items[0] || {};
-        const sellerName = firstItem.seller_name || (firstItem.seller ? `${firstItem.seller.prenom} ${firstItem.seller.nom}`.trim() : 'Vendeur UIDT');
-        const sellerPhone = firstItem.seller_phone || firstItem.seller?.telephone || '';
-        const sellerPavillon = firstItem.seller_pavillon || firstItem.seller?.pavillon || '';
-        const sellerChambre = firstItem.seller_chambre || firstItem.seller?.chambre || '';
-        const sellerShopName = firstItem.seller_shop_name || firstItem.seller?.shop_name || '';
-
-        return {
-            success: true,
-            reference,
-            isOffline: false,
-            orders: ordersToInsert,
-            orderId: reference,
-            sellerName,
-            sellerPhone,
-            sellerPavillon,
-            sellerChambre,
-            sellerShopName,
-        };
-    } catch (err) {
-        console.error('[OrderService] Erreur lors de l’insertion de la commande:', err);
-        throw new Error(err.message || 'Erreur lors de l’envoi de votre commande. Veuillez réessayer.');
     }
-}
 
 /**
  * Récupère le statut en direct d'une commande via la fonction RPC sécurisée ou requête directe.
@@ -397,175 +411,209 @@ export async function createOrder({
  * @returns {Promise<Object|null>}
  */
 export async function fetchLiveOrderStatus({ orderId, reference, phone } = {}) {
-    if (!orderId && !reference) return null;
+        if (!orderId && !reference) return null;
 
-    try {
-        const targetRef = reference || (orderId ? `#CMD-${orderId.slice(0, 6).toUpperCase()}` : '');
-        
-        // 1. Appel RPC sécurisé (track_order_secure)
-        const { data: rpcData, error: rpcErr } = await supabase.rpc('track_order_secure', {
-            p_reference: targetRef,
-            p_phone: phone || '',
-        });
+        try {
+            const targetRef = reference || (orderId ? `#CMD-${orderId.slice(0, 6).toUpperCase()}` : '');
 
-        if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
-            return rpcData[0];
+            // 1. Appel RPC sécurisé (track_order_secure)
+            const { data: rpcData, error: rpcErr } = await supabase.rpc('track_order_secure', {
+                p_reference: targetRef,
+                p_phone: phone || '',
+            });
+
+            if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+                return rpcData[0];
+            }
+
+            // 2. Repli direct si utilisateur authentifié ou si RLS le permet
+            if (orderId) {
+                const { data, error } = await supabase
+                    .from('orders')
+                    .select('id, status, price, quantity, delivery_address, created_at, seller_id, seller:seller_id(id, prenom, nom, telephone, pavillon, chambre, shop_name)')
+                    .eq('id', orderId)
+                    .maybeSingle();
+
+                if (!error && data) {
+                    return {
+                        ...data,
+                        seller_name: data.seller ? `${data.seller.prenom} ${data.seller.nom}`.trim() : 'Vendeur UIDT',
+                        seller_phone: data.seller?.telephone || '',
+                        seller_pavillon: data.seller?.pavillon || '',
+                        seller_chambre: data.seller?.chambre || '',
+                        seller_shop_name: data.seller?.shop_name || '',
+                    };
+                }
+            }
+
+            return null;
+        } catch (err) {
+            console.warn('[OrderService] Erreur fetchLiveOrderStatus:', err);
+            return null;
+        }
+    }
+
+    /**
+     * Récupère l'historique des commandes de l'acheteur actuellement connecté.
+     * @returns {Promise<Array<Object>>}
+     */
+    export async function fetchBuyerOrders() {
+        try {
+            const { data: authData } = await supabase.auth.getUser();
+            const userId = authData?.user?.id;
+            if (!userId) return [];
+
+            const { data, error } = await supabase
+                .from('orders')
+                .select('id, reference, buyer_name, buyer_phone, delivery_address, payment_method, price, quantity, status, created_at, seller_id, product_id, product:product_id(title, image_url), seller:seller_id(id, prenom, nom, telephone, pavillon, chambre, shop_name)')
+                .eq('buyer_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(30);
+
+            if (error || !Array.isArray(data)) return [];
+            return data.map((row) => ({
+                ...row,
+                orderId: row.id,
+                seller_name: row.seller ? `${row.seller.prenom || ''} ${row.seller.nom || ''}`.trim() : 'Vendeur UIDT',
+                seller_phone: row.seller?.telephone || '',
+                seller_pavillon: row.seller?.pavillon || '',
+                seller_chambre: row.seller?.chambre || '',
+                seller_shop_name: row.seller?.shop_name || '',
+                date: row.created_at,
+            }));
+        } catch {
+            return [];
+        }
+    }
+
+    /**
+     * Permet à un étudiant d'annuler sa commande si elle est toujours en attente (pending).
+     * Utilise la RPC sécurisée `cancel_order_by_buyer` (compatible acheteurs invités sans compte).
+     * Supporte un UUID, une référence (#CMD-...) ou un objet { orderId, reference, phone }.
+     * @param {Object|string} params
+     * @returns {Promise<Object>}
+     */
+    export async function cancelOrderByBuyer(params) {
+        const orderIdOrRef = typeof params === 'object' && params !== null
+            ? (params.orderId || params.id || params.reference)
+            : params;
+        const phone = typeof params === 'object' && params !== null
+            ? (params.phone || params.buyer_phone || params.telephone || '')
+            : '';
+
+        if (!orderIdOrRef) throw new Error('Identifiant ou référence de commande requis.');
+
+        const cleanTarget = String(orderIdOrRef).trim();
+
+        // 1. Tentative d'annulation via la fonction RPC sécurisée (gère acheteurs anonymes & validation 'pending')
+        try {
+            const { data: rpcData, error: rpcErr } = await supabase.rpc('cancel_order_by_buyer', {
+                p_reference_or_id: cleanTarget,
+                p_phone: phone ? String(phone).trim() : '',
+            });
+
+            if (!rpcErr && rpcData) {
+                if (!rpcData.success) {
+                    throw new Error(rpcData.message || 'Impossible d’annuler cette commande.');
+                }
+                return rpcData;
+            }
+
+            // Si la RPC a retourné une erreur métier explicite (autre que fonction inexistante)
+            if (rpcErr && !rpcErr.message?.includes('function') && !rpcErr.message?.includes('does not exist')) {
+                console.warn('[OrderService] Erreur RPC cancel_order_by_buyer:', rpcErr);
+                throw new Error(rpcErr.message);
+            }
+        } catch (rpcEx) {
+            if (!rpcEx.message?.includes('function') && !rpcEx.message?.includes('does not exist')) {
+                throw rpcEx;
+            }
         }
 
         // 2. Repli direct si utilisateur authentifié ou si RLS le permet
-        if (orderId) {
-            const { data, error } = await supabase
-                .from('orders')
-                .select('id, status, price, quantity, delivery_address, created_at, seller_id, seller:seller_id(id, prenom, nom, telephone, pavillon, chambre, shop_name)')
-                .eq('id', orderId)
-                .maybeSingle();
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanTarget);
 
-            if (!error && data) {
-                return {
-                    ...data,
-                    seller_name: data.seller ? `${data.seller.prenom} ${data.seller.nom}`.trim() : 'Vendeur UIDT',
-                    seller_phone: data.seller?.telephone || '',
-                    seller_pavillon: data.seller?.pavillon || '',
-                    seller_chambre: data.seller?.chambre || '',
-                    seller_shop_name: data.seller?.shop_name || '',
-                };
+        // Contrôle d'état préalable : l'annulation par le client n'est plus faisable si la commande est en livraison ou livrée
+        try {
+            let check = supabase.from('orders').select('id, status, seller_phone');
+            if (isUUID) check = check.eq('id', cleanTarget);
+            else check = check.eq('reference', cleanTarget);
+            const { data: existingOrd } = await check.maybeSingle();
+            if (existingOrd) {
+                if (existingOrd.status === 'shipped') {
+                    throw new Error("Cette commande est déjà en cours de livraison et ne peut plus être annulée. Veuillez contacter directement le vendeur.");
+                }
+                if (existingOrd.status === 'delivered') {
+                    throw new Error("Cette commande a déjà été livrée et ne peut plus être annulée.");
+                }
+            }
+        } catch (checkErr) {
+            if (checkErr.message?.includes('livraison') || checkErr.message?.includes('livrée')) {
+                throw checkErr;
             }
         }
 
-        return null;
-    } catch (err) {
-        console.warn('[OrderService] Erreur fetchLiveOrderStatus:', err);
-        return null;
-    }
-}
+        let updatePayload = { status: 'cancelled', cancelled_by: 'buyer' };
+        let query = supabase.from('orders').update(updatePayload).in('status', ['pending', 'confirmed', 'processing']);
 
-/**
- * Permet à un étudiant d'annuler sa commande si elle est toujours en attente (pending).
- * Utilise la RPC sécurisée `cancel_order_by_buyer` (compatible acheteurs invités sans compte).
- * Supporte un UUID, une référence (#CMD-...) ou un objet { orderId, reference, phone }.
- * @param {Object|string} params
- * @returns {Promise<Object>}
- */
-export async function cancelOrderByBuyer(params) {
-    const orderIdOrRef = typeof params === 'object' && params !== null
-        ? (params.orderId || params.id || params.reference)
-        : params;
-    const phone = typeof params === 'object' && params !== null
-        ? (params.phone || params.buyer_phone || params.telephone || '')
-        : '';
-
-    if (!orderIdOrRef) throw new Error('Identifiant ou référence de commande requis.');
-
-    const cleanTarget = String(orderIdOrRef).trim();
-
-    // 1. Tentative d'annulation via la fonction RPC sécurisée (gère acheteurs anonymes & validation 'pending')
-    try {
-        const { data: rpcData, error: rpcErr } = await supabase.rpc('cancel_order_by_buyer', {
-            p_reference_or_id: cleanTarget,
-            p_phone: phone ? String(phone).trim() : '',
-        });
-
-        if (!rpcErr && rpcData) {
-            if (!rpcData.success) {
-                throw new Error(rpcData.message || 'Impossible d’annuler cette commande.');
-            }
-            return rpcData;
-        }
-
-        // Si la RPC a retourné une erreur métier explicite (autre que fonction inexistante)
-        if (rpcErr && !rpcErr.message?.includes('function') && !rpcErr.message?.includes('does not exist')) {
-            console.warn('[OrderService] Erreur RPC cancel_order_by_buyer:', rpcErr);
-            throw new Error(rpcErr.message);
-        }
-    } catch (rpcEx) {
-        if (!rpcEx.message?.includes('function') && !rpcEx.message?.includes('does not exist')) {
-            throw rpcEx;
-        }
-    }
-
-    // 2. Repli direct si utilisateur authentifié ou si RLS le permet
-    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanTarget);
-
-    // Contrôle d'état préalable : l'annulation par le client n'est plus faisable si la commande est en livraison ou livrée
-    try {
-        let check = supabase.from('orders').select('id, status, seller_phone');
-        if (isUUID) check = check.eq('id', cleanTarget);
-        else check = check.eq('reference', cleanTarget);
-        const { data: existingOrd } = await check.maybeSingle();
-        if (existingOrd) {
-            if (existingOrd.status === 'shipped') {
-                throw new Error("Cette commande est déjà en cours de livraison et ne peut plus être annulée. Veuillez contacter directement le vendeur.");
-            }
-            if (existingOrd.status === 'delivered') {
-                throw new Error("Cette commande a déjà été livrée et ne peut plus être annulée.");
-            }
-        }
-    } catch (checkErr) {
-        if (checkErr.message?.includes('livraison') || checkErr.message?.includes('livrée')) {
-            throw checkErr;
-        }
-    }
-
-    let updatePayload = { status: 'cancelled', cancelled_by: 'buyer' };
-    let query = supabase.from('orders').update(updatePayload).in('status', ['pending', 'confirmed', 'processing']);
-
-    if (isUUID) {
-        query = query.eq('id', cleanTarget);
-    } else {
-        query = query.eq('reference', cleanTarget);
-    }
-
-    let { data, error } = await query.select();
-
-    if (error) {
-        // Fallback gracieux si la colonne cancelled_by n'existe pas encore en base distante
-        if (error.message?.includes('cancelled_by') || error.code === '42703') {
-            let fallbackQuery = supabase.from('orders').update({ status: 'cancelled' }).in('status', ['pending', 'confirmed', 'processing']);
-            if (isUUID) {
-                fallbackQuery = fallbackQuery.eq('id', cleanTarget);
-            } else {
-                fallbackQuery = fallbackQuery.eq('reference', cleanTarget);
-            }
-            const fallbackRes = await fallbackQuery.select();
-            if (fallbackRes.error) {
-                throw new Error(`Échec d'annulation de la commande: ${fallbackRes.error.message}`);
-            }
-            data = fallbackRes.data;
+        if (isUUID) {
+            query = query.eq('id', cleanTarget);
         } else {
-            throw new Error(`Échec d'annulation de la commande: ${error.message}`);
+            query = query.eq('reference', cleanTarget);
         }
+
+        let { data, error } = await query.select();
+
+        if (error) {
+            // Fallback gracieux si la colonne cancelled_by n'existe pas encore en base distante
+            if (error.message?.includes('cancelled_by') || error.code === '42703') {
+                let fallbackQuery = supabase.from('orders').update({ status: 'cancelled' }).in('status', ['pending', 'confirmed', 'processing']);
+                if (isUUID) {
+                    fallbackQuery = fallbackQuery.eq('id', cleanTarget);
+                } else {
+                    fallbackQuery = fallbackQuery.eq('reference', cleanTarget);
+                }
+                const fallbackRes = await fallbackQuery.select();
+                if (fallbackRes.error) {
+                    throw new Error(`Échec d'annulation de la commande: ${fallbackRes.error.message}`);
+                }
+                data = fallbackRes.data;
+            } else {
+                throw new Error(`Échec d'annulation de la commande: ${error.message}`);
+            }
+        }
+
+        if (!data || data.length === 0) {
+            throw new Error("Cette commande ne peut plus être annulée (déjà en livraison, livrée ou annulée).");
+        }
+
+        return data[0];
     }
 
-    if (!data || data.length === 0) {
-        throw new Error("Cette commande ne peut plus être annulée (déjà en livraison, livrée ou annulée).");
+    /**
+     * Enregistre l'avis et la note d'un étudiant pour un vendeur après livraison.
+     * @param {Object} reviewData
+     * @param {string} reviewData.sellerId - UUID du marchand
+     * @param {string} [reviewData.orderId] - UUID de la commande
+     * @param {number} reviewData.rating - Note de 1 à 5
+     * @param {string} [reviewData.comment] - Commentaire libre
+     * @returns {Promise<Object>}
+     */
+    export async function submitOrderReview({ sellerId, orderId = null, rating, comment = '', buyerName = '' }) {
+        return submitReview({ sellerId, orderId, rating, comment, buyerName });
     }
 
-    return data[0];
-}
+    export { confirmOrderReceiptByBuyer };
 
-/**
- * Enregistre l'avis et la note d'un étudiant pour un vendeur après livraison.
- * @param {Object} reviewData
- * @param {string} reviewData.sellerId - UUID du marchand
- * @param {string} [reviewData.orderId] - UUID de la commande
- * @param {number} reviewData.rating - Note de 1 à 5
- * @param {string} [reviewData.comment] - Commentaire libre
- * @returns {Promise<Object>}
- */
-export async function submitOrderReview({ sellerId, orderId = null, rating, comment = '', buyerName = '' }) {
-    return submitReview({ sellerId, orderId, rating, comment, buyerName });
-}
-
-export { confirmOrderReceiptByBuyer };
-
-export default {
-    createOrder,
-    buildOrderPayload,
-    generateOrderReference,
-    syncPendingOrders,
-    getPendingOfflineOrders,
-    fetchLiveOrderStatus,
-    cancelOrderByBuyer,
-    submitOrderReview,
-    confirmOrderReceiptByBuyer,
-};
+    export default {
+        createOrder,
+        buildOrderPayload,
+        generateOrderReference,
+        syncPendingOrders,
+        getPendingOfflineOrders,
+        fetchLiveOrderStatus,
+        fetchBuyerOrders,
+        cancelOrderByBuyer,
+        submitOrderReview,
+        confirmOrderReceiptByBuyer,
+    };

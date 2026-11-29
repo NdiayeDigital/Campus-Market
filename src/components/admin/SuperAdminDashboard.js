@@ -149,21 +149,32 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             ]);
 
             const adsList = resAds?.data || [];
-            const studentAdsList = (resStudent?.data || []).map(sa => ({
-                id: sa.id,
-                title: sa.title || `Annonce ${sa.prenom || ''} ${sa.nom || ''}`.trim(),
-                content: `Annonce étudiante de ${sa.prenom || ''} ${sa.nom || ''} (${sa.student_email})`,
-                image_url: sa.image_url,
-                amount: sa.amount || 250,
-                status: (sa.status === 'paiement_en_attente' || !sa.status) ? 'a_valider' : sa.status,
-                is_student_ad: true,
-                student_nom: sa.nom,
-                student_prenom: sa.prenom,
-                student_email: sa.student_email,
-                duration_days: sa.duration_days || 5,
-                payment_link: sa.payment_link,
-                created_at: sa.created_at,
-            }));
+            const studentAdsList = (resStudent?.data || [])
+                // L'admin ne reçoit dans sa page Annonces que les annonces dont le paiement est confirmé (ou historiques déjà traitées)
+                .filter((sa) => sa.status !== 'paiement_en_attente' || sa.payment_status === 'paid')
+                .map((sa) => ({
+                    id: sa.id,
+                    title: sa.title || `Annonce ${sa.prenom || ''} ${sa.nom || ''}`.trim(),
+                    content: sa.description
+                        ? sa.description
+                        : `Annonce étudiante de ${sa.prenom || ''} ${sa.nom || ''} (${sa.student_email})`,
+                    image_url: sa.image_url,
+                    amount: sa.amount || 250,
+                    status: sa.status || 'a_valider',
+                    is_student_ad: true,
+                    student_nom: sa.nom,
+                    student_prenom: sa.prenom,
+                    student_email: sa.student_email,
+                    telephone: sa.telephone || '',
+                    txn_ref: sa.txn_ref || '',
+                    payment_operator: sa.payment_operator || 'SasPay',
+                    payment_status: sa.payment_status || 'paid',
+                    paid_at: sa.paid_at || null,
+                    carousel_slide_id: sa.carousel_slide_id || null,
+                    duration_days: sa.duration_days || 5,
+                    payment_link: sa.payment_link,
+                    created_at: sa.created_at,
+                }));
 
             return [...studentAdsList, ...adsList];
         } catch {
@@ -383,10 +394,10 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 },
                 async (payload) => {
                     console.log('[SuperAdmin Realtime] Événement student_announcements:', payload);
-                    if (payload.eventType === 'INSERT' || (payload.eventType === 'UPDATE' && (payload.new?.status === 'a_valider' || payload.new?.status === 'paiement_en_attente'))) {
+                    if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new?.status === 'a_valider') {
                         const studentName = `${payload.new?.prenom || ''} ${payload.new?.nom || ''}`.trim() || 'Un étudiant';
                         if (typeof onShowToast === 'function') {
-                            onShowToast(`📢 Demande d'annonce étudiante reçue : ${studentName} (250 FCFA / 5 jours) !`, 'info');
+                            onShowToast(`📢 Annonce payée reçue de ${studentName} (250 FCFA) — prête à lancer dans le carrousel !`, 'info');
                         }
                     }
                     try {
@@ -4542,10 +4553,19 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                     <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px] border border-amber-200">
                                                         🎓 Annonce Étudiante (${durationDays} jours)
                                                     </span>
+                                                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-200">
+                                                        <i class="fa-solid fa-check-double mr-0.5"></i> Paiement confirmé
+                                                    </span>
                                                     <span><strong>Étudiant :</strong> ${escapeHTML(studentFullName || 'Étudiant UIDT')}</span>
                                                     ${ad.student_email ? `
                                                         <span><strong>Email :</strong> <a href="mailto:${escapeHTML(ad.student_email)}" class="text-primary hover:underline font-medium">${escapeHTML(ad.student_email)}</a></span>
                                                     ` : ''}
+                                                    ${ad.telephone ? `
+                                                        <span><strong>Tél :</strong> <a href="tel:${escapeHTML(ad.telephone)}" class="text-primary hover:underline font-medium">${escapeHTML(ad.telephone)}</a></span>
+                                                    ` : ''}
+                                                    <span class="px-2 py-0.5 rounded bg-slate-100 font-mono text-[11px] font-bold">
+                                                        Réf : ${escapeHTML(ad.txn_ref || 'Confirmée')} (${escapeHTML(ad.payment_operator || 'SasPay')})
+                                                    </span>
                                                 ` : `
                                                     <span><strong>Vendeur :</strong> ${escapeHTML(sellerName)} ${sellerShop ? `(${escapeHTML(sellerShop)})` : ''}</span>
                                                     ${sellerPhone ? `
@@ -4576,8 +4596,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                 data-ad-id="${ad.id}"
                                                 class="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
                                             >
-                                                <i class="fa-solid fa-check text-xs"></i>
-                                                <span>Valider (${durationDays} j - 250 F)</span>
+                                                <i class="fa-solid fa-rocket text-xs"></i>
+                                                <span>Lancer dans le carrousel (${durationDays} j)</span>
                                             </button>
                                             <button 
                                                 type="button" 
@@ -6370,13 +6390,13 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                 if (!rpcErr) rpcSuccess = true;
                             } catch (_) {}
 
-                            // 2. Mise à jour directe robuste (garantit le bon statut même si RPC absente)
+                            // 2. Mise à jour directe robuste (statut 'validee' conforme au CHECK de student_announcements)
                             if (isStudent) {
                                 try {
                                     await supabase
                                         .from('student_announcements')
                                         .update({
-                                            status: 'publiee',
+                                            status: 'validee',
                                             validated_at: nowIso,
                                             expires_at: expiresAtIso,
                                             updated_at: nowIso
@@ -6402,11 +6422,11 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             if (ad?.image_url) {
                                 try {
                                     const studentName = ((ad.student_prenom || '') + ' ' + (ad.student_nom || '')).trim() || 'Étudiant';
-                                    await supabase
+                                    const { data: slideRow } = await supabase
                                         .from('carousel_slides')
                                         .insert([{
                                             title: ad.title || 'Annonce Étudiante Campus Market',
-                                            subtitle: `Diffusée par ${studentName}`,
+                                            subtitle: ad.content || `Diffusée par ${studentName}`,
                                             slide_type: 'annonce',
                                             badge: '📢 Annonce Étudiante',
                                             image_url: ad.image_url,
@@ -6414,13 +6434,22 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                             link_text: 'En savoir plus',
                                             display_order: 1,
                                             is_active: true
-                                        }]);
+                                        }])
+                                        .select('id')
+                                        .maybeSingle();
+
+                                    if (isStudent && slideRow?.id) {
+                                        await supabase
+                                            .from('student_announcements')
+                                            .update({ carousel_slide_id: slideRow.id })
+                                            .eq('id', adId);
+                                    }
                                 } catch (slideErr) {
                                     console.warn('[SuperAdmin] Insertion carousel_slides optionnelle:', slideErr);
                                 }
                             }
 
-                            showToast(`🎉 Annonce validée et diffusée pour ${durationDays} jours !`, 'success');
+                            showToast(`🚀 Annonce lancée dans le carrousel pour ${durationDays} jours !`, 'success');
                             await loadAdminData();
                         } catch (err) {
                             showToast(`Erreur validation : ${err.message}`, 'error');
