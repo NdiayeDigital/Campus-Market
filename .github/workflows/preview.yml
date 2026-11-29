@@ -14,9 +14,6 @@ jobs:
     name: Build & Deploy Preview Vercel
     if: github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
-    env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - name: Récupérer le code source
         uses: actions/checkout@v4
@@ -38,27 +35,32 @@ jobs:
 
       - name: Normaliser les identifiants Vercel
         shell: bash
+        env:
+          RAW_VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RAW_VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          RAW_VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          for name in VERCEL_ORG_ID VERCEL_PROJECT_ID; do
-            value="${!name//$'\r'/}"
-            value="${value//$'\n'/}"
-            if [[ -z "$value" ]]; then
-              echo "::error::$name is empty"
+          for pair in "VERCEL_TOKEN:$RAW_VERCEL_TOKEN" "VERCEL_ORG_ID:$RAW_VERCEL_ORG_ID" "VERCEL_PROJECT_ID:$RAW_VERCEL_PROJECT_ID"; do
+            name="${pair%%:*}"
+            raw="${pair#*:}"
+            clean="$(printf '%s' "$raw" | tr -d '[:space:]')"
+            if [[ -z "$clean" ]]; then
+              echo "::error::Secret $name manquant ou vide."
               exit 1
             fi
-            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+            printf '%s=%s\n' "$name" "$clean" >> "$GITHUB_ENV"
           done
 
       - name: Récupérer les variables Preview Vercel
-        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
 
       - name: Compiler le build Preview
-        run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --token="$VERCEL_TOKEN"
 
       - name: Déployer la Preview sur Vercel
         id: deploy
         run: |
-          PREVIEW_URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})
+          PREVIEW_URL=$(vercel deploy --prebuilt --token="$VERCEL_TOKEN")
           echo "url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
 
       - name: Publier le lien Preview dans la PR
