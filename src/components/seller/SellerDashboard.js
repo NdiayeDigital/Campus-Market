@@ -416,21 +416,32 @@ export function createSellerDashboard({
     }
 
     function renderQuotaProgressSection(quotas, subCalc) {
-        if (!quotas || (!quotas.enabled && subCalc?.status !== 'decouverte')) return '';
+        if (!quotas && !subCalc?.plan) return '';
 
-        const prods = quotas.activeProducts || { current: 1, max: 1, percent: 100 };
-        const orders = quotas.monthlyOrders || { current: 0, max: 15, percent: 0 };
-        const sales = quotas.validatedSales || { current: 0, max: 5, percent: 0 };
+        const plan = subCalc?.plan || SUBSCRIPTION_PLANS.decouverte;
+        const prodsMax = plan.maxProducts || plan.max_produits || 1;
+        const rawOrdersMax = plan.maxOrdersPerMonth !== undefined ? plan.maxOrdersPerMonth : null;
+        const rawSalesMax = plan.max_ventes_mois !== undefined ? plan.max_ventes_mois : (plan.maxValidatedSalesPerMonth !== undefined ? plan.maxValidatedSalesPerMonth : null);
 
-        const ordersCurrent = orders.current || 0;
-        const ordersMax = orders.max || 15;
-        const ordersColor = ordersCurrent >= ordersMax ? 'bg-rose-500' : (ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'bg-amber-500' : 'bg-primary');
-        const ordersText = ordersCurrent >= ordersMax ? 'text-rose-600' : (ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'text-amber-600' : 'text-slate-900');
+        const activeProdsCount = quotas?.enabled
+            ? (quotas.activeProducts?.current ?? 0)
+            : (Array.isArray(dashboardData?.products) ? dashboardData.products.filter((p) => p.stock !== 0).length : (quotas?.activeProducts?.current ?? 0));
 
-        const salesCurrent = sales.current || 0;
-        const salesMax = sales.max || 5;
-        const salesColor = salesCurrent >= salesMax ? 'bg-rose-500' : (salesCurrent >= Math.floor(salesMax * 0.8) ? 'bg-amber-500' : 'bg-emerald-500');
-        const salesText = salesCurrent >= salesMax ? 'text-rose-600' : (salesCurrent >= Math.floor(salesMax * 0.8) ? 'text-amber-600' : 'text-slate-900');
+        const ordersCurrent = quotas?.monthlyOrders?.current || 0;
+        const isOrdersUnlimited = rawOrdersMax === null || rawOrdersMax >= 999999;
+        const ordersMax = isOrdersUnlimited ? null : rawOrdersMax;
+        const ordersMaxLabel = isOrdersUnlimited ? 'Illimité' : ordersMax;
+        const ordersPercent = isOrdersUnlimited ? 0 : Math.min(100, Math.round((ordersCurrent / ordersMax) * 100));
+        const ordersColor = !isOrdersUnlimited && ordersCurrent >= ordersMax ? 'bg-rose-500' : (!isOrdersUnlimited && ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'bg-amber-500' : 'bg-primary');
+        const ordersText = !isOrdersUnlimited && ordersCurrent >= ordersMax ? 'text-rose-600' : (!isOrdersUnlimited && ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'text-amber-600' : 'text-slate-900');
+
+        const salesCurrent = quotas?.validatedSales?.current || 0;
+        const isSalesUnlimited = rawSalesMax === null || rawSalesMax >= 999999;
+        const salesMax = isSalesUnlimited ? null : rawSalesMax;
+        const salesMaxLabel = isSalesUnlimited ? 'Illimité' : salesMax;
+        const salesPercent = isSalesUnlimited ? 0 : Math.min(100, Math.round((salesCurrent / salesMax) * 100));
+        const salesColor = !isSalesUnlimited && salesCurrent >= salesMax ? 'bg-rose-500' : (!isSalesUnlimited && salesCurrent >= Math.floor(salesMax * 0.8) ? 'bg-amber-500' : 'bg-emerald-500');
+        const salesText = !isSalesUnlimited && salesCurrent >= salesMax ? 'text-rose-600' : (!isSalesUnlimited && salesCurrent >= Math.floor(salesMax * 0.8) ? 'text-amber-600' : 'text-slate-900');
 
         return `
             <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col gap-4">
@@ -442,7 +453,7 @@ export function createSellerDashboard({
                         <div>
                             <h3 class="font-heading font-extrabold text-xs sm:text-sm text-slate-900 flex items-center gap-2 flex-wrap">
                                 <span>Suivi des Quotas du Mois (Fuseau Dakar GMT)</span>
-                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-100 text-slate-700 border border-slate-200">Pack Découverte</span>
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-100 text-slate-700 border border-slate-200">${escapeHTML(plan.name || 'Pack Découverte')}</span>
                             </h3>
                             <p class="text-[11px] text-slate-500">Réinitialisation automatique chaque 1er du mois à 00:00</p>
                         </div>
@@ -465,13 +476,13 @@ export function createSellerDashboard({
                                 <i class="fa-solid fa-box text-primary text-[11px]"></i>
                                 <span>Article en vitrine</span>
                             </span>
-                            <span class="font-extrabold text-slate-900 tabular-nums">${prods.current} / ${prods.max}</span>
+                            <span class="font-extrabold text-slate-900 tabular-nums">${activeProdsCount} / ${prodsMax}</span>
                         </div>
                         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                            <div class="bg-primary h-full rounded-full transition-all duration-500" style="width: ${Math.min(100, (prods.current / (prods.max || 1)) * 100)}%"></div>
+                            <div class="bg-primary h-full rounded-full transition-all duration-500" style="width: ${Math.min(100, (activeProdsCount / (prodsMax || 1)) * 100)}%"></div>
                         </div>
                         <div class="flex items-center justify-between text-[10px] text-slate-500">
-                            <span>1 article max en Découverte</span>
+                            <span>${prodsMax} article${prodsMax > 1 ? 's' : ''} max (${escapeHTML(plan.badge || plan.name || 'Découverte')})</span>
                             <button type="button" class="btn-trigger-choose-product text-primary font-bold hover:underline cursor-pointer">Changer</button>
                         </div>
                     </div>
@@ -483,14 +494,14 @@ export function createSellerDashboard({
                                 <i class="fa-solid fa-bell text-amber-500 text-[11px]"></i>
                                 <span>Commandes ce mois</span>
                             </span>
-                            <span class="font-extrabold ${ordersText} tabular-nums">${ordersCurrent} / ${ordersMax}</span>
+                            <span class="font-extrabold ${ordersText} tabular-nums">${ordersCurrent} / ${ordersMaxLabel}</span>
                         </div>
                         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                            <div class="${ordersColor} h-full rounded-full transition-all duration-500" style="width: ${Math.min(100, (ordersCurrent / ordersMax) * 100)}%"></div>
+                            <div class="${ordersColor} h-full rounded-full transition-all duration-500" style="width: ${isOrdersUnlimited ? 100 : ordersPercent}%"></div>
                         </div>
-                        <div class="flex items-center justify-between text-[10px] ${ordersCurrent >= ordersMax ? 'text-rose-600 font-bold' : (ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'text-amber-600 font-bold' : 'text-slate-500')}">
-                            <span>${ordersCurrent >= ordersMax ? 'Plafond atteint' : (ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'Bientôt à la limite' : 'Jusqu\'à 15 commandes/mois')}</span>
-                            <span>${Math.round((ordersCurrent / ordersMax) * 100)}%</span>
+                        <div class="flex items-center justify-between text-[10px] ${!isOrdersUnlimited && ordersCurrent >= ordersMax ? 'text-rose-600 font-bold' : (!isOrdersUnlimited && ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'text-amber-600 font-bold' : 'text-slate-500')}">
+                            <span>${isOrdersUnlimited ? 'Commandes illimitées' : (ordersCurrent >= ordersMax ? 'Plafond atteint' : (ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'Bientôt à la limite' : `Jusqu'à ${ordersMax} commandes/mois`))}</span>
+                            <span>${isOrdersUnlimited ? '∞' : `${ordersPercent}%`}</span>
                         </div>
                     </div>
 
@@ -501,14 +512,14 @@ export function createSellerDashboard({
                                 <i class="fa-solid fa-circle-check text-emerald-600 text-[11px]"></i>
                                 <span>Ventes certifiées</span>
                             </span>
-                            <span class="font-extrabold ${salesText} tabular-nums">${salesCurrent} / ${salesMax}</span>
+                            <span class="font-extrabold ${salesText} tabular-nums">${salesCurrent} / ${salesMaxLabel}</span>
                         </div>
                         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                            <div class="${salesColor} h-full rounded-full transition-all duration-500" style="width: ${Math.min(100, (salesCurrent / salesMax) * 100)}%"></div>
+                            <div class="${salesColor} h-full rounded-full transition-all duration-500" style="width: ${isSalesUnlimited ? 100 : salesPercent}%"></div>
                         </div>
-                        <div class="flex items-center justify-between text-[10px] ${salesCurrent >= salesMax ? 'text-rose-600 font-bold' : (salesCurrent >= Math.floor(salesMax * 0.8) ? 'text-amber-600 font-bold' : 'text-slate-500')}">
-                            <span>${salesCurrent >= salesMax ? 'Limite de ventes atteinte' : (salesCurrent >= Math.floor(salesMax * 0.8) ? 'Plus qu\'1 vente disponible' : 'Jusqu\'à 5 ventes/mois')}</span>
-                            <span>${Math.round((salesCurrent / salesMax) * 100)}%</span>
+                        <div class="flex items-center justify-between text-[10px] ${!isSalesUnlimited && salesCurrent >= salesMax ? 'text-rose-600 font-bold' : (!isSalesUnlimited && salesCurrent >= Math.floor(salesMax * 0.8) ? 'text-amber-600 font-bold' : 'text-slate-500')}">
+                            <span>${isSalesUnlimited ? 'Ventes illimitées' : (salesCurrent >= salesMax ? 'Limite de ventes atteinte' : (salesCurrent >= Math.floor(salesMax * 0.8) ? 'Plus qu\'1 vente disponible' : `Jusqu'à ${salesMax} ventes/mois`))}</span>
+                            <span>${isSalesUnlimited ? '∞' : `${salesPercent}%`}</span>
                         </div>
                     </div>
                 </div>

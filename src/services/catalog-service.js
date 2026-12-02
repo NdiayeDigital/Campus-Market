@@ -197,6 +197,34 @@ export const CATEGORIES = [
 ];
 
 /**
+ * Masque uniquement les produits en excès au-delà du plafond autorisé par le pack du vendeur.
+ * Conserve les produits en rupture (stock = 0) tant qu'ils restent dans la limite du pack.
+ * @param {Array} products
+ * @returns {Array}
+ */
+export function capExcessSellerProducts(products = []) {
+    const countsBySeller = new Map();
+    const sorted = [...products].sort((a, b) => {
+        const promoA = a.is_promoted ? 1 : 0;
+        const promoB = b.is_promoted ? 1 : 0;
+        if (promoA !== promoB) return promoB - promoA;
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    });
+
+    return sorted.filter((p) => {
+        if (!p.seller || !p.seller_id) return true;
+        const sub = computeSubscriptionStatus(p.seller);
+        const maxAllowed = sub?.maxProducts || 1;
+        const used = countsBySeller.get(p.seller_id) || 0;
+        if (used >= maxAllowed) {
+            return false;
+        }
+        countsBySeller.set(p.seller_id, used + 1);
+        return true;
+    });
+}
+
+/**
  * Répartit équitablement les produits entre les différentes boutiques (Approche B - Round-Robin).
  * Évite qu'une boutique prolifique monopolisant les publications récentes n'éclipse les autres vendeurs.
  * Mélange aléatoirement l'ordre des boutiques à chaque appel pour assurer une rotation équitable,
@@ -348,8 +376,11 @@ export async function fetchActiveProducts({ category = 'all', limit = null, offs
             return true;
         });
 
+        // Masquage des produits en excès au-delà du plafond du pack vendeur
+        const cappedProducts = capExcessSellerProducts(products);
+
         // Répartition équitable par boutique (Approche B : Round-Robin avec permutation aléatoire)
-        const distributedProducts = interleaveProductsBySeller(products);
+        const distributedProducts = interleaveProductsBySeller(cappedProducts);
 
         if (category === 'all' && offset === 0 && distributedProducts.length > 0) {
             saveLocalCachedProducts(distributedProducts);
@@ -665,10 +696,11 @@ export async function fetchSellerProducts(sellerId) {
             return cached.filter((p) => p.seller_id === sellerId || p.seller?.id === sellerId);
         }
 
-        return (data || []).map((p) => ({
+        const enriched = (data || []).map((p) => ({
             ...p,
             seller: p.seller ? stripSensitiveSellerFields(p.seller) : sellerProfile,
         }));
+        return capExcessSellerProducts(enriched);
     } catch (err) {
         console.error('[CatalogService] Exception fetchSellerProducts:', err);
         const cached = getLocalCachedProducts();

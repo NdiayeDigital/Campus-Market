@@ -175,7 +175,7 @@ export function createSellerProfileView({
                         <div class="flex flex-col gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
                             <div class="flex items-center justify-between text-xs">
                                 <span class="text-slate-600">Limite articles catalogue :</span>
-                                <span class="font-bold text-slate-900">${currentSeller.max_products || subStatus.maxProducts} articles</span>
+                                <span class="font-bold text-slate-900">${subStatus.maxProducts || currentSeller.max_products || 1} article${(subStatus.maxProducts || currentSeller.max_products || 1) > 1 ? 's' : ''}</span>
                             </div>
                             <div class="flex items-center justify-between text-xs">
                                 <span class="text-slate-600">Validité restante :</span>
