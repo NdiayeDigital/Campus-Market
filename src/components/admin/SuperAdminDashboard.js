@@ -51,6 +51,7 @@ import {
     computeSellerOrderStats,
     buildAllSellersStatsMap,
     fetchSuperAdminLeaderboard,
+    fetchAdminDailyVisits,
 } from '../../services/admin-service.js';
 import {
     getCurrentPeriodMonth,
@@ -101,6 +102,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
     let ambassadorPeriodMonth = getCurrentPeriodMonth();
     let ambassadorReport = { period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] };
     let isLoadingAmbassadors = false;
+    let dailyVisitsStats = { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
     let rankingSearchQuery = '';
     let rankingTierFilter = 'all'; // 'all' | 'diamant' | 'or' | 'argent' | 'bronze'
     let adminLeaderboardData = [];
@@ -196,7 +198,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         render();
 
         try {
-            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep] = await Promise.all([
+            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep, dVisits] = await Promise.all([
                 fetchGlobalMetrics(),
                 fetchPendingSellers(),
                 fetchActiveSellers(),
@@ -212,6 +214,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 fetchAds(),
                 fetchSuperAdminLeaderboard().catch(() => []),
                 adminGetAmbassadorsReport(ambassadorPeriodMonth).catch(() => ({ period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] })),
+                fetchAdminDailyVisits(7).catch(() => ({ today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] })),
             ]);
             metrics = m;
             pendingSellers = p || [];
@@ -228,6 +231,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             allAdvertisements = ads || [];
             adminLeaderboardData = lboard || [];
             ambassadorReport = ambRep || { period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] };
+            dailyVisitsStats = dVisits || { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
         } catch (err) {
             console.error('[SuperAdmin] Erreur chargement données:', err);
             if (typeof onShowToast === 'function') {
@@ -941,6 +945,30 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             <span>${Number(deliveredOrdersRevenue).toLocaleString('fr-FR')} F livrées • ${Number(cancelledOrdersRevenue).toLocaleString('fr-FR')} F annulées</span>
                             <span class="text-[10px] font-bold text-slate-400 group-hover:text-emerald-600 flex items-center gap-0.5 transition-colors">Détail <i class="fa-solid fa-chevron-right text-[8px]"></i></span>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Visites Journalières -->
+                <div id="admin-daily-visits-card" class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base shrink-0">
+                            <i class="fa-solid fa-eye"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs font-semibold text-slate-500 block">Visites du jour (Campus Market)</span>
+                            <div class="flex items-baseline gap-2.5 flex-wrap">
+                                <span class="font-heading font-extrabold text-2xl text-slate-900 tabular-nums">${Number(dailyVisitsStats.today_visits || 0).toLocaleString('fr-FR')}</span>
+                                <span class="text-xs font-semibold text-indigo-600">${Number(dailyVisitsStats.today_unique || 0).toLocaleString('fr-FR')} visiteur${Number(dailyVisitsStats.today_unique || 0) > 1 ? 's' : ''} unique${Number(dailyVisitsStats.today_unique || 0) > 1 ? 's' : ''}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <span class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 font-semibold text-slate-700">
+                            Hier : <strong>${Number(dailyVisitsStats.yesterday_visits || 0).toLocaleString('fr-FR')}</strong>
+                        </span>
+                        <span class="px-3 py-1.5 rounded-xl bg-indigo-50/70 border border-indigo-200/70 font-semibold text-indigo-900">
+                            7 derniers jours : <strong>${Number(dailyVisitsStats.last_7_days_visits || 0).toLocaleString('fr-FR')}</strong>
+                        </span>
                     </div>
                 </div>
 

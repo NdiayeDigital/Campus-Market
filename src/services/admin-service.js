@@ -2294,6 +2294,29 @@ export async function adminCreateAccount(payload = {}) {
     return result;
 }
 
+/**
+ * Récupère les statistiques de visites journalières pour le dashboard SuperAdmin.
+ * @param {number} [days=7]
+ * @returns {Promise<{ today_visits: number, today_unique: number, yesterday_visits: number, last_7_days_visits: number, history: Array<Object> }>}
+ */
+export async function fetchAdminDailyVisits(days = 7) {
+    try {
+        const { data, error } = await supabase.rpc('admin_get_daily_visits', { p_days: days });
+        if (error || !data) {
+            return { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
+        }
+        return {
+            today_visits: Number(data.today_visits || 0),
+            today_unique: Number(data.today_unique || 0),
+            yesterday_visits: Number(data.yesterday_visits || 0),
+            last_7_days_visits: Number(data.last_7_days_visits || 0),
+            history: Array.isArray(data.history) ? data.history : [],
+        };
+    } catch {
+        return { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
+    }
+}
+
 export default {
     ensureAdminSellerProfile,
     verifyAdminRole,
@@ -2320,6 +2343,7 @@ export default {
     manuallyActivateSubscription,
     adminResetSellerPassword,
     adminCreateAccount,
+    fetchAdminDailyVisits,
     fetchPendingSubscriptionPayments,
     approveSubscriptionPayment,
     rejectSubscriptionPayment,

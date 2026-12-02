@@ -1338,9 +1338,25 @@ async function initApp() {
     }
 }
 
-// Initialisation Vercel Web Analytics
+// Initialisation Vercel Web Analytics & compteur de visites journalier (non-bloquant)
 if (typeof window !== 'undefined') {
     inject();
+    try {
+        if (!sessionStorage.getItem('cm_session_visited')) {
+            sessionStorage.setItem('cm_session_visited', '1');
+            const todayDakar = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Africa/Dakar',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(new Date());
+            const isUniqueToday = localStorage.getItem('cm_last_visit_date') !== todayDakar;
+            if (isUniqueToday) {
+                localStorage.setItem('cm_last_visit_date', todayDakar);
+            }
+            supabase.rpc('record_site_visit', { p_is_unique_today: isUniqueToday }).catch(() => {});
+        }
+    } catch {}
 }
 
 // Lancement au chargement du DOM
