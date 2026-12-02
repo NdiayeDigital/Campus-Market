@@ -686,3 +686,55 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_my_ambassador_stats(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_my_ambassador_stats(TEXT) TO authenticated;
+
+-- 11. RPC SuperAdmin : supprimer / retirer le statut ambassadeur d'un utilisateur
+CREATE OR REPLACE FUNCTION public.admin_remove_ambassador(p_user_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    caller_uid UUID := auth.uid();
+    prev_code TEXT;
+BEGIN
+    IF caller_uid IS NULL OR NOT public.is_super_admin(caller_uid) THEN
+        RAISE EXCEPTION 'Action réservée aux Super Administrateurs.';
+    END IF;
+
+    SELECT ambassador_code INTO prev_code
+    FROM public.profiles
+    WHERE id = p_user_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Profil utilisateur introuvable.';
+    END IF;
+
+    UPDATE public.profiles
+    SET
+        ambassador_status = 'none',
+        ambassador_code = NULL
+    WHERE id = p_user_id;
+
+    BEGIN
+        INSERT INTO public.audit_logs (user_id, action, entity_type, entity_id, details)
+        VALUES (
+            caller_uid,
+            'ADMIN_REMOVE_AMBASSADOR',
+            'profiles',
+            p_user_id::TEXT,
+            jsonb_build_object('previous_code', prev_code)
+        );
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'ambassador_status', 'none',
+        'ambassador_code', NULL
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_remove_ambassador(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_remove_ambassador(UUID) TO authenticated;

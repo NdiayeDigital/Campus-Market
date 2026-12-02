@@ -86,7 +86,9 @@ assert.ok(
         adminSrc.includes('ambassador-payout-checkbox') &&
         adminSrc.includes('data-amb-review') &&
         adminSrc.includes('data-amb-decision="none"') &&
-        adminSrc.includes('data-action="make-ambassador"')
+        adminSrc.includes('data-action="make-ambassador"') &&
+        adminSrc.includes('data-amb-remove') &&
+        adminSrc.includes('adminRemoveAmbassador')
 );
 
 const profileSrc = fs.readFileSync('src/components/UserProfileView.js', 'utf8');
@@ -108,7 +110,8 @@ assert.ok(
         sqlSrc.includes('rejected_requests') &&
         sqlSrc.includes('admin_get_ambassadors_report') &&
         sqlSrc.includes('admin_toggle_ambassador_payout') &&
-        sqlSrc.includes('get_my_ambassador_stats')
+        sqlSrc.includes('get_my_ambassador_stats') &&
+        sqlSrc.includes('admin_remove_ambassador')
 );
 
 console.log('✅ Tous les tests du module Ambassadeurs sont validés !');

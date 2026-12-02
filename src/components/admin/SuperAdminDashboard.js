@@ -58,6 +58,7 @@ import {
     adminGetAmbassadorsReport,
     adminReviewAmbassador,
     adminToggleAmbassadorPayout,
+    adminRemoveAmbassador,
     formatAmbassadorsWhatsAppSummary,
 } from '../../services/ambassador-service.js';
 import { CAROUSEL_TYPES } from '../../config/announcements.js';
@@ -3890,6 +3891,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                         <th class="py-2.5 px-3 font-bold text-center">Vendeurs payants</th>
                                         <th class="py-2.5 px-3 font-bold">Récompense due</th>
                                         <th class="py-2.5 px-3 font-bold text-center">Versée</th>
+                                        <th class="py-2.5 px-3 font-bold text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -3926,6 +3928,18 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                         ${amb.is_paid ? 'checked' : ''}
                                                         aria-label="Récompense versée pour ${escapeHTML(fullName)}"
                                                     >
+                                                </td>
+                                                <td class="py-3 px-3 text-right">
+                                                    <button
+                                                        type="button"
+                                                        data-amb-remove="${escapeHTML(amb.id)}"
+                                                        data-amb-name="${escapeHTML(fullName)}"
+                                                        class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors inline-flex items-center justify-center cursor-pointer"
+                                                        title="Supprimer cet ambassadeur"
+                                                        aria-label="Supprimer l'ambassadeur ${escapeHTML(fullName)}"
+                                                    >
+                                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                                    </button>
                                                 </td>
                                             </tr>
                                         `;
@@ -7185,6 +7199,40 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         showToast(err.message || 'Erreur mise à jour versement.', 'error');
                     } finally {
                         checkbox.disabled = false;
+                    }
+                });
+            });
+
+            containerEl.querySelectorAll('[data-amb-remove]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const userId = btn.getAttribute('data-amb-remove');
+                    const name = btn.getAttribute('data-amb-name') || 'cet ambassadeur';
+                    if (!userId) return;
+
+                    const confirmed = await showConfirm({
+                        title: 'Supprimer cet ambassadeur',
+                        message: `Retirer le statut et le code ambassadeur de ${name} ? Son compte étudiant/vendeur sera conservé, mais son code ne sera plus valide.`,
+                        confirmText: 'Supprimer',
+                        cancelText: 'Annuler',
+                        isDestructive: true,
+                        icon: 'fa-trash-can',
+                    });
+                    if (!confirmed) return;
+
+                    btn.disabled = true;
+                    try {
+                        await adminRemoveAmbassador(userId);
+                        const prof = allProfiles.find((p) => p.id === userId);
+                        if (prof) {
+                            prof.ambassador_status = 'none';
+                            prof.ambassador_code = null;
+                        }
+                        ambassadorReport = await adminGetAmbassadorsReport(ambassadorPeriodMonth);
+                        showToast(`${name} a été retiré des ambassadeurs.`, 'info');
+                        render();
+                    } catch (err) {
+                        showToast(err.message || 'Erreur lors de la suppression.', 'error');
+                        btn.disabled = false;
                     }
                 });
             });

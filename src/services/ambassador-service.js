@@ -192,3 +192,18 @@ export async function fetchMyAmbassadorStats(periodMonth = getCurrentPeriodMonth
     }
     return data || null;
 }
+
+/**
+ * Retire le statut et le code ambassadeur d'un utilisateur (SuperAdmin).
+ * @param {string} userId
+ * @returns {Promise<{ success: boolean, ambassador_status: string }>}
+ */
+export async function adminRemoveAmbassador(userId) {
+    const { data, error } = await supabase.rpc('admin_remove_ambassador', {
+        p_user_id: userId,
+    });
+    if (error) {
+        throw new Error(error.message || 'Impossible de supprimer cet ambassadeur.');
+    }
+    return data;
+}
