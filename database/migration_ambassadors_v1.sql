@@ -305,8 +305,8 @@ BEGIN
         RAISE EXCEPTION 'Action réservée aux Super Administrateurs.';
     END IF;
 
-    IF p_decision NOT IN ('approved', 'rejected') THEN
-        RAISE EXCEPTION 'Décision invalide (approved ou rejected attendu).';
+    IF p_decision NOT IN ('approved', 'rejected', 'none') THEN
+        RAISE EXCEPTION 'Décision invalide (approved, rejected ou none attendu).';
     END IF;
 
     SELECT id, prenom, ambassador_status, ambassador_code
@@ -316,6 +316,18 @@ BEGIN
 
     IF target_rec IS NULL THEN
         RAISE EXCEPTION 'Profil utilisateur introuvable.';
+    END IF;
+
+    IF p_decision = 'none' THEN
+        UPDATE public.profiles
+        SET ambassador_status = 'none'
+        WHERE id = p_user_id;
+
+        RETURN jsonb_build_object(
+            'success', true,
+            'ambassador_status', 'none',
+            'ambassador_code', target_rec.ambassador_code
+        );
     END IF;
 
     IF p_decision = 'rejected' THEN
@@ -394,6 +406,7 @@ DECLARE
     caller_uid UUID := auth.uid();
     target_month TEXT := COALESCE(NULLIF(TRIM(p_period_month), ''), TO_CHAR(NOW() AT TIME ZONE 'Africa/Dakar', 'YYYY-MM'));
     pending_json JSONB;
+    rejected_json JSONB;
     ambassadors_json JSONB;
 BEGIN
     IF caller_uid IS NULL OR NOT public.is_super_admin(caller_uid) THEN
@@ -414,6 +427,21 @@ BEGIN
     INTO pending_json
     FROM public.profiles p
     WHERE p.ambassador_status = 'pending';
+
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'id', p.id,
+        'prenom', p.prenom,
+        'nom', p.nom,
+        'email', p.email,
+        'telephone', p.telephone,
+        'pavillon', p.pavillon,
+        'chambre', p.chambre,
+        'role', p.role,
+        'created_at', p.created_at
+    ) ORDER BY p.created_at DESC), '[]'::jsonb)
+    INTO rejected_json
+    FROM public.profiles p
+    WHERE p.ambassador_status = 'rejected';
 
     WITH referrals AS (
         SELECT
@@ -503,6 +531,7 @@ BEGIN
     RETURN jsonb_build_object(
         'period_month', target_month,
         'pending_requests', pending_json,
+        'rejected_requests', rejected_json,
         'ambassadors', ambassadors_json
     );
 END;

@@ -84,7 +84,9 @@ assert.ok(
         adminSrc.includes('ambassador-month-filter') &&
         adminSrc.includes('btn-copy-ambassadors-whatsapp') &&
         adminSrc.includes('ambassador-payout-checkbox') &&
-        adminSrc.includes('data-amb-review')
+        adminSrc.includes('data-amb-review') &&
+        adminSrc.includes('data-amb-decision="none"') &&
+        adminSrc.includes('data-action="make-ambassador"')
 );
 
 const profileSrc = fs.readFileSync('src/components/UserProfileView.js', 'utf8');
@@ -102,6 +104,8 @@ assert.ok(
         sqlSrc.includes('request_ambassador_status') &&
         sqlSrc.includes('validate_ambassador_code') &&
         sqlSrc.includes('admin_review_ambassador') &&
+        sqlSrc.includes("('approved', 'rejected', 'none')") &&
+        sqlSrc.includes('rejected_requests') &&
         sqlSrc.includes('admin_get_ambassadors_report') &&
         sqlSrc.includes('admin_toggle_ambassador_payout') &&
         sqlSrc.includes('get_my_ambassador_stats')

@@ -1440,6 +1440,18 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                             >
                                                                 Rôle
                                                             </button>
+                                                            ${prof.ambassador_status !== 'approved' ? `
+                                                                <button
+                                                                    type="button"
+                                                                    data-action="make-ambassador"
+                                                                    data-id="${prof.id}"
+                                                                    data-name="${escapeHTML(prof.prenom)} ${escapeHTML(prof.nom)}"
+                                                                    class="px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold cursor-pointer"
+                                                                    title="Nommer directement ambassadeur"
+                                                                >
+                                                                    + Ambassadeur
+                                                                </button>
+                                                            ` : `<span class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold">${escapeHTML(prof.ambassador_code || 'Ambassadeur')}</span>`}
                                                             <button 
                                                                 type="button" 
                                                                 data-action="delete-account" 
@@ -1522,6 +1534,17 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                 >
                                                     Rôle
                                                 </button>
+                                                ${prof.ambassador_status !== 'approved' ? `
+                                                    <button
+                                                        type="button"
+                                                        data-action="make-ambassador"
+                                                        data-id="${prof.id}"
+                                                        data-name="${escapeHTML(prof.prenom)} ${escapeHTML(prof.nom)}"
+                                                        class="py-2 px-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold min-h-[44px] cursor-pointer"
+                                                    >
+                                                        + Ambassadeur
+                                                    </button>
+                                                ` : ''}
                                                 <button 
                                                     type="button" 
                                                     data-action="delete-account" 
@@ -1540,6 +1563,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3133,6 +3158,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3282,6 +3309,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3480,6 +3509,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3743,6 +3774,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3902,6 +3935,37 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+                ${(ambassadorReport?.rejected_requests || []).length > 0 ? `
+                    <!-- Section Demandes refusées (ré-autorisation possible) -->
+                    <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col gap-3">
+                        <h3 class="font-heading font-extrabold text-sm text-slate-700 flex items-center gap-2">
+                            <i class="fa-solid fa-ban text-rose-500"></i>
+                            <span>Demandes refusées (${(ambassadorReport?.rejected_requests || []).length})</span>
+                        </h3>
+                        <div class="flex flex-col gap-2">
+                            ${(ambassadorReport?.rejected_requests || []).map((req) => {
+                                const fullName = `${req.prenom || ''} ${req.nom || ''}`.trim() || 'Étudiant UIDT';
+                                return `
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <div class="min-w-0">
+                                            <button type="button" data-amb-detail="${escapeHTML(req.id)}" class="font-bold text-xs text-slate-900 hover:text-primary hover:underline cursor-pointer text-left truncate block">${escapeHTML(fullName)}</button>
+                                            <p class="text-[11px] text-slate-500 truncate">${escapeHTML(req.email || '')}</p>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <button type="button" data-amb-review="${escapeHTML(req.id)}" data-amb-decision="none" class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs rounded-xl cursor-pointer">
+                                                Ré-autoriser
+                                            </button>
+                                            <button type="button" data-amb-review="${escapeHTML(req.id)}" data-amb-decision="approved" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl cursor-pointer">
+                                                Nommer ambassadeur
+                                            </button>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : ''}
             </div>
         `;
     }
@@ -4184,6 +4248,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -4619,6 +4685,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -5278,6 +5346,44 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         }
                         submitBtn.disabled = false;
                         submitBtn.innerHTML = origHtml;
+                    }
+                });
+            });
+
+            // Nommer directement un utilisateur ambassadeur
+            containerEl.querySelectorAll('button[data-action="make-ambassador"]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    const name = btn.getAttribute('data-name') || 'cet utilisateur';
+                    if (!id) return;
+
+                    const confirmed = await showConfirm({
+                        title: 'Nommer ambassadeur',
+                        message: `Nommer ${name} ambassadeur directement et générer son code unique ?`,
+                        confirmText: 'Nommer ambassadeur',
+                        cancelText: 'Annuler',
+                        icon: 'fa-medal',
+                    });
+                    if (!confirmed) return;
+
+                    btn.disabled = true;
+                    try {
+                        const res = await adminReviewAmbassador(id, 'approved');
+                        const prof = allProfiles.find((p) => p.id === id);
+                        if (prof) {
+                            prof.ambassador_status = 'approved';
+                            prof.ambassador_code = res?.ambassador_code || prof.ambassador_code;
+                        }
+                        ambassadorReport = await adminGetAmbassadorsReport(ambassadorPeriodMonth).catch(() => ambassadorReport);
+                        showToast(`${name} est maintenant ambassadeur (${res?.ambassador_code || ''}) !`, 'success');
+                        const contentEl = containerEl.querySelector('#admin-tab-content');
+                        if (contentEl && activeTab === 'accounts') {
+                            contentEl.innerHTML = renderAccountsTab();
+                            bindAccountsEvents();
+                        }
+                    } catch (err) {
+                        showToast(err.message || 'Erreur lors de la nomination.', 'error');
+                        btn.disabled = false;
                     }
                 });
             });
@@ -7049,6 +7155,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         showToast(
                             decision === 'approved'
                                 ? `Ambassadeur validé (${res?.ambassador_code || ''}) !`
+                                : decision === 'none'
+                                ? 'Utilisateur ré-autorisé à postuler.'
                                 : 'Demande refusée.',
                             decision === 'approved' ? 'success' : 'info'
                         );

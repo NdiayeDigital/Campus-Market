@@ -137,6 +137,7 @@ export async function adminGetAmbassadorsReport(periodMonth = getCurrentPeriodMo
     return {
         period_month: data?.period_month || periodMonth,
         pending_requests: Array.isArray(data?.pending_requests) ? data.pending_requests : [],
+        rejected_requests: Array.isArray(data?.rejected_requests) ? data.rejected_requests : [],
         ambassadors: Array.isArray(data?.ambassadors) ? data.ambassadors : [],
     };
 }
