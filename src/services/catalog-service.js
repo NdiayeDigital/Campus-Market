@@ -45,11 +45,7 @@ function stripSensitiveSellerFields(seller) {
     return safeSeller;
 }
 
-function isViewMissingError(error) {
-    const code = String(error?.code || '');
-    const msg = String(error?.message || '').toLowerCase();
-    return code === '42P01' || code === 'PGRST205' || msg.includes('does not exist') || msg.includes('could not find the table');
-}
+const MINIMAL_PUBLIC_SELLER_COLUMNS = 'id, prenom, nom, shop_name, pavillon, is_open, role, avatar_url';
 
 async function fetchPublicSellersList({ sellerId = null, signal = null } = {}) {
     let viewQuery = supabase.from('public_seller_profiles').select(PUBLIC_SELLER_COLUMNS);
@@ -57,13 +53,28 @@ async function fetchPublicSellersList({ sellerId = null, signal = null } = {}) {
     if (signal) viewQuery = viewQuery.abortSignal(signal);
 
     const viewRes = await viewQuery;
-    if (!viewRes.error) {
-        return { data: (viewRes.data || []).map(stripSensitiveSellerFields), error: null };
+    if (!viewRes.error && Array.isArray(viewRes.data) && viewRes.data.length > 0) {
+        return { data: viewRes.data.map(stripSensitiveSellerFields), error: null };
     }
 
-    if (!isViewMissingError(viewRes.error)) {
-        return { data: [], error: viewRes.error };
+    // Repli colonnes minimales si une colonne manque en base (code 42703)
+    if (viewRes.error?.code === '42703') {
+        let minQuery = supabase.from('public_seller_profiles').select(MINIMAL_PUBLIC_SELLER_COLUMNS);
+        if (sellerId) minQuery = minQuery.eq('id', sellerId);
+        if (signal) minQuery = minQuery.abortSignal(signal);
+        const minRes = await minQuery;
+        if (!minRes.error && Array.isArray(minRes.data) && minRes.data.length > 0) {
+            return { data: minRes.data.map(stripSensitiveSellerFields), error: null };
+        }
     }
+
+    // Repli sécurisé via RPC SECURITY DEFINER (contourne les blocages RLS anon sur profiles)
+    try {
+        const rpcRes = await supabase.rpc('get_public_sellers', { p_seller_id: sellerId || null });
+        if (!rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data.length > 0) {
+            return { data: rpcRes.data.map(stripSensitiveSellerFields), error: null };
+        }
+    } catch {}
 
     // Repli rétrocompatible avant exécution de la migration SQL : sélection strictement sans PII
     let fbQuery = supabase
@@ -81,16 +92,14 @@ async function fetchPublicSellersList({ sellerId = null, signal = null } = {}) {
 }
 
 /**
- * Récupère le téléphone de contact d'un vendeur UNIQUEMENT pour un étudiant authentifié.
+ * Récupère les coordonnées commerciales publiques d'un vendeur actif (nom de boutique, téléphone, pavillon)
+ * via la RPC sécurisée `get_seller_contact` (sans exposer email ni chambre).
  * @param {string} sellerId
  * @returns {Promise<{ telephone: string, pavillon: string, shop_name?: string, prenom?: string, nom?: string }|null>}
  */
 export async function fetchAuthenticatedSellerContact(sellerId) {
     if (!sellerId) return null;
     try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (!sessionData?.session?.user) return null;
-
         const { data, error } = await supabase.rpc('get_seller_contact', { p_seller_id: sellerId });
         if (!error && Array.isArray(data) && data[0]) {
             return data[0];

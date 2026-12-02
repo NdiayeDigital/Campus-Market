@@ -51,7 +51,7 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
             <form id="checkout-form" class="flex-1 overflow-y-auto p-5 flex flex-col gap-5">
                 <div id="checkout-auth-banner" class="bg-blue-50/70 border border-blue-100 rounded-xl p-3 flex items-start gap-2.5 text-xs text-blue-900">
                     <i class="fa-solid fa-circle-check text-primary text-sm mt-0.5"></i>
-                    <span id="checkout-auth-banner-text"><strong>Compte étudiant vérifié :</strong> indiquez votre localisation pour une livraison rapide pavillon-à-pavillon !</span>
+                    <span id="checkout-auth-banner-text"><strong>Achat rapide sans compte :</strong> indiquez vos coordonnées et votre lieu de livraison pavillon-à-pavillon !</span>
                 </div>
 
                 <!-- SECTION 1 : Coordonnées -->
@@ -276,12 +276,12 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
     }
 
     function open(buyerProfile = null) {
+        const bannerText = modalEl.querySelector('#checkout-auth-banner-text');
         if (buyerProfile) {
             const prenomInput = modalEl.querySelector('#buyer-prenom');
             const nomInput = modalEl.querySelector('#buyer-nom');
             const phoneInput = modalEl.querySelector('#buyer-phone');
             const chambreInput = modalEl.querySelector('#delivery-chambre');
-            const bannerText = modalEl.querySelector('#checkout-auth-banner-text');
 
             if (prenomInput && !prenomInput.value && buyerProfile.prenom) {
                 prenomInput.value = buyerProfile.prenom;
@@ -303,6 +303,8 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
                 const email = buyerProfile.email ? ` (${escapeHTML(buyerProfile.email)})` : '';
                 bannerText.innerHTML = `<strong>Connecté en tant que ${escapeHTML(fullName || 'Étudiant UIDT')}${email} :</strong> confirmez votre lieu de livraison pavillon-à-pavillon.`;
             }
+        } else if (bannerText) {
+            bannerText.innerHTML = `<strong>Achat rapide sans compte :</strong> indiquez vos coordonnées et votre lieu de livraison pavillon-à-pavillon !`;
         }
         refreshLocations();
         const currentItems = cartStore.getCart();

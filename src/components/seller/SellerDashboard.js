@@ -709,6 +709,14 @@ export function createSellerDashboard({
 
                 <!-- Bas de Sidebar : Actions Vendeur Desktop -->
                 <div class="flex flex-col gap-2 pt-4 border-t border-slate-100">
+                    <a 
+                        href="#profile" 
+                        id="btn-seller-back-buyer-profile"
+                        class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-primary border border-blue-200/70 transition-colors"
+                    >
+                        <i class="fa-solid fa-user-graduate text-xs"></i>
+                        <span>Mon Profil Acheteur</span>
+                    </a>
                     <div class="grid grid-cols-2 gap-2">
                         <button 
                             type="button"

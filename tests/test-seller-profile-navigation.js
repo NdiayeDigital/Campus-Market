@@ -182,3 +182,79 @@ console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Ve
 }
 
 console.log('🎉 TOUS LES TESTS DE NAVIGATION PROFIL VENDEUR ONT RÉUSSI AVEC SUCCÈS !');
+
+// Test 6 : Un vendeur accède à son Espace Vendeur depuis le Profil Acheteur ; un acheteur se voit proposer Devenir Vendeur.
+{
+    const fs = await import('node:fs');
+    const originalDocument = globalThis.document;
+    const handlers = new Map();
+    let markup = '';
+    globalThis.document = {
+        createElement: () => ({
+            set className(value) {
+                this._className = value;
+            },
+            set innerHTML(value) {
+                markup = value;
+            },
+            querySelector(selector) {
+                return {
+                    addEventListener(eventName, handler) {
+                        if (eventName === 'click') {
+                            handlers.set(selector, handler);
+                        }
+                    },
+                };
+            },
+        }),
+    };
+
+    try {
+        // Cas A : Vendeur connecté -> bouton Espace Vendeur en haut avant le formulaire
+        let openedSellerDashboard = false;
+        createUserProfileView({
+            profile: { id: 'seller-1', role: 'vendeur', prenom: 'Fatou', nom: 'Ndiaye', shop_name: 'Fatou Shop' },
+            onOpenSellerDashboard: () => {
+                openedSellerDashboard = true;
+            },
+        });
+        assert.match(markup, /id="btn-go-seller-dashboard"/);
+        assert.doesNotMatch(markup, /id="btn-toggle-become-seller"/);
+        assert.ok(
+            markup.indexOf('id="btn-go-seller-dashboard"') < markup.indexOf('id="user-profile-form"'),
+            'Le bouton Espace Vendeur doit apparaître avant le formulaire dans le Profil Acheteur'
+        );
+        handlers.get('#btn-go-seller-dashboard')();
+        assert.strictEqual(openedSellerDashboard, true);
+
+        // Cas B : Acheteur non-vendeur -> proposition Devenir Vendeur
+        handlers.clear();
+        createUserProfileView({
+            profile: { id: 'buyer-2', role: 'acheteur', prenom: 'Awa', nom: 'Sow' },
+        });
+        assert.match(markup, /id="btn-toggle-become-seller"/);
+        assert.doesNotMatch(markup, /id="btn-go-seller-dashboard"/);
+
+        // Cas C : main.js redirige les accès seller sans session vendeur vers 'profile'
+        // et la vue 'profile' appelle bien renderProfileView() (sans boucle renderSellerView('profile'))
+        const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+        assert.ok(
+            mainSrc.includes("if (!appState.currentSeller) {\n            mainContentEl.innerHTML = '';\n            navigateToView('profile');"),
+            'renderSellerView doit rediriger vers profile quand aucune session vendeur n est active'
+        );
+        assert.ok(
+            mainSrc.includes("} else if (viewName === 'profile') {") &&
+                mainSrc.includes('renderProfileView();') &&
+                !mainSrc.includes("renderSellerView('profile');"),
+            'navigateToView("profile") doit appeler renderProfileView() et jamais renderSellerView("profile")'
+        );
+    } finally {
+        if (originalDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = originalDocument;
+        }
+    }
+
+    console.log('✅ [Profil Acheteur -> Vendeur] Bouton Vendeur, proposition Devenir Vendeur et redirection #profile validés !');
+}

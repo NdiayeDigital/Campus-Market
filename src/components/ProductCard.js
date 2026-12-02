@@ -90,10 +90,10 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
         `;
     }
 
-    // Formattage vendeur
+    // Formattage vendeur (priorité au nom de la boutique)
     const sellerName = product.seller
-        ? `${product.seller.prenom || ''} ${product.seller.nom || ''}`.trim()
-        : 'Vendeur UIDT';
+        ? (product.seller.shop_name || `${product.seller.prenom || ''} ${product.seller.nom || ''}`.trim() || 'Vendeur UIDT')
+        : (product.seller_shop_name || product.seller_name || 'Vendeur UIDT');
     const rawSellerAvatar = product.seller?.avatar_url || '';
     const sellerAvatar = resolveMediaUrl(rawSellerAvatar);
 

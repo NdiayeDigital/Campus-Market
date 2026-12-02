@@ -66,7 +66,7 @@ export function createUserProfileView({
                         </div>
                         <h2 class="font-heading font-extrabold text-lg text-slate-900 mb-1.5">Espace Étudiant Acheteur</h2>
                         <p class="text-xs text-slate-600 leading-relaxed">
-                            Connectez-vous ou créez votre compte avec votre email <strong>@univ-thies.sn</strong> (confirmation par code OTP) pour passer commande et suivre vos livraisons.
+                            L'achat est libre sans compte. Connectez-vous avec votre email <strong>@univ-thies.sn</strong> pour accéder à votre profil acheteur, retrouver vos commandes ou gérer votre espace vendeur.
                         </p>
                     </div>
                     <div class="flex flex-col gap-2.5">
@@ -142,6 +142,9 @@ export function createUserProfileView({
                 </button>
             </div>
 
+            <!-- Bloc Vendeur / Devenir Vendeur (accès prioritaire depuis le Profil Acheteur) -->
+            ${renderSellerSection(isSeller, isPendingSeller)}
+
             <!-- Formulaire Informations Personnelles -->
             <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm flex flex-col gap-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -210,9 +213,6 @@ export function createUserProfileView({
                 </form>
             </div>
 
-            <!-- Bloc Devenir Vendeur / Espace Vendeur -->
-            ${renderSellerSection(isSeller, isPendingSeller)}
-
             <!-- Déconnexion -->
             <div class="flex items-center justify-between bg-slate-50 rounded-2xl border border-slate-200/70 p-4">
                 <div class="text-xs text-slate-600">
@@ -242,7 +242,7 @@ export function createUserProfileView({
                         </p>
                     </div>
                     <button type="button" id="btn-go-seller-dashboard" class="px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white font-heading font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-amber-600/20 transition-all min-h-[44px] cursor-pointer shrink-0">
-                        <i class="fa-solid fa-chart-line mr-1.5"></i>Ouvrir mon Espace Vendeur
+                        <i class="fa-solid fa-store mr-1.5"></i>Espace Vendeur
                     </button>
                 </div>
             `;

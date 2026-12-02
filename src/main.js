@@ -176,18 +176,7 @@ async function initApp() {
                 }
             }
 
-            if (!activeProfile) {
-                buyerAuthModalController.open({
-                    tab: 'register',
-                    message: 'Inscription obligatoire : créez votre compte étudiant (@univ-thies.sn) ou connectez-vous pour finaliser votre commande.',
-                    onSuccess: ({ profile }) => {
-                        checkoutModalController.open(profile);
-                    },
-                });
-                return;
-            }
-
-            checkoutModalController.open(activeProfile);
+            checkoutModalController.open(activeProfile || null);
         },
     });
 
@@ -531,9 +520,9 @@ async function initApp() {
             navigateToView('seller');
         } else {
             const userSession = await getCurrentUserSession();
-            if (userSession?.profile?.role === 'acheteur') {
+            if (userSession?.profile) {
                 appState.currentUser = userSession.profile;
-                sellerAuthModalController.open('login');
+                navigateToView('profile');
             } else {
                 promptBuyerAccountBeforeSellerLogin();
             }
@@ -608,16 +597,16 @@ async function initApp() {
             if (bottomNavComponent) bottomNavComponent.setHidden(false);
             renderShopView(params.sellerId);
         } else if (viewName === 'profile') {
-            mainContentEl.className = 'flex-1 w-full p-0 m-0 pb-0 flex flex-col';
-            if (headerComponent.setMode) headerComponent.setMode('hidden');
+            mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
+            if (headerComponent.setMode) headerComponent.setMode('catalog');
             categoryChipsComponent.classList.add('hidden');
-            footerEl.classList.add('hidden');
-            if (bottomNavComponent) bottomNavComponent.setHidden(true);
+            footerEl.classList.remove('hidden');
+            if (bottomNavComponent) bottomNavComponent.setHidden(false);
             updateSEO({
-                title: 'Mon Profil Vendeur — Campus Market UIDT',
-                description: 'Gérez vos coordonnées, pavillon, chambre, statut de boutique et abonnement Campus Market.'
+                title: 'Mon Profil — Campus Market UIDT',
+                description: 'Gérez votre profil étudiant acheteur, vos coordonnées de livraison et votre accès vendeur Campus Market.'
             });
-            renderSellerView('profile');
+            renderProfileView();
         } else if (viewName === 'about' || viewName === 'terms' || viewName === 'privacy') {
             mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
             if (headerComponent.setMode) headerComponent.setMode('catalog');
@@ -718,7 +707,7 @@ async function initApp() {
     // Rendu de la vue Classement officiel (réservé aux vendeurs authentifiés)
     function renderLeaderboardView() {
         if (!appState.currentSeller || (appState.currentSeller.role !== 'vendeur' && appState.currentSeller.role !== 'superadmin')) {
-            openSellerFlow();
+            navigateToView('profile');
             return;
         }
         navigateToView('seller', { subTab: 'leaderboard' });
@@ -830,11 +819,10 @@ async function initApp() {
             console.warn('[Main] Erreur getCurrentSeller lors du rendu vendeur:', err);
         }
 
-        // 3. Si aucune session n'est active, inviter à la connexion et retourner au catalogue
+        // 3. Si aucune session vendeur n'est active, passer par le Profil Acheteur
         if (!appState.currentSeller) {
             mainContentEl.innerHTML = '';
-            navigateToView('catalog');
-            openSellerFlow();
+            navigateToView('profile');
             return;
         }
 

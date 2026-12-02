@@ -47,6 +47,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         const sellerName = p.seller
             ? `${p.seller.prenom || ''} ${p.seller.nom || ''}`.trim()
             : (p.seller_name || 'Vendeur UIDT');
+        const shopName = p.seller?.shop_name || p.seller_shop_name || '';
 
         const sellerPhone = p.seller?.telephone || p.seller_phone || '';
         const cleanPhone = formatSenegalPhone(sellerPhone);
@@ -200,7 +201,16 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                             </div>
                             <div class="flex flex-col">
                                 <span class="text-[11px] text-slate-400 block">Vendu par</span>
-                                <span class="font-heading font-bold text-slate-900 text-xs sm:text-sm leading-tight">${escapeHTML(sellerName)}</span>
+                                <span class="font-heading font-bold text-slate-900 text-xs sm:text-sm leading-tight">${escapeHTML(shopName || sellerName)}</span>
+                                ${shopName && sellerName && shopName !== sellerName ? `
+                                    <span class="text-[11px] text-slate-500 leading-tight">${escapeHTML(sellerName)}</span>
+                                ` : ''}
+                                ${sellerPhone ? `
+                                    <span class="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                                        <i class="fa-solid fa-phone text-[10px]"></i>
+                                        <span>${escapeHTML(sellerPhone)}</span>
+                                    </span>
+                                ` : ''}
                                 ${p.seller?.pavillon ? `
                                     <span class="text-[11px] text-slate-600 font-semibold flex items-center gap-1.5 mt-0.5 bg-slate-100/90 border border-slate-200/80 px-2 py-0.5 rounded-lg w-fit">
                                         <i class="fa-solid fa-location-dot text-rose-500 text-[10px]"></i>
@@ -374,13 +384,19 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         document.body.style.overflow = 'hidden';
 
         const sellerId = product?.seller_id || product?.seller?.id;
-        if (sellerId && !product?.seller?.telephone && !product?.seller_phone) {
+        if (sellerId && (!product?.seller?.telephone && !product?.seller_phone || !product?.seller?.shop_name)) {
             fetchAuthenticatedSellerContact(sellerId).then((contact) => {
-                if (contact?.telephone && currentProduct === product) {
+                if (contact && currentProduct === product) {
                     currentProduct = {
                         ...product,
-                        seller_phone: contact.telephone,
-                        seller: { ...(product.seller || {}), telephone: contact.telephone },
+                        seller_phone: contact.telephone || product.seller_phone || '',
+                        seller_shop_name: contact.shop_name || product.seller_shop_name || '',
+                        seller: {
+                            ...(product.seller || {}),
+                            telephone: contact.telephone || product.seller?.telephone || '',
+                            shop_name: contact.shop_name || product.seller?.shop_name || '',
+                            pavillon: contact.pavillon || product.seller?.pavillon || '',
+                        },
                     };
                     render();
                 }
