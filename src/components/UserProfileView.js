@@ -7,6 +7,7 @@
  */
 
 import { updateBuyerProfile, upgradeBuyerToSeller, logoutBuyer } from '../services/buyer-service.js';
+import { requestAmbassadorStatus, fetchMyAmbassadorStats } from '../services/ambassador-service.js';
 import { CATEGORIES } from '../services/catalog-service.js';
 import { PAVILLONS_UIDT } from './seller/SellerProfileView.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
@@ -40,6 +41,8 @@ export function createUserProfileView({
 
     let currentProfile = profile;
     let showBecomeSellerForm = false;
+    let myAmbassadorStats = null;
+    let ambassadorStatsRequested = false;
 
     function notify(msg, type = 'info') {
         if (typeof onShowToast === 'function') onShowToast(msg, type);
@@ -145,6 +148,9 @@ export function createUserProfileView({
             <!-- Bloc Vendeur / Devenir Vendeur (accès prioritaire depuis le Profil Acheteur) -->
             ${renderSellerSection(isSeller, isPendingSeller)}
 
+            <!-- Bloc Programme Ambassadeurs -->
+            ${renderAmbassadorSection()}
+
             <!-- Formulaire Informations Personnelles -->
             <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm flex flex-col gap-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -226,6 +232,87 @@ export function createUserProfileView({
         `;
 
         bindAuthenticatedEvents();
+    }
+
+    function renderAmbassadorSection() {
+        const status = currentProfile.ambassador_status || 'none';
+        if (status === 'rejected') {
+            return '';
+        }
+
+        if (status === 'approved') {
+            const code = currentProfile.ambassador_code || '';
+            const stats = myAmbassadorStats?.approved ? myAmbassadorStats : null;
+            const payoutBadge = stats
+                ? stats.is_paid
+                    ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Versée</span>`
+                    : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">En attente</span>`
+                : '';
+            return `
+                <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex flex-col gap-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Programme Ambassadeurs</span>
+                            <p class="font-heading font-extrabold text-lg text-slate-900 mt-0.5 tracking-wide" id="ambassador-code-display">${escapeHTML(code)}</p>
+                        </div>
+                        <button type="button" id="btn-copy-ambassador-code" class="px-4 py-2.5 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-xs rounded-xl transition-colors min-h-[42px] cursor-pointer shrink-0">
+                            <i class="fa-regular fa-copy mr-1.5"></i>Copier
+                        </button>
+                    </div>
+                    ${stats ? `
+                        <div class="pt-3 border-t border-slate-100 flex flex-col gap-3" id="ambassador-stats-grid">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] font-bold text-slate-500">Suivi du mois (${escapeHTML(stats.period_month || '')})</span>
+                                <div class="flex items-center gap-1.5">
+                                    ${stats.bonus_label ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">${escapeHTML(stats.bonus_label)}</span>` : ''}
+                                    ${payoutBadge}
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                    <span class="text-[10px] text-slate-500 block">Inscrits</span>
+                                    <strong class="font-heading text-base text-slate-900">${Number(stats.inscrits_count || 0)}</strong>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                    <span class="text-[10px] text-slate-500 block">Acheteurs actifs</span>
+                                    <strong class="font-heading text-base text-slate-900">${Number(stats.active_buyers_count || 0)}</strong>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                    <span class="text-[10px] text-slate-500 block">Vendeurs payants</span>
+                                    <strong class="font-heading text-base text-slate-900">${Number(stats.paid_sellers_count || 0)}</strong>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-primary/5 border border-primary/20">
+                                    <span class="text-[10px] text-primary font-semibold block">Points Sargal</span>
+                                    <strong class="font-heading text-base text-primary">${Number(stats.points_sargal || 0)} pts</strong>
+                                </div>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        if (status === 'pending') {
+            return `
+                <div class="bg-slate-50 rounded-3xl border border-slate-200/80 p-5 flex items-center justify-between gap-3">
+                    <span class="text-xs font-bold text-slate-700" id="ambassador-pending-label">
+                        <i class="fa-solid fa-hourglass-half text-amber-600 mr-1.5"></i>Demande envoyée
+                    </span>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-heading font-bold text-sm text-slate-900">Programme Ambassadeurs</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Recommandez Campus Market autour de vous.</p>
+                </div>
+                <button type="button" id="btn-become-ambassador" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-heading font-bold text-xs rounded-xl transition-colors min-h-[42px] cursor-pointer shrink-0">
+                    Devenir ambassadeur
+                </button>
+            </div>
+        `;
     }
 
     function renderSellerSection(isSeller, isPendingSeller) {
@@ -409,6 +496,35 @@ export function createUserProfileView({
             if (typeof onOpenSellerDashboard === 'function') onOpenSellerDashboard(currentProfile);
         });
 
+        container.querySelector('#btn-become-ambassador')?.addEventListener('click', async () => {
+            const btn = container.querySelector('#btn-become-ambassador');
+            if (!btn) return;
+            btn.disabled = true;
+            btn.textContent = 'Envoi...';
+            try {
+                await requestAmbassadorStatus();
+                currentProfile = { ...currentProfile, ambassador_status: 'pending' };
+                if (typeof onProfileUpdated === 'function') onProfileUpdated(currentProfile);
+                notify('Demande envoyée.', 'success');
+                renderAuthenticatedView();
+            } catch (err) {
+                notify(err.message || 'Impossible d’envoyer la demande.', 'error');
+                btn.disabled = false;
+                btn.textContent = 'Devenir ambassadeur';
+            }
+        });
+
+        container.querySelector('#btn-copy-ambassador-code')?.addEventListener('click', async () => {
+            const code = currentProfile?.ambassador_code || '';
+            if (!code) return;
+            try {
+                await navigator.clipboard.writeText(code);
+                notify('Code ambassadeur copié !', 'success');
+            } catch {
+                notify(`Code : ${code}`, 'info');
+            }
+        });
+
         container.querySelector('#btn-profile-logout')?.addEventListener('click', async () => {
             await logoutBuyer();
             currentProfile = null;
@@ -420,6 +536,17 @@ export function createUserProfileView({
 
     if (currentProfile) {
         renderAuthenticatedView();
+        if (currentProfile.ambassador_status === 'approved' && !ambassadorStatsRequested) {
+            ambassadorStatsRequested = true;
+            fetchMyAmbassadorStats()
+                .then((stats) => {
+                    if (stats?.approved) {
+                        myAmbassadorStats = stats;
+                        if (currentProfile) renderAuthenticatedView();
+                    }
+                })
+                .catch(() => {});
+        }
     } else {
         renderGuestView();
     }

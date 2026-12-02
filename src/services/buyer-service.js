@@ -8,6 +8,7 @@ import { supabase } from './supabase.js';
 import { isUniversityEmail, isValidSenegalPhone, assertStrongPassword } from '../utils/security.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
 import { SUBSCRIPTION_PLANS, getMaxProductsForPlan } from '../config/subscription.js';
+import { normalizeAmbassadorCode, validateAmbassadorCode } from './ambassador-service.js';
 
 export const LOCAL_USER_CACHE_KEY = 'campus_market_cached_user';
 export const LOCAL_BUYER_KEY = 'campus_market_last_buyer';
@@ -52,6 +53,7 @@ export async function registerBuyer({
     telephone,
     pavillon = '',
     chambre = '',
+    referredByCode = '',
 }) {
     if (!email || !password || !prenom || !nom || !telephone) {
         throw new Error('Veuillez renseigner tous les champs obligatoires.');
@@ -73,6 +75,18 @@ export async function registerBuyer({
     const cleanPhone = telephone.trim();
     const cleanPavillon = (pavillon && String(pavillon).trim()) || '';
     const cleanChambre = (chambre && String(chambre).trim()) || '';
+    const cleanRefCode = normalizeAmbassadorCode(referredByCode);
+
+    if (cleanRefCode) {
+        const check = await validateAmbassadorCode({
+            code: cleanRefCode,
+            email: cleanEmail,
+            phone: cleanPhone,
+        });
+        if (!check?.valid) {
+            throw new Error(check?.message || 'Code ambassadeur invalide. Laissez le champ vide ou corrigez le code.');
+        }
+    }
 
     const { error: otpError } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
@@ -85,6 +99,7 @@ export async function registerBuyer({
                 pavillon: cleanPavillon,
                 chambre: cleanChambre,
                 role: 'acheteur',
+                ...(cleanRefCode ? { referred_by_code: cleanRefCode } : {}),
             },
         },
     });

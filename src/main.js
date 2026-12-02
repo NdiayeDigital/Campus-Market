@@ -726,15 +726,18 @@ async function initApp() {
     // Rendu de la page unifiée Profil & Paramètres (Acheteur, Visiteur ou Vendeur)
     async function renderProfileView() {
         let activeProfile = appState.currentUser;
-        if (!activeProfile) {
-            try {
-                const sessionRes = await getCurrentUserSession();
-                if (sessionRes?.profile) {
-                    activeProfile = sessionRes.profile;
-                    appState.currentUser = activeProfile;
+        try {
+            const sessionRes = await getCurrentUserSession();
+            if (sessionRes?.profile) {
+                activeProfile = sessionRes.profile;
+                appState.currentUser = activeProfile;
+                headerComponent?.updateSellerState?.(activeProfile);
+                bottomNavComponent?.setSeller?.(activeProfile);
+                if (activeProfile.role === 'vendeur' || activeProfile.role === 'superadmin') {
+                    appState.currentSeller = activeProfile;
                 }
-            } catch {}
-        }
+            }
+        } catch {}
 
         mainContentEl.innerHTML = '';
         const profileEl = createUserProfileView({

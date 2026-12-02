@@ -812,7 +812,7 @@ export async function suspendSeller(sellerId, suspend = true) {
     // 🔒 Règle de protection mutuelle : Impossible de suspendre un SuperAdmin
     const { data: targetProf } = await supabase
         .from('profiles')
-        .select('role')
+        .select('role, shop_name')
         .eq('id', sellerId)
         .maybeSingle();
 
@@ -820,8 +820,16 @@ export async function suspendSeller(sellerId, suspend = true) {
         throw new Error('Action non autorisée : Les comptes SuperAdmin sont protégés et ne peuvent pas être suspendus.');
     }
 
-    const targetRole = suspend ? 'vendeur_desactive' : 'vendeur';
-    const isOpen = !suspend;
+    const isSellerAccount =
+        targetProf?.role === 'vendeur' ||
+        targetProf?.role === 'vendeur_desactive' ||
+        targetProf?.role === 'vendeur_pending' ||
+        Boolean(targetProf?.shop_name);
+
+    const targetRole = suspend
+        ? (isSellerAccount ? 'vendeur_desactive' : 'suspendu')
+        : (isSellerAccount ? 'vendeur' : 'acheteur');
+    const isOpen = suspend ? false : isSellerAccount;
 
     // Synchronisation immédiate du cache local (résilience hors-ligne / avant migration)
     setSuspendedSellerInCache(sellerId, suspend);
@@ -834,7 +842,7 @@ export async function suspendSeller(sellerId, suspend = true) {
     if (!rpcErr && rpcData) {
         return rpcData;
     }
-    if (rpcErr && !isRpcMissingError(rpcErr)) {
+    if (rpcErr && !isRpcMissingError(rpcErr) && !String(rpcErr.message || '').toLowerCase().includes('check constraint')) {
         throw new Error(`Échec de mise à jour du statut: ${rpcErr.message}`);
     }
 
@@ -874,7 +882,7 @@ export async function suspendSeller(sellerId, suspend = true) {
     // 3. Repli avec is_open seul si la contrainte check bloque le rôle
     const { data, error } = await supabase
         .from('profiles')
-        .update({ is_open: isOpen })
+        .update({ is_open: isOpen, is_suspended: Boolean(suspend) })
         .eq('id', sellerId)
         .select();
 
@@ -2244,6 +2252,48 @@ export async function fetchSuperAdminLeaderboard() {
     }
 }
 
+/**
+ * Crée un nouveau compte utilisateur (acheteur ou vendeur) via l'endpoint sécurisé SuperAdmin.
+ * @param {Object} payload
+ * @returns {Promise<{ success: boolean, profile: Object, temporaryPassword?: string|null }>}
+ */
+export async function adminCreateAccount(payload = {}) {
+    if (!payload || typeof payload !== 'object') {
+        throw new Error('Données de création de compte invalides.');
+    }
+    if (payload.role === 'superadmin') {
+        throw new Error("Action interdite : la nomination au rôle SuperAdmin s'effectue exclusivement depuis le SQL Editor.");
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) {
+        throw new Error('Session SuperAdmin expirée. Veuillez vous reconnecter.');
+    }
+
+    const response = await fetch('/api/admin-create-account', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+    });
+
+    let result = null;
+    try {
+        result = await response.json();
+    } catch {
+        result = null;
+    }
+
+    if (!response.ok || !result?.success) {
+        throw new Error(result?.error || 'Impossible de créer le compte utilisateur.');
+    }
+
+    return result;
+}
+
 export default {
     ensureAdminSellerProfile,
     verifyAdminRole,
@@ -2269,6 +2319,7 @@ export default {
     grantSellerTrialExtension,
     manuallyActivateSubscription,
     adminResetSellerPassword,
+    adminCreateAccount,
     fetchPendingSubscriptionPayments,
     approveSubscriptionPayment,
     rejectSubscriptionPayment,
