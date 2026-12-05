@@ -2003,6 +2003,40 @@ export async function recordPushBroadcastDirectly({
  */
 export async function fetchPushBroadcasts({ throwOnError = false } = {}) {
     try {
+        const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: null }));
+        const accessToken = sessionData?.session?.access_token;
+
+        if (accessToken && typeof fetch === 'function') {
+            try {
+                const response = await fetch('/api/admin-broadcast-push', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${accessToken}`,
+                    },
+                    body: JSON.stringify({ action: 'list' }),
+                });
+
+                const payload = await response.json().catch(() => ({}));
+                if (response.ok && Array.isArray(payload.broadcasts)) {
+                    return payload.broadcasts;
+                }
+
+                // Erreur serveur explicite (ex. table absente ou config manquante)
+                if (response.status >= 500 && payload?.error) {
+                    if (throwOnError) {
+                        throw new Error(payload.error);
+                    }
+                    return [];
+                }
+            } catch (apiErr) {
+                // En dev local sans serveur /api/* (ex: vite seul), on poursuit sur le repli Supabase direct
+                if (throwOnError && apiErr?.message && !/fetch|network|json/i.test(apiErr.message)) {
+                    throw apiErr;
+                }
+            }
+        }
+
         const { data, error } = await supabase
             .from('push_broadcasts')
             .select('*')

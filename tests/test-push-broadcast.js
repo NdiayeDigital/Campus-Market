@@ -152,6 +152,24 @@ assert.ok(apiBroadcastFile.includes(".from('push_broadcasts').insert("), 'L\'API
 assert.ok(apiBroadcastFile.includes('.select()'), 'L\'API doit sélectionner et retourner la ligne insérée');
 assert.ok(apiBroadcastFile.includes('broadcast: savedBroadcast'), 'L\'API doit retourner l\'objet broadcast dans la réponse');
 assert.ok(apiBroadcastFile.includes('historyError'), 'L\'API doit exposer historyError en cas d\'échec d\'insertion');
+assert.ok(apiBroadcastFile.includes("action === 'list'"), 'L\'API doit supporter action === "list" pour lire push_broadcasts côté serveur');
+
+// Test 5.3.b: Lecture action: 'list' sans jeton Bearer -> 401
+let listStatusCode = 0;
+const mockListReq = {
+    method: 'POST',
+    headers: {},
+    body: { action: 'list' },
+};
+const mockListRes = {
+    setHeader: () => {},
+    status: (code) => {
+        listStatusCode = code;
+        return { json: () => {} };
+    },
+};
+await broadcastHandler(mockListReq, mockListRes);
+assert.equal(listStatusCode, 401, 'action: "list" sans jeton Bearer doit être rejetée avec 401');
 assert.ok(!apiBroadcastFile.includes('if (activeSubscriptions.length === 0) {\n            return res.status(200)'), 'L\'API ne doit plus faire de return prématuré bloquant l\'enregistrement');
 console.log('✅ [Serverless API History Sync] Persistance systématique dans push_broadcasts validée !');
 
