@@ -214,6 +214,7 @@ export function createAdminBroadcastPushHandler(deps = {}) {
             }
 
             let savedBroadcast = null;
+            let historyError = null;
             try {
                 const { data: bData, error: bError } = await supabaseAdmin.from('push_broadcasts').insert({
                         admin_id: authRes.userId,
@@ -228,22 +229,27 @@ export function createAdminBroadcastPushHandler(deps = {}) {
                     .select();
 
                 if (bError) {
-                    console.warn('[BroadcastPushAPI] Erreur insertion push_broadcasts:', bError.message);
+                    historyError = bError.message || 'Erreur insertion push_broadcasts';
+                    console.error('[BroadcastPushAPI] Erreur insertion push_broadcasts:', historyError);
                 } else if (Array.isArray(bData) && bData.length > 0) {
                     savedBroadcast = bData[0];
                 }
             } catch (histErr) {
-                console.warn('[BroadcastPushAPI] Exception push_broadcasts:', histErr.message);
+                historyError = histErr.message || 'Exception insertion push_broadcasts';
+                console.error('[BroadcastPushAPI] Exception push_broadcasts:', historyError);
             }
 
             const message =
                 activeSubscriptions.length === 0
-                    ? "Alerte enregistrée dans l'historique (aucun appareil actif actuellement sur ce segment)."
+                    ? (savedBroadcast
+                        ? "Alerte enregistrée dans l'historique (aucun appareil actif actuellement sur ce segment)."
+                        : "Aucun appareil actif actuellement sur ce segment.")
                     : undefined;
 
             return res.status(200).json({
                 success: true,
                 broadcast: savedBroadcast,
+                historyError,
                 totalDevices: activeSubscriptions.length,
                 sentCount: successCount,
                 failureCount: failureCount,

@@ -1942,6 +1942,9 @@ export async function broadcastPushNotification({ title, body, url = '/', target
 
         if (fallbackBroadcast) {
             result.broadcast = fallbackBroadcast;
+            result.historyError = null;
+        } else if (!result.historyError) {
+            result.historyError = 'Enregistrement dans push_broadcasts impossible (vérifiez la migration SQL et les droits RLS).';
         }
     }
 
@@ -1991,9 +1994,11 @@ export async function recordPushBroadcastDirectly({
 
 /**
  * Récupère l'historique des campagnes push diffusées par le SuperAdmin.
+ * @param {Object} [options]
+ * @param {boolean} [options.throwOnError=false] - Lève une erreur explicite en cas d'échec RLS ou table manquante
  * @returns {Promise<Array>}
  */
-export async function fetchPushBroadcasts() {
+export async function fetchPushBroadcasts({ throwOnError = false } = {}) {
     try {
         const { data, error } = await supabase
             .from('push_broadcasts')
@@ -2003,10 +2008,14 @@ export async function fetchPushBroadcasts() {
 
         if (error) {
             console.warn('[AdminService] push_broadcasts non disponible ou non migré:', error.message);
+            if (throwOnError) {
+                throw new Error(error.message || 'Impossible de lire la table push_broadcasts.');
+            }
             return [];
         }
         return data || [];
-    } catch {
+    } catch (err) {
+        if (throwOnError) throw err;
         return [];
     }
 }

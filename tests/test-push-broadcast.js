@@ -151,6 +151,7 @@ const apiBroadcastFile = fs.readFileSync(path.resolve('api/admin-broadcast-push.
 assert.ok(apiBroadcastFile.includes(".from('push_broadcasts').insert("), 'L\'API doit insérer dans push_broadcasts');
 assert.ok(apiBroadcastFile.includes('.select()'), 'L\'API doit sélectionner et retourner la ligne insérée');
 assert.ok(apiBroadcastFile.includes('broadcast: savedBroadcast'), 'L\'API doit retourner l\'objet broadcast dans la réponse');
+assert.ok(apiBroadcastFile.includes('historyError'), 'L\'API doit exposer historyError en cas d\'échec d\'insertion');
 assert.ok(!apiBroadcastFile.includes('if (activeSubscriptions.length === 0) {\n            return res.status(200)'), 'L\'API ne doit plus faire de return prématuré bloquant l\'enregistrement');
 console.log('✅ [Serverless API History Sync] Persistance systématique dans push_broadcasts validée !');
 
@@ -172,6 +173,12 @@ assert.ok(sqlContent.includes('CREATE TABLE IF NOT EXISTS public.push_subscripti
 assert.ok(sqlContent.includes('CREATE TABLE IF NOT EXISTS public.push_broadcasts'), 'Table push_broadcasts requise');
 assert.ok(sqlContent.includes('ROW LEVEL SECURITY'), 'RLS requise pour les tables push');
 assert.ok(sqlContent.includes('target_audience'), 'Colonne target_audience requise');
+
+const realtimeSqlPath = path.resolve('database/migration_push_broadcast_realtime_fix.sql');
+assert.ok(fs.existsSync(realtimeSqlPath), 'Le fichier migration_push_broadcast_realtime_fix.sql doit exister');
+const realtimeSqlContent = fs.readFileSync(realtimeSqlPath, 'utf8');
+assert.ok(realtimeSqlContent.includes('ALTER PUBLICATION supabase_realtime ADD TABLE public.push_broadcasts'), 'Publication supabase_realtime requise pour push_broadcasts');
+assert.ok(realtimeSqlContent.includes('REPLICA IDENTITY FULL'), 'REPLICA IDENTITY FULL requis pour push_broadcasts');
 console.log('✅ [Database Migration] Script SQL idempotent et sécurisé validé !');
 
 // =========================================================================
@@ -189,6 +196,9 @@ assert.ok(adminDashboardFile.includes('broadcastPushNotification'), 'L\'appel de
 assert.ok(adminDashboardFile.includes("table: 'push_broadcasts'"), 'L\'écouteur Realtime doit être branché sur la table push_broadcasts');
 assert.ok(adminDashboardFile.includes('btn-refresh-push-history'), 'Le bouton de synchronisation manuelle doit être présent');
 assert.ok(adminDashboardFile.includes('En direct'), 'L\'indicateur de synchronisation temps réel doit être visible');
+assert.ok(adminDashboardFile.includes('mergeBroadcastRecord'), 'Le dashboard doit fusionner res.broadcast dans pushBroadcasts sans perte');
+assert.ok(adminDashboardFile.includes('refreshPushBroadcastsState'), 'Le dashboard doit rafraîchir proprement l\'état de l\'historique push');
+assert.ok(adminDashboardFile.includes('pushHistoryError'), 'Le dashboard doit afficher les erreurs de lecture push_broadcasts');
 console.log('✅ [SuperAdmin Dashboard] Studio de diffusion push, synchronisation temps réel et mockup validés !');
 
 console.log('🎉 TOUS LES TESTS DU STUDIO DE DIFFUSION PUSH SONT PASSÉS AVEC SUCCÈS !');

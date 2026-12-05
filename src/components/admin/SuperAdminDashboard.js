@@ -96,7 +96,35 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
     let partners = [];
     let allProfiles = [];
     let pushBroadcasts = [];
+    let pushHistoryError = null;
     let pushSubscribersCount = { total: 0, sellers: 0, buyers: 0 };
+
+    function mergeBroadcastRecord(list, record) {
+        if (!record) return Array.isArray(list) ? list : [];
+        const current = Array.isArray(list) ? list : [];
+        const filtered = record.id ? current.filter((item) => item.id !== record.id) : current;
+        return [record, ...filtered].slice(0, 30);
+    }
+
+    async function refreshPushBroadcastsState() {
+        const [broadcastRes, countsRes] = await Promise.allSettled([
+            fetchPushBroadcasts({ throwOnError: true }),
+            fetchPushSubscribersCount(),
+        ]);
+
+        if (broadcastRes.status === 'fulfilled') {
+            pushBroadcasts = broadcastRes.value || [];
+            pushHistoryError = null;
+        } else {
+            pushHistoryError = broadcastRes.reason?.message || 'Impossible de charger l\'historique push_broadcasts.';
+        }
+
+        if (countsRes.status === 'fulfilled' && countsRes.value) {
+            pushSubscribersCount = countsRes.value;
+        }
+
+        return broadcastRes.status === 'fulfilled';
+    }
     let allAdvertisements = [];
     let annonceFilterTab = 'a_valider'; // 'a_valider' | 'all' | 'publiee' | 'refusee' | 'expiree'
     let activeTab = 'overview'; // 'overview' | 'classement' | 'annonces' | 'ambassadors' | 'sellers' | 'accounts' | 'products' | 'orders' | 'locations' | 'carousels' | 'partners' | 'broadcast'
@@ -210,7 +238,15 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 fetchPendingSubscriptionPayments().catch(() => []),
                 fetchCarouselSlides(true).catch(() => []),
                 fetchPartners(true).catch(() => []),
-                fetchPushBroadcasts().catch(() => []),
+                fetchPushBroadcasts({ throwOnError: true })
+                    .then((rows) => {
+                        pushHistoryError = null;
+                        return rows;
+                    })
+                    .catch((err) => {
+                        pushHistoryError = err?.message || 'Impossible de charger l\'historique push_broadcasts.';
+                        return pushBroadcasts;
+                    }),
                 fetchPushSubscribersCount().catch(() => ({ total: 0, sellers: 0, buyers: 0 })),
                 fetchAds(),
                 fetchSuperAdminLeaderboard().catch(() => []),
@@ -304,12 +340,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 async (payload) => {
                     console.log('[SuperAdmin Realtime] Événement push_broadcasts:', payload?.eventType);
                     try {
-                        const [freshBroadcasts, freshCounts] = await Promise.all([
-                            fetchPushBroadcasts().catch(() => pushBroadcasts),
-                            fetchPushSubscribersCount().catch(() => pushSubscribersCount),
-                        ]);
-                        pushBroadcasts = freshBroadcasts;
-                        pushSubscribersCount = freshCounts;
+                        await refreshPushBroadcastsState();
 
                         if (activeTab === 'broadcast') {
                             render();
@@ -4205,6 +4236,16 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     </div>
 
+                    ${pushHistoryError ? `
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 shrink-0"></i>
+                            <div class="flex-1 min-w-0">
+                                <span class="font-bold block">Synchronisation de l'historique incomplète</span>
+                                <span class="text-[11px] text-amber-800 break-words">${escapeHTML(pushHistoryError)}</span>
+                            </div>
+                        </div>
+                    ` : ''}
+
                     ${pushBroadcasts.length === 0 ? `
                         <div class="text-center py-8 text-slate-400 text-xs flex flex-col items-center gap-2">
                             <i class="fa-solid fa-bullhorn text-3xl text-slate-300"></i>
@@ -4993,6 +5034,11 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
                     render();
+                    if (targetTab === 'broadcast') {
+                        refreshPushBroadcastsState().then(() => {
+                            if (activeTab === 'broadcast') render();
+                        });
+                    }
                 }
             });
         });
@@ -5020,6 +5066,11 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
                     render();
+                    if (targetTab === 'broadcast') {
+                        refreshPushBroadcastsState().then(() => {
+                            if (activeTab === 'broadcast') render();
+                        });
+                    }
                 }
             });
         });
@@ -6367,16 +6418,24 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             showToast(res.message || 'ℹ️ Aucun appareil enregistré en veille pour cette audience pour le moment.', 'info');
                         }
 
+                        if (res.broadcast) {
+                            pushBroadcasts = mergeBroadcastRecord(pushBroadcasts, res.broadcast);
+                            pushHistoryError = null;
+                        } else {
+                            const warnMsg = res.historyError
+                                ? `Notification envoyée, mais non enregistrée dans push_broadcasts : ${res.historyError}`
+                                : 'Notification envoyée, mais non enregistrée dans l\'historique push_broadcasts.';
+                            showToast(warnMsg, 'warning');
+                        }
+
                         if (titleInput) titleInput.value = '';
                         if (bodyInput) bodyInput.value = '';
                         if (urlInput) urlInput.value = '/';
 
-                        const [refreshedBroadcasts, refreshedCounts] = await Promise.all([
-                            fetchPushBroadcasts().catch(() => []),
-                            fetchPushSubscribersCount().catch(() => ({ total: 0, sellers: 0, buyers: 0 })),
-                        ]);
-                        pushBroadcasts = refreshedBroadcasts;
-                        pushSubscribersCount = refreshedCounts;
+                        await refreshPushBroadcastsState();
+                        if (res.broadcast) {
+                            pushBroadcasts = mergeBroadcastRecord(pushBroadcasts, res.broadcast);
+                        }
                         render();
                     } catch (err) {
                         console.error('[SuperAdmin] Erreur diffusion push:', err);
@@ -6398,14 +6457,13 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     if (icon) icon.classList.add('fa-spin');
                     refreshHistoryBtn.disabled = true;
                     try {
-                        const [freshBroadcasts, freshCounts] = await Promise.all([
-                            fetchPushBroadcasts().catch(() => pushBroadcasts),
-                            fetchPushSubscribersCount().catch(() => pushSubscribersCount),
-                        ]);
-                        pushBroadcasts = freshBroadcasts;
-                        pushSubscribersCount = freshCounts;
+                        const synced = await refreshPushBroadcastsState();
                         render();
-                        showToast('Historique des notifications push synchronisé avec succès.', 'success');
+                        if (synced) {
+                            showToast('Historique des notifications push synchronisé avec succès.', 'success');
+                        } else {
+                            showToast(pushHistoryError || 'Erreur lors de la synchronisation de l\'historique.', 'warning');
+                        }
                     } catch (err) {
                         showToast('Erreur lors de la synchronisation de l\'historique.', 'error');
                     } finally {
