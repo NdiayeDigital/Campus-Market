@@ -19,7 +19,7 @@ import {
     fetchPushBroadcasts,
     fetchPushSubscribersCount,
 } from '../src/services/admin-service.js';
-import broadcastHandler, { sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
+import broadcastHandler, { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
 
 console.log('🧪 Démarrage des tests du Studio de Diffusion Push SuperAdmin...');
 
@@ -170,6 +170,101 @@ const mockListRes = {
 };
 await broadcastHandler(mockListReq, mockListRes);
 assert.equal(listStatusCode, 401, 'action: "list" sans jeton Bearer doit être rejetée avec 401');
+
+// Test 5.3.c: Nettoyage des abonnements expirés (410) avec PostgrestFilterBuilder sans .catch()
+const prevServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+try {
+    let insertedBroadcastRow = null;
+    const mockCreateClient = (_url, key) => ({
+        auth: {
+            getUser: async () => ({ data: { user: { id: 'admin-123' } }, error: null }),
+        },
+        from: (table) => {
+            if (table === 'profiles') {
+                return {
+                    select: () => ({
+                        eq: () => ({
+                            maybeSingle: async () => ({ data: { id: 'admin-123', role: 'superadmin' }, error: null }),
+                        }),
+                    }),
+                };
+            }
+            if (table === 'push_subscriptions') {
+                return {
+                    select: () => ({
+                        then: (resolve) => resolve({
+                            data: [{ id: 'sub-410', endpoint: 'https://push.example/410', p256dh: 'k1', auth: 'a1', role: 'acheteur' }],
+                            error: null,
+                        }),
+                    }),
+                    delete: () => ({
+                        // Objet thenable sans méthode .catch(), fidèle à @supabase/supabase-js PostgrestFilterBuilder
+                        in: () => ({
+                            then: (resolve) => resolve({ data: null, error: null }),
+                        }),
+                    }),
+                };
+            }
+            if (table === 'seller_push_subscriptions') {
+                return {
+                    select: async () => ({ data: [], error: null }),
+                    delete: () => ({
+                        in: () => ({
+                            then: (resolve) => resolve({ data: null, error: null }),
+                        }),
+                    }),
+                };
+            }
+            if (table === 'push_broadcasts') {
+                return {
+                    insert: (row) => {
+                        insertedBroadcastRow = row;
+                        return {
+                            select: async () => ({ data: [{ id: 'b-1', ...row }], error: null }),
+                        };
+                    },
+                };
+            }
+            return { select: async () => ({ data: [], error: null }) };
+        },
+    });
+
+    const staleHandler = createAdminBroadcastPushHandler({
+        createClientFn: mockCreateClient,
+        ensureVapid: () => true,
+        sendNotification: async () => {
+            const err = new Error('Gone');
+            err.statusCode = 410;
+            throw err;
+        },
+    });
+
+    let staleStatus = 0;
+    let staleJson = {};
+    await staleHandler(
+        {
+            method: 'POST',
+            headers: { authorization: 'Bearer valid-admin-jwt' },
+            body: { title: 'Test Nettoyage', body: 'Message test avec abonnement expiré', url: '/#catalog', targetAudience: 'all' },
+        },
+        {
+            setHeader: () => {},
+            status: (code) => {
+                staleStatus = code;
+                return { json: (data) => { staleJson = data; } };
+            },
+        }
+    );
+
+    assert.equal(staleStatus, 200, 'Le nettoyage 410 ne doit pas lever TypeError (.catch is not a function)');
+    assert.equal(staleJson.cleanedStaleCount, 1, '1 abonnement expiré doit être nettoyé');
+    assert.ok(insertedBroadcastRow && staleJson.broadcast?.id === 'b-1', 'La diffusion doit être enregistrée dans push_broadcasts même après un nettoyage 410');
+} finally {
+    if (prevServiceKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceKey;
+}
+
 assert.ok(!apiBroadcastFile.includes('if (activeSubscriptions.length === 0) {\n            return res.status(200)'), 'L\'API ne doit plus faire de return prématuré bloquant l\'enregistrement');
 console.log('✅ [Serverless API History Sync] Persistance systématique dans push_broadcasts validée !');
 

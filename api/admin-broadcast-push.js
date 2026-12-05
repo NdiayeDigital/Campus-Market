@@ -228,10 +228,14 @@ export function createAdminBroadcastPushHandler(deps = {}) {
                     const sellerIds = staleEndpointsToDelete.filter((s) => s.sourceTable === 'seller_push_subscriptions').map((s) => s.id);
 
                     if (globalIds.length > 0) {
-                        await supabaseAdmin.from('push_subscriptions').delete().in('id', globalIds).catch(() => {});
+                        try {
+                            await supabaseAdmin.from('push_subscriptions').delete().in('id', globalIds);
+                        } catch {}
                     }
                     if (sellerIds.length > 0) {
-                        await supabaseAdmin.from('seller_push_subscriptions').delete().in('id', sellerIds).catch(() => {});
+                        try {
+                            await supabaseAdmin.from('seller_push_subscriptions').delete().in('id', sellerIds);
+                        } catch {}
                     }
                 }
             }
