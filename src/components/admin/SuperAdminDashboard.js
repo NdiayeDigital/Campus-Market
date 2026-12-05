@@ -4116,22 +4116,61 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             </div>
 
                             <!-- Lien de redirection au clic -->
-                            <div class="flex flex-col gap-1.5">
+                            <div class="flex flex-col gap-2">
                                 <label class="text-xs font-bold text-slate-700" for="broadcast-url-input">Lien de redirection au clic (URL de destination)</label>
-                                <input 
-                                    type="text" 
-                                    id="broadcast-url-input" 
-                                    value="/" 
-                                    placeholder="/ ou /#catalog ou /#shop/..." 
-                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all min-h-[44px]"
-                                />
-                                <!-- Raccourcis rapides -->
+                                <div class="flex items-center gap-2">
+                                    <input 
+                                        type="text" 
+                                        id="broadcast-url-input" 
+                                        value="/" 
+                                        placeholder="/ ou /#catalog ou /#shop/..." 
+                                        class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all min-h-[44px]"
+                                    />
+                                    <button
+                                        type="button"
+                                        id="btn-test-broadcast-url"
+                                        class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px] shrink-0"
+                                        title="Tester le lien de redirection dans un nouvel onglet"
+                                    >
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                                        <span>Tester</span>
+                                    </button>
+                                </div>
+                                <!-- Raccourcis rapides (routes de l'application) -->
                                 <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-                                    <span class="text-[10px] text-slate-400 font-semibold">Raccourcis :</span>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/">Accueil (/)</button>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/#catalog">Offres (#catalog)</button>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/#partners">Partenaires (#partners)</button>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/#seller">Espace Vendeur (#seller)</button>
+                                    <span class="text-[10px] text-slate-400 font-semibold">Pages :</span>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/">Accueil (/)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#catalog">Catalogue (/#catalog)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#orders">Commandes client (/#orders)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#classement">Classement (/#classement)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#passer-annonce">Passer annonce (/#passer-annonce)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#seller">Espace Vendeur (/#seller)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#seller/orders">Commandes Vendeur (/#seller/orders)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#profile">Profil (/#profile)</button>
+                                </div>
+                                <!-- Ciblage direct d'une boutique, d'un partenaire ou d'un produit -->
+                                <div class="pt-0.5">
+                                    <select
+                                        id="broadcast-url-target-select"
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all cursor-pointer"
+                                    >
+                                        <option value="">Ou choisir une boutique, un partenaire ou un produit précis...</option>
+                                        ${activeSellers.length > 0 ? `
+                                            <optgroup label="Boutiques actives">
+                                                ${activeSellers.slice(0, 50).map((s) => `<option value="/#shop/${escapeHTML(s.id)}">Boutique : ${escapeHTML(s.shop_name || s.full_name || s.email || s.id)}</option>`).join('')}
+                                            </optgroup>
+                                        ` : ''}
+                                        ${partners.length > 0 ? `
+                                            <optgroup label="Partenaires">
+                                                ${partners.slice(0, 30).map((p) => `<option value="/#partner/${escapeHTML(p.id)}">Partenaire : ${escapeHTML(p.name || p.title || p.id)}</option>`).join('')}
+                                            </optgroup>
+                                        ` : ''}
+                                        ${allProducts.length > 0 ? `
+                                            <optgroup label="Produits récents">
+                                                ${allProducts.slice(0, 50).map((prod) => `<option value="/#product/${escapeHTML(prod.id)}">Produit : ${escapeHTML(prod.name || prod.title || prod.id)}</option>`).join('')}
+                                            </optgroup>
+                                        ` : ''}
+                                    </select>
                                 </div>
                             </div>
 
@@ -4292,8 +4331,23 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                     </span>
                                                     ${b.failure_count > 0 ? `<span class="ml-1 text-slate-400 text-[10px]">(${b.failure_count} échec${b.failure_count > 1 ? 's' : ''})</span>` : ''}
                                                 </td>
-                                                <td class="py-3 px-3 text-slate-600 font-mono text-[11px] truncate max-w-[120px]">
-                                                    ${escapeHTML(b.url || '/')}
+                                                <td class="py-3 px-3 text-slate-600 font-mono text-[11px] max-w-[160px]">
+                                                    ${(() => {
+                                                        const rawUrl = String(b.url || '/').trim() || '/';
+                                                        const hrefUrl = rawUrl.startsWith('#') ? `/${rawUrl}` : rawUrl;
+                                                        return `
+                                                            <a
+                                                                href="${escapeHTML(hrefUrl)}"
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                class="inline-flex items-center gap-1 text-primary hover:underline truncate max-w-full"
+                                                                title="${escapeHTML(hrefUrl)}"
+                                                            >
+                                                                <span class="truncate">${escapeHTML(hrefUrl)}</span>
+                                                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px] shrink-0"></i>
+                                                            </a>
+                                                        `;
+                                                    })()}
                                                 </td>
                                             </tr>
                                         `;
@@ -6363,14 +6417,55 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 });
             }
 
+            const targetSelect = containerEl.querySelector('#broadcast-url-target-select');
+            const testUrlBtn = containerEl.querySelector('#btn-test-broadcast-url');
+            const presetButtons = Array.from(containerEl.querySelectorAll('.btn-url-preset'));
+
+            const syncUrlPresetHighlight = () => {
+                const current = (urlInput?.value || '/').trim();
+                const normalized = current.startsWith('#') ? `/${current}` : current;
+                presetButtons.forEach((btn) => {
+                    const isActive = (btn.getAttribute('data-url') || '') === normalized;
+                    btn.classList.toggle('bg-primary', isActive);
+                    btn.classList.toggle('text-white', isActive);
+                    btn.classList.toggle('bg-slate-100', !isActive);
+                    btn.classList.toggle('text-slate-600', !isActive);
+                });
+            };
+
+            syncUrlPresetHighlight();
+
+            if (urlInput) {
+                urlInput.addEventListener('input', syncUrlPresetHighlight);
+            }
+
             // Raccourcis de liens de redirection rapides
-            containerEl.querySelectorAll('.btn-url-preset').forEach((btn) => {
+            presetButtons.forEach((btn) => {
                 btn.addEventListener('click', () => {
                     if (urlInput) {
                         urlInput.value = btn.getAttribute('data-url') || '/';
+                        if (targetSelect) targetSelect.value = '';
+                        syncUrlPresetHighlight();
                     }
                 });
             });
+
+            if (targetSelect) {
+                targetSelect.addEventListener('change', () => {
+                    if (targetSelect.value && urlInput) {
+                        urlInput.value = targetSelect.value;
+                        syncUrlPresetHighlight();
+                    }
+                });
+            }
+
+            if (testUrlBtn) {
+                testUrlBtn.addEventListener('click', () => {
+                    let target = (urlInput?.value || '/').trim() || '/';
+                    if (target.startsWith('#')) target = `/${target}`;
+                    window.open(target, '_blank', 'noopener,noreferrer');
+                });
+            }
 
             if (form) {
                 form.addEventListener('submit', async (e) => {

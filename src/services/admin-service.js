@@ -1895,7 +1895,10 @@ export async function uploadAdminMedia(file, folder = 'carousel') {
 export async function broadcastPushNotification({ title, body, url = '/', targetAudience = 'all' } = {}) {
     const cleanTitle = (title || '').trim();
     const cleanBody = (body || '').trim();
-    const cleanUrl = (url || '/').trim();
+    let cleanUrl = (url || '/').trim() || '/';
+    if (cleanUrl.startsWith('#')) {
+        cleanUrl = `/${cleanUrl}`;
+    }
 
     if (!cleanTitle || cleanTitle.length < 3 || cleanTitle.length > 80) {
         throw new Error('Le titre est obligatoire (entre 3 et 80 caractères).');

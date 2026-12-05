@@ -36,8 +36,11 @@ function ensureVapidConfigured(webpushLib = webpush) {
 }
 
 export function sanitizeBroadcastUrl(rawUrl) {
-    const clean = String(rawUrl || '/').trim();
+    let clean = String(rawUrl || '/').trim();
     if (!clean) return '/';
+    if (clean.startsWith('#')) {
+        clean = `/${clean}`;
+    }
     if (clean.startsWith('/') && !clean.startsWith('//')) {
         return clean;
     }

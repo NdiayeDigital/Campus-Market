@@ -19,7 +19,7 @@ import {
     fetchPushBroadcasts,
     fetchPushSubscribersCount,
 } from '../src/services/admin-service.js';
-import broadcastHandler from '../api/admin-broadcast-push.js';
+import broadcastHandler, { sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
 
 console.log('🧪 Démarrage des tests du Studio de Diffusion Push SuperAdmin...');
 
@@ -199,6 +199,18 @@ assert.ok(adminDashboardFile.includes('En direct'), 'L\'indicateur de synchronis
 assert.ok(adminDashboardFile.includes('mergeBroadcastRecord'), 'Le dashboard doit fusionner res.broadcast dans pushBroadcasts sans perte');
 assert.ok(adminDashboardFile.includes('refreshPushBroadcastsState'), 'Le dashboard doit rafraîchir proprement l\'état de l\'historique push');
 assert.ok(adminDashboardFile.includes('pushHistoryError'), 'Le dashboard doit afficher les erreurs de lecture push_broadcasts');
+assert.ok(adminDashboardFile.includes('broadcast-url-target-select'), 'Le sélecteur dynamique de boutique/partenaire/produit doit être présent');
+assert.ok(adminDashboardFile.includes('btn-test-broadcast-url'), 'Le bouton Tester le lien doit être présent');
+assert.ok(adminDashboardFile.includes('data-url="/#orders"'), 'Le raccourci /#orders doit être présent');
+assert.ok(adminDashboardFile.includes('data-url="/#classement"'), 'Le raccourci /#classement doit être présent');
+assert.ok(adminDashboardFile.includes('data-url="/#passer-annonce"'), 'Le raccourci /#passer-annonce doit être présent');
+assert.ok(adminDashboardFile.includes('data-url="/#seller/orders"'), 'Le raccourci /#seller/orders doit être présent');
+assert.ok(adminDashboardFile.includes('data-url="/#profile"'), 'Le raccourci /#profile doit être présent');
+
+assert.equal(sanitizeBroadcastUrl('#catalog'), '/#catalog', 'sanitizeBroadcastUrl doit normaliser #catalog en /#catalog');
+assert.equal(sanitizeBroadcastUrl('/#shop/123'), '/#shop/123', 'sanitizeBroadcastUrl doit accepter /#shop/123');
+assert.equal(sanitizeBroadcastUrl('javascript:alert(1)'), null, 'sanitizeBroadcastUrl doit rejeter javascript:');
+assert.equal(sanitizeBroadcastUrl('//evil.com'), null, 'sanitizeBroadcastUrl doit rejeter les URLs protocol-relative');
 console.log('✅ [SuperAdmin Dashboard] Studio de diffusion push, synchronisation temps réel et mockup validés !');
 
 console.log('🎉 TOUS LES TESTS DU STUDIO DE DIFFUSION PUSH SONT PASSÉS AVEC SUCCÈS !');
