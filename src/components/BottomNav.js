@@ -6,6 +6,7 @@
 
 import { subscribeCart } from '../services/cart-store.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
+import { CAMPUS_SERVICES } from '../config/navigation.js';
 import { escapeHTML } from '../utils/security.js';
 import logoUrl from '../assets/logo.webp';
 
@@ -15,7 +16,9 @@ import logoUrl from '../assets/logo.webp';
  * @param {string} [props.activeTab='catalog'] - Onglet initial ('catalog' | 'orders' | 'seller')
  * @param {Function} props.onNavigate - Callback de changement de vue ('catalog' | 'orders' | 'seller')
  * @param {Function} props.onOpenCart - Callback d'ouverture du panier
- * @param {Function} props.onFocusSearch - Callback pour focaliser la recherche
+ * @param {Function} [props.onFocusSearch] - Callback pour focaliser la recherche
+ * @param {Function} [props.onOpenServices] - Callback d'ouverture du hub Services (façon MyExpresso)
+ * @param {Function} [props.onSelectService] - Callback lors du clic sur un service de la sidebar
  * @returns {HTMLElement}
  */
 export function createBottomNav({
@@ -24,6 +27,8 @@ export function createBottomNav({
     onNavigate,
     onOpenCart,
     onFocusSearch,
+    onOpenServices,
+    onSelectService,
 } = {}) {
     const navContainer = document.createElement('div');
     navContainer.id = 'app-navigation-container';
@@ -67,14 +72,14 @@ export function createBottomNav({
                         <span class="text-[10px] leading-tight">Offres</span>
                     </button>
 
-                    <!-- Onglet 2 : Recherche rapide -->
+                    <!-- Onglet 2 : Hub Services (façon MyExpresso) -->
                     <button 
                         type="button" 
-                        id="bnav-tab-search" 
-                        class="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-500 hover:text-slate-800 font-medium transition-all duration-200 min-h-[48px] min-w-[56px] active:scale-95 cursor-pointer"
+                        id="bnav-tab-services" 
+                        class="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-600 hover:text-primary font-medium transition-all duration-200 min-h-[48px] min-w-[56px] active:scale-95 cursor-pointer"
                     >
-                        <i class="fa-solid fa-magnifying-glass text-lg mb-0.5"></i>
-                        <span class="text-[10px] leading-tight">Recherche</span>
+                        <i class="fa-solid fa-grip text-lg mb-0.5"></i>
+                        <span class="text-[10px] leading-tight">Services</span>
                     </button>
 
                     <!-- Onglet 3 : Panier tactile central avec badge dynamique -->
@@ -199,6 +204,37 @@ export function createBottomNav({
                             <span>Mes Commandes</span>
                         </button>
                     </div>
+
+                    <!-- Section Vie de Campus & Pages Clés (actuelles et à venir) -->
+                    <div class="flex flex-col gap-1">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-3 py-1">
+                            Vie de Campus
+                        </span>
+                        ${CAMPUS_SERVICES.filter((s) => ['housing', 'events', 'student-ad', 'leaderboard', 'partners'].includes(s.id)).map((service) => {
+                            const isActive = currentTab === service.view;
+                            return `
+                                <button
+                                    type="button"
+                                    data-sidebar-service-id="${escapeHTML(service.id)}"
+                                    class="sidebar-service-btn flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all min-h-[40px] cursor-pointer group ${
+                                        isActive
+                                            ? 'bg-primary text-white shadow-md shadow-primary/20 font-bold'
+                                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                                    }"
+                                >
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <i class="fa-solid ${escapeHTML(service.icon)} text-sm ${isActive ? 'text-accent' : 'text-slate-400 group-hover:text-slate-700'}"></i>
+                                        <span class="truncate">${escapeHTML(service.label)}</span>
+                                    </div>
+                                    ${service.badge ? `
+                                        <span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${escapeHTML(service.badgeClass || 'bg-primary/10 text-primary')}">
+                                            ${escapeHTML(service.badge)}
+                                        </span>
+                                    ` : ''}
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
                 </div>
 
                 <!-- Bas de Sidebar : Espace Vendeur & Support WhatsApp -->
@@ -239,7 +275,9 @@ export function createBottomNav({
                     <div class="px-2 pt-1 flex items-center justify-between text-[11px] text-slate-500 font-medium">
                         <button type="button" id="sidebar-link-about" class="hover:text-primary transition-colors cursor-pointer">À propos</button>
                         <span>•</span>
-                        <button type="button" id="sidebar-link-terms" class="hover:text-primary transition-colors cursor-pointer">Règles & CGU</button>
+                        <button type="button" id="sidebar-link-terms" class="hover:text-primary transition-colors cursor-pointer">CGU</button>
+                        <span>•</span>
+                        <button type="button" id="sidebar-link-privacy" class="hover:text-primary transition-colors cursor-pointer">Données</button>
                     </div>
 
                     <!-- Indicateur Réseau & Version -->
@@ -266,8 +304,12 @@ export function createBottomNav({
             if (typeof onNavigate === 'function') onNavigate('catalog');
         });
 
-        navContainer.querySelector('#bnav-tab-search')?.addEventListener('click', () => {
-            if (typeof onFocusSearch === 'function') onFocusSearch();
+        navContainer.querySelector('#bnav-tab-services')?.addEventListener('click', () => {
+            if (typeof onOpenServices === 'function') {
+                onOpenServices();
+            } else if (typeof onFocusSearch === 'function') {
+                onFocusSearch();
+            }
         });
 
         navContainer.querySelector('#bnav-tab-cart')?.addEventListener('click', () => {
@@ -323,12 +365,29 @@ export function createBottomNav({
             }
         });
 
+        navContainer.querySelectorAll('.sidebar-service-btn')?.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const serviceId = btn.getAttribute('data-sidebar-service-id');
+                const service = CAMPUS_SERVICES.find((item) => item.id === serviceId);
+                if (!service) return;
+                if (typeof onSelectService === 'function') {
+                    onSelectService(service);
+                } else if (typeof onNavigate === 'function') {
+                    onNavigate(service.view);
+                }
+            });
+        });
+
         navContainer.querySelector('#sidebar-link-about')?.addEventListener('click', () => {
             if (typeof onNavigate === 'function') onNavigate('about');
         });
 
         navContainer.querySelector('#sidebar-link-terms')?.addEventListener('click', () => {
             if (typeof onNavigate === 'function') onNavigate('terms');
+        });
+
+        navContainer.querySelector('#sidebar-link-privacy')?.addEventListener('click', () => {
+            if (typeof onNavigate === 'function') onNavigate('privacy');
         });
     }
 

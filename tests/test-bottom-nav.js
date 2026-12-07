@@ -61,6 +61,12 @@ class MockElement {
         }
     }
 
+    querySelectorAll() {
+        return [];
+    }
+
+    setAttribute() {}
+
     querySelector(selector) {
         if (!this._children[selector]) {
             this._children[selector] = new MockElement('div');
@@ -172,6 +178,29 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
     assert.strictEqual(targetView, 'profile', 'Après déconnexion, le clic desktop doit renvoyer vers "profile"');
 
     console.log('✅ [BottomNav] Bascule dynamique de setSeller (connexion/déconnexion) validée !');
+}
+
+// Test 4 : Onglet Services (MyExpresso Hub) & visibilité des pages clés dans la sidebar
+{
+    let servicesOpened = false;
+    const nav = createBottomNav({
+        activeTab: 'catalog',
+        seller: null,
+        onOpenServices: () => {
+            servicesOpened = true;
+        },
+    });
+
+    assert.ok(nav.innerHTML.includes('Services'), 'La barre mobile doit afficher l\'onglet Services');
+    assert.ok(nav.innerHTML.includes('Logements &amp; Amicales') || nav.innerHTML.includes('Logements & Amicales'), 'La sidebar doit exposer Logements & Amicales');
+    assert.ok(nav.innerHTML.includes('Événements Campus'), 'La sidebar doit exposer Événements Campus');
+    assert.ok(nav.innerHTML.includes('Passer une annonce'), 'La sidebar doit exposer Passer une annonce');
+    assert.ok(nav.innerHTML.includes('Classement Vendeurs'), 'La sidebar doit exposer Classement Vendeurs');
+    assert.ok(nav.innerHTML.includes('Nos Partenaires'), 'La sidebar doit exposer Nos Partenaires');
+
+    nav.querySelector('#bnav-tab-services').click();
+    assert.strictEqual(servicesOpened, true, 'Le clic sur #bnav-tab-services doit ouvrir le hub Services');
+    console.log('✅ [BottomNav] Onglet Services & visibilité des pages Vie de Campus validés !');
 }
 
 console.log('🎉 TOUS LES TESTS UNITAIRES DU COMPOSANT BOTTOMNAV SONT PASSÉS AVEC SUCCÈS !');

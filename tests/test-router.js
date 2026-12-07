@@ -108,7 +108,14 @@ const r11_conf = resolveRoute('#confidentialite');
 assert.equal(r11_conf.view, 'privacy');
 console.log('✅ [#privacy & #confidentialite] Résolution de la Politique de Confidentialité validée !');
 
-// Test 12: Catalogue par défaut
+// Test 12: Pages Vie de Campus actuelles et à venir (#logements, #evenements, #partenaires)
+assert.equal(resolveRoute('#logements').view, 'housing');
+assert.equal(resolveRoute('#amicales').view, 'housing');
+assert.equal(resolveRoute('#evenements').view, 'events');
+assert.equal(resolveRoute('#partenaires').view, 'partners');
+console.log('✅ [#logements, #evenements, #partenaires] Résolution des pages Vie de Campus validée !');
+
+// Test 13: Catalogue par défaut
 const r10 = resolveRoute('');
 assert.equal(r10.view, 'catalog');
 const r10b = resolveRoute('#');
