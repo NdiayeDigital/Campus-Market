@@ -227,9 +227,9 @@ export function createSellerDashboard({
 
                     if (payload.eventType === 'INSERT') {
                         const row = payload.new || {};
-                        const buyer = `${row.client_prenom || ''} ${row.client_nom || ''}`.trim() || row.buyer_name || 'Un étudiant';
+                        const buyer = (row.buyer_name || '').trim() || `${row.client_prenom || ''} ${row.client_nom || ''}`.trim() || 'Un étudiant';
                         const total = row.price || row.total_price || '';
-                        const pavillon = [row.pavillon, row.chambre].filter(Boolean).join(' - ') || row.delivery_location || 'UIDT';
+                        const pavillon = (row.delivery_address || '').trim() || [row.pavillon, row.chambre].filter(Boolean).join(' - ') || 'UIDT';
 
                         showOrderNotification({
                             title: '🛍️ Nouvelle commande - Campus Market',

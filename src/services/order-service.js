@@ -312,10 +312,18 @@ export async function createOrder({
             const { error: errWithRef } = await supabase.from('orders').insert(payloadWithRef);
 
             if (errWithRef) {
-                // Si la colonne 'reference' ou 'is_same_room' n'existe pas en base, repli sur le payload strict 10 colonnes
-                if (errWithRef.message && (errWithRef.message.includes('reference') || errWithRef.message.includes('is_same_room') || errWithRef.message.includes('column'))) {
-                    const { error: errCore } = await supabase.from('orders').insert(ordersToInsert);
-                    if (errCore) insertError = errCore;
+                // Si la colonne 'is_same_room' manque mais que 'reference' existe, conserver 'reference'
+                if (errWithRef.message && (errWithRef.message.includes('is_same_room') || errWithRef.message.includes('reference') || errWithRef.message.includes('column'))) {
+                    const payloadOnlyRef = ordersToInsert.map((ord) => ({ ...ord, reference }));
+                    const { error: errOnlyRef } = await supabase.from('orders').insert(payloadOnlyRef);
+                    if (errOnlyRef) {
+                        if (errOnlyRef.message && (errOnlyRef.message.includes('reference') || errOnlyRef.message.includes('column'))) {
+                            const { error: errCore } = await supabase.from('orders').insert(ordersToInsert);
+                            if (errCore) insertError = errCore;
+                        } else {
+                            insertError = errOnlyRef;
+                        }
+                    }
                 } else {
                     insertError = errWithRef;
                 }

@@ -80,13 +80,26 @@ export function createSendOrderPushHandler(deps = {}) {
             const supabase = serviceRes.client;
 
             // 1. Preuve de commande réelle côté serveur (anti-spam / anti-usurpation)
-            const { data: orderRows, error: orderErr } = await supabase
+            let { data: orderRows, error: orderErr } = await supabase
                 .from('orders')
-                .select('id, price, pavillon, chambre, client_prenom, client_nom, status, created_at')
+                .select('id, price, buyer_name, delivery_address, status, created_at')
                 .eq('reference', String(orderReference).trim())
                 .eq('seller_id', String(sellerId).trim());
 
+            if (orderErr) {
+                const fallbackOrderRes = await supabase
+                    .from('orders')
+                    .select('id, price, status, created_at')
+                    .eq('reference', String(orderReference).trim())
+                    .eq('seller_id', String(sellerId).trim());
+                orderRows = fallbackOrderRes.data;
+                orderErr = fallbackOrderRes.error;
+            }
+
             if (orderErr || !Array.isArray(orderRows) || orderRows.length === 0) {
+                if (orderErr) {
+                    console.warn('[PushAPI] Erreur requête preuve commande:', orderErr.message);
+                }
                 return res.status(403).json({
                     error: 'Commande introuvable pour ce marchand. Notification refusée.',
                 });
@@ -142,9 +155,15 @@ export function createSendOrderPushHandler(deps = {}) {
 
             // Valeurs certifiées issues de la base de données
             const verifiedTotal = orderRows.reduce((sum, r) => sum + (Number(r.price) || 0), 0);
-            const buyer = `${firstOrder.client_prenom || ''} ${firstOrder.client_nom || ''}`.trim() || 'Un étudiant';
+            const buyer =
+                (firstOrder.buyer_name || '').trim() ||
+                `${firstOrder.client_prenom || ''} ${firstOrder.client_nom || ''}`.trim() ||
+                'Un étudiant';
             const priceStr = verifiedTotal > 0 ? `${verifiedTotal.toLocaleString('fr-FR')} FCFA` : '';
-            const loc = [firstOrder.pavillon, firstOrder.chambre].filter(Boolean).join(' - ') || 'Campus UIDT';
+            const loc =
+                (firstOrder.delivery_address || '').trim() ||
+                [firstOrder.pavillon, firstOrder.chambre].filter(Boolean).join(' - ') ||
+                'Campus UIDT';
 
             const payload = JSON.stringify({
                 title: '🛍️ Nouvelle commande - Campus Market',

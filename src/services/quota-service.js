@@ -432,22 +432,42 @@ export async function checkAndReserveOrderQuota({
 export async function confirmOrderReceiptByBuyer({ orderId, phone = '' }) {
     if (!orderId) throw new Error('Identifiant de commande manquant.');
 
-    try {
-        const { data, error } = await supabase.rpc('confirm_order_received_by_buyer', {
-            p_order_id: orderId,
-            p_phone: phone || '',
-        });
+    const rawOrderId = String(orderId).trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawOrderId);
+    let resolvedUuid = isUuid ? rawOrderId : null;
 
-        if (!error && data) {
-            if (!data.success) throw new Error(data.message || 'Échec de la confirmation.');
-            return data;
+    try {
+        if (!resolvedUuid) {
+            const { data: refRow } = await supabase
+                .from('orders')
+                .select('id')
+                .eq('reference', rawOrderId)
+                .limit(1)
+                .maybeSingle();
+            if (refRow?.id) {
+                resolvedUuid = refRow.id;
+            }
+        }
+
+        if (resolvedUuid) {
+            const { data, error } = await supabase.rpc('confirm_order_received_by_buyer', {
+                p_order_id: resolvedUuid,
+                p_phone: phone || '',
+            });
+
+            if (!error && data) {
+                if (!data.success) throw new Error(data.message || 'Échec de la confirmation.');
+                return data;
+            }
         }
 
         // Repli direct si la RPC n'est pas encore créée
+        const filterCol = resolvedUuid ? 'id' : 'reference';
+        const filterVal = resolvedUuid || rawOrderId;
         const { error: updErr } = await supabase
             .from('orders')
             .update({ buyer_confirmed_at: new Date().toISOString() })
-            .eq('id', orderId);
+            .eq(filterCol, filterVal);
 
         if (updErr) throw updErr;
         return { success: true, message: 'Réception confirmée avec succès !' };
