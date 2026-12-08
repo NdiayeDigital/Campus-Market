@@ -357,15 +357,27 @@ export async function createOrder({
                             deliveryLocation,
                             orderReference: reference,
                         }),
-                    }).catch((pushErr) => {
-                        console.warn('[OrderService] Push non-bloquant:', pushErr);
                     })
+                        .then(async (res) => {
+                            if (!res.ok) {
+                                const errText = await res.text().catch(() => '');
+                                console.warn(`[OrderService] /api/send-order-push HTTP ${res.status}:`, errText);
+                                return;
+                            }
+                            const data = await res.json().catch(() => null);
+                            if (data && data.sentCount === 0 && !data.deduplicated) {
+                                console.warn('[OrderService] Notification push non délivrée au vendeur:', data.message || 'aucun appareil abonné');
+                            }
+                        })
+                        .catch((pushErr) => {
+                            console.warn('[OrderService] Push non-bloquant:', pushErr);
+                        })
                 );
 
-                // Attente courte bornée (800ms max) pour laisser le temps au navigateur mobile d'initier la requête
+                // Attente courte bornée (1500ms max) pour laisser le temps au navigateur mobile d'initier la requête
                 await Promise.race([
                     Promise.allSettled(pushPromises),
-                    new Promise((resolve) => setTimeout(resolve, 800)),
+                    new Promise((resolve) => setTimeout(resolve, 1500)),
                 ]);
             } catch {
                 // Envoi push non bloquant

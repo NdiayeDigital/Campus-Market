@@ -210,7 +210,7 @@ export function createBottomNav({
                         <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-3 py-1">
                             Vie de Campus
                         </span>
-                        ${CAMPUS_SERVICES.filter((s) => ['housing', 'events', 'student-ad', 'leaderboard', 'partners'].includes(s.id)).map((service) => {
+                        ${CAMPUS_SERVICES.filter((s) => ['housing', 'events', 'student-ad', 'ambassador', 'partners'].includes(s.id)).map((service) => {
                             const isActive = currentTab === service.view;
                             return `
                                 <button
@@ -297,6 +297,13 @@ export function createBottomNav({
     }
 
     function bindEvents() {
+        // Toucher/cliquer la zone libre de la barre inférieure ramène la page en haut
+        navContainer.querySelector('#mobile-bottom-nav')?.addEventListener('click', (e) => {
+            if (!e.target?.closest?.('button, a, input, select, textarea, label')) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        });
+
         // Clics Mobile
         navContainer.querySelector('#bnav-tab-catalog')?.addEventListener('click', () => {
             currentTab = 'catalog';

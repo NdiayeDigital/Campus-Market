@@ -6,6 +6,8 @@ import {
     formatAmbassadorsWhatsAppSummary,
 } from '../src/services/ambassador-service.js';
 import { createUserProfileView } from '../src/components/UserProfileView.js';
+import { getAmbassadorReferralUrl, getAmbassadorWhatsAppShareUrl } from '../src/utils/share.js';
+import { SUPPORT_CONFIG } from '../src/config/support.js';
 
 console.log('🧪 Démarrage des tests unitaires du module Ambassadeurs...');
 
@@ -51,19 +53,37 @@ assert.ok(waText.includes('2026-12') && waText.includes('🥇') && waText.includ
     try {
         createUserProfileView({ profile: { id: 'u1', role: 'acheteur', prenom: 'Awa', ambassador_status: 'none' } });
         assert.match(markup, /id="btn-become-ambassador"/);
+        assert.doesNotMatch(markup, /id="btn-share-ambassador-whatsapp"/);
+        assert.doesNotMatch(markup, /id="btn-join-ambassador-group"/);
 
         createUserProfileView({ profile: { id: 'u1', role: 'acheteur', prenom: 'Awa', ambassador_status: 'pending' } });
         assert.match(markup, /Demande envoyée/);
         assert.doesNotMatch(markup, /id="btn-become-ambassador"/);
+        assert.doesNotMatch(markup, /id="btn-share-ambassador-whatsapp"/);
+        assert.doesNotMatch(markup, /id="btn-join-ambassador-group"/);
 
         createUserProfileView({ profile: { id: 'u1', role: 'acheteur', prenom: 'Kadia', ambassador_status: 'approved', ambassador_code: 'AMB-KADIA27' } });
         assert.match(markup, /AMB-KADIA27/);
         assert.match(markup, /id="btn-copy-ambassador-code"/);
+        assert.match(markup, /id="btn-share-ambassador-whatsapp"/);
+        assert.match(markup, /https:\/\/wa\.me\/\?text=/);
+        assert.match(markup, /id="btn-join-ambassador-group"/);
+        assert.ok(
+            markup.includes(SUPPORT_CONFIG.ambassadorsWhatsappGroupUrl.replaceAll('&', '&amp;')),
+            'Le lien vers le groupe WhatsApp ambassadeurs doit être présent'
+        );
+        assert.match(markup, /rel="noopener noreferrer"/);
 
         createUserProfileView({ profile: { id: 'u1', role: 'acheteur', prenom: 'Awa', ambassador_status: 'rejected' } });
         assert.doesNotMatch(markup, /id="btn-become-ambassador"/);
         assert.doesNotMatch(markup, /id="btn-copy-ambassador-code"/);
+        assert.doesNotMatch(markup, /id="btn-share-ambassador-whatsapp"/);
+        assert.doesNotMatch(markup, /id="btn-join-ambassador-group"/);
         assert.doesNotMatch(markup, /id="ambassador-pending-label"/);
+
+        assert.strictEqual(getAmbassadorReferralUrl('amb-kadia27'), 'https://campusmarket-uidt.com/?amb=AMB-KADIA27');
+        const waUrl = getAmbassadorWhatsAppShareUrl('amb-kadia27');
+        assert.ok(waUrl.startsWith('https://wa.me/?text=') && waUrl.includes(encodeURIComponent('https://campusmarket-uidt.com/?amb=AMB-KADIA27')));
     } finally {
         if (originalDocument === undefined) delete globalThis.document;
         else globalThis.document = originalDocument;

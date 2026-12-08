@@ -12,6 +12,8 @@ import { createServiceRoleClient, parseJsonBody } from './_lib/supabase-auth.js'
 
 const DEFAULT_PUBLIC_VAPID = 'BHqBPmVryy2hCYhoRicHjMK-mKP7d211SBwUOVaVxnXBU52ljxIAPCNGuw9fMJjqqC9O_iaBvhNgpoyALrci3w4';
 const MAX_ORDER_PUSH_AGE_MS = 60 * 60 * 1000; // 1 heure max après création
+const ORDER_PUSH_DEDUP_TTL_MS = 5 * 60 * 1000; // Anti-rejeu 5 min par commande
+const recentOrderPushMap = new Map();
 
 function ensureVapidConfigured(webpushLib = webpush) {
     const publicKey = process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || DEFAULT_PUBLIC_VAPID;
@@ -35,6 +37,7 @@ export function createSendOrderPushHandler(deps = {}) {
     const sendNotificationFn =
         deps.sendNotification || ((config, payload, opts) => webpush.sendNotification(config, payload, opts));
     const ensureVapid = deps.ensureVapid || (() => ensureVapidConfigured(webpush));
+    const dedupMap = deps.dedupMap || recentOrderPushMap;
 
     return async function handler(req, res) {
         if (req.method !== 'POST') {
@@ -55,6 +58,17 @@ export function createSendOrderPushHandler(deps = {}) {
                 console.error('[PushAPI] Variables d’environnement VAPID_PUBLIC_KEY ou VAPID_PRIVATE_KEY manquantes.');
                 return res.status(500).json({
                     error: 'Configuration Push serveur incomplète : VAPID_PUBLIC_KEY ou VAPID_PRIVATE_KEY non configuré.',
+                });
+            }
+
+            const dedupKey = `${String(sellerId).trim()}:${String(orderReference).trim()}`;
+            const lastSentAt = dedupMap.get(dedupKey);
+            if (lastSentAt && Date.now() - lastSentAt < ORDER_PUSH_DEDUP_TTL_MS) {
+                return res.status(200).json({
+                    success: true,
+                    deduplicated: true,
+                    sentCount: 0,
+                    message: 'Notification déjà envoyée récemment pour cette commande.',
                 });
             }
 
@@ -159,7 +173,7 @@ export function createSendOrderPushHandler(deps = {}) {
                         });
                         successCount++;
                     } catch (err) {
-                        console.warn('[PushAPI] Échec envoi push:', sub.endpoint, err.statusCode);
+                        console.warn('[PushAPI] Échec envoi push:', sub.endpoint, err?.statusCode, err?.body || err?.message);
                         if (err.statusCode === 404 || err.statusCode === 410) {
                             staleSellerSubIds.push(sub.id);
                             staleGlobalSubIds.push(sub.id);
@@ -174,6 +188,11 @@ export function createSendOrderPushHandler(deps = {}) {
                     supabase.from('push_subscriptions').delete().in('id', staleGlobalSubIds),
                 ]);
             }
+
+            if (dedupMap.size >= 500) {
+                dedupMap.clear();
+            }
+            dedupMap.set(dedupKey, Date.now());
 
             return res.status(200).json({
                 success: true,

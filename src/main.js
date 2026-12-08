@@ -32,6 +32,7 @@ import { createSellerShowcase } from './components/seller/SellerShowcase.js';
 import { createSellerProfileView } from './components/seller/SellerProfileView.js';
 import { getCurrentSeller, confirmSubscriptionPayment, registerPendingSubscriptionReturn } from './services/seller-service.js';
 import { getCurrentUserSession, LOCAL_USER_CACHE_KEY } from './services/buyer-service.js';
+import { normalizeAmbassadorCode } from './services/ambassador-service.js';
 import { supabase } from './services/supabase.js';
 import { cartStore } from './services/cart-store.js';
 import {
@@ -48,6 +49,7 @@ import { updateSEO, setCatalogSEO, setOrdersSEO, setSellerSEO, resetDefaultSEO }
 import { resolveRoute } from './utils/router.js';
 import { initPwaInstallPrompt } from './utils/pwa-install.js';
 import { initPushNotificationPrompt } from './utils/push-prompt.js';
+import { subscribeSellerToPush, subscribePlatformPush } from './utils/background-notifications.js';
 import logoUrl from './assets/logo.webp';
 
 export { showToast };
@@ -93,11 +95,21 @@ async function initApp() {
     appEl.innerHTML = ''; // Nettoyage initial
 
     const rootWrapper = document.createElement('div');
-    rootWrapper.className = 'min-h-[100dvh] bg-background flex flex-col antialiased text-slate-900 selection:bg-primary selection:text-white overflow-x-hidden w-full';
+    rootWrapper.className = 'min-h-[100dvh] bg-background flex flex-col antialiased text-slate-900 selection:bg-primary selection:text-white overflow-x-clip w-full';
 
     let headerComponent = null;
     let categoryChipsComponent = null;
     let bottomNavComponent = null;
+
+    // Resynchronise automatiquement l'abonnement push existant avec le profil authentifié
+    function syncAuthenticatedPushSubscription(profile) {
+        if (!profile?.id || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        if (profile.role === 'vendeur' || profile.role === 'superadmin') {
+            subscribeSellerToPush(profile.id).catch(() => {});
+        } else {
+            subscribePlatformPush({ role: profile.role || 'acheteur', userId: profile.id }).catch(() => {});
+        }
+    }
 
     // Validation asynchrone continue de la session utilisateur (acheteur, vendeur ou superadmin)
     getCurrentUserSession()
@@ -112,6 +124,7 @@ async function initApp() {
                         localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(sessionData.profile));
                     } catch {}
                 }
+                syncAuthenticatedPushSubscription(sessionData.profile);
             } else {
                 appState.currentUser = null;
             }
@@ -147,6 +160,7 @@ async function initApp() {
                             localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(res.profile));
                         } catch {}
                     }
+                    syncAuthenticatedPushSubscription(res.profile);
                 }
             }).catch(() => {});
         }
@@ -164,6 +178,7 @@ async function initApp() {
                     localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(profile));
                 } catch {}
             }
+            syncAuthenticatedPushSubscription(profile);
             showToast(`Bienvenue ${profile?.prenom || 'sur Campus Market'} !`, 'success');
         },
     });
@@ -273,6 +288,8 @@ async function initApp() {
             if (searchInput) searchInput.value = '';
             if (appState.currentView !== 'catalog') {
                 navigateToView('catalog');
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             }
             await reloadProducts();
         },
@@ -286,6 +303,8 @@ async function initApp() {
             if (searchInput) searchInput.value = '';
             if (appState.currentView !== 'catalog') {
                 navigateToView('catalog');
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             }
             await reloadProducts();
         },
@@ -311,6 +330,23 @@ async function initApp() {
     });
 
     rootWrapper.appendChild(headerComponent);
+
+    const headerSpacer = document.createElement('div');
+    headerSpacer.id = 'header-spacer';
+    headerSpacer.className = 'w-full shrink-0 lg:ml-64 lg:w-[calc(100%-16rem)]';
+    headerSpacer.setAttribute('aria-hidden', 'true');
+    rootWrapper.appendChild(headerSpacer);
+
+    const syncHeaderSpacer = () => {
+        const isHidden = headerComponent.classList.contains('hidden');
+        headerSpacer.style.height = isHidden ? '0px' : `${headerComponent.offsetHeight}px`;
+    };
+    syncHeaderSpacer();
+    if (typeof ResizeObserver !== 'undefined') {
+        const headerResizeObserver = new ResizeObserver(syncHeaderSpacer);
+        headerResizeObserver.observe(headerComponent);
+    }
+
     headerComponent.updateSellerState?.(appState.currentUser);
 
     // 3. Barre de sélection de catégorie (Chips)
@@ -363,6 +399,13 @@ async function initApp() {
         if (!service) return;
         if (service.status === 'coming_soon') {
             servicesDrawerController.showComingSoon(service);
+            return;
+        }
+        if (service.view === 'ambassador') {
+            navigateToView('profile');
+            setTimeout(() => {
+                document.getElementById('ambassador-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 120);
             return;
         }
         if (service.view === 'partners') {
@@ -433,6 +476,8 @@ async function initApp() {
                 if (searchInput) searchInput.value = '';
                 if (appState.currentView !== 'catalog') {
                     navigateToView('catalog');
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
                 reloadProducts();
             } else if (viewName === 'seller') {
@@ -1369,6 +1414,20 @@ async function initApp() {
     // Rendu immédiat selon l'URL courante
     checkPaymentReturnFlow();
     handleCurrentRoute();
+
+    // Capture d'un éventuel lien de parrainage ambassadeur (?amb=CODE)
+    try {
+        const ambRefParam = normalizeAmbassadorCode(new URLSearchParams(window.location.search).get('amb') || '');
+        if (ambRefParam) {
+            sessionStorage.setItem('campus_market_amb_ref', ambRefParam);
+            if (!appState.currentUser) {
+                buyerAuthModalController.open({
+                    tab: 'register',
+                    message: 'Vous avez été invité par un ambassadeur Campus Market ! Créez votre compte étudiant (@univ-thies.sn) avec son code déjà pré-rempli.',
+                });
+            }
+        }
+    } catch {}
 
     // Chargement asynchrone progressif des offres & boutiques (découplé pour résilience mobile)
     try {

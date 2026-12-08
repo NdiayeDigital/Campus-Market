@@ -195,12 +195,33 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
     assert.ok(nav.innerHTML.includes('Logements &amp; Amicales') || nav.innerHTML.includes('Logements & Amicales'), 'La sidebar doit exposer Logements & Amicales');
     assert.ok(nav.innerHTML.includes('Événements Campus'), 'La sidebar doit exposer Événements Campus');
     assert.ok(nav.innerHTML.includes('Passer une annonce'), 'La sidebar doit exposer Passer une annonce');
-    assert.ok(nav.innerHTML.includes('Classement Vendeurs'), 'La sidebar doit exposer Classement Vendeurs');
+    assert.ok(nav.innerHTML.includes('Devenir ambassadeur'), 'La sidebar doit exposer Devenir ambassadeur');
+    assert.ok(!nav.innerHTML.includes('Classement Vendeurs'), 'La sidebar ne doit plus exposer Classement Vendeurs');
     assert.ok(nav.innerHTML.includes('Nos Partenaires'), 'La sidebar doit exposer Nos Partenaires');
 
     nav.querySelector('#bnav-tab-services').click();
     assert.strictEqual(servicesOpened, true, 'Le clic sur #bnav-tab-services doit ouvrir le hub Services');
-    console.log('✅ [BottomNav] Onglet Services & visibilité des pages Vie de Campus validés !');
+
+    // Vérification du retour en haut au toucher de la zone libre de #mobile-bottom-nav
+    const origWindow = globalThis.window;
+    let scrollCalls = [];
+    globalThis.window = { scrollTo: (opts) => scrollCalls.push(opts) };
+    try {
+        const mobileNav = nav.querySelector('#mobile-bottom-nav');
+        const clickHandlers = mobileNav.listeners.click || [];
+        assert.ok(clickHandlers.length > 0, 'Un écouteur click doit être attaché sur #mobile-bottom-nav');
+        clickHandlers.forEach((fn) => fn({ target: { closest: () => null } }));
+        assert.strictEqual(scrollCalls.length, 1, 'Le clic sur la zone libre du bottom-nav doit remonter en haut');
+        assert.strictEqual(scrollCalls[0]?.top, 0);
+
+        clickHandlers.forEach((fn) => fn({ target: { closest: () => ({}) } }));
+        assert.strictEqual(scrollCalls.length, 1, 'Le clic sur un bouton enfant ne doit pas déclencher le scroll-to-top du conteneur');
+    } finally {
+        if (origWindow === undefined) delete globalThis.window;
+        else globalThis.window = origWindow;
+    }
+
+    console.log('✅ [BottomNav] Onglet Services, retour en haut & visibilité des pages Vie de Campus validés !');
 }
 
 console.log('🎉 TOUS LES TESTS UNITAIRES DU COMPOSANT BOTTOMNAV SONT PASSÉS AVEC SUCCÈS !');
