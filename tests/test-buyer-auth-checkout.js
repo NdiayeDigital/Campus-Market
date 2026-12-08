@@ -143,4 +143,12 @@ console.assert(profileViewSrc.includes('prof-phone') && profileViewSrc.includes(
 const lockSql = fs.readFileSync('database/migration_lock_profile_contact_fields.sql', 'utf8');
 console.assert(lockSql.includes('protect_profile_contact_fields') && lockSql.includes('NEW.email IS DISTINCT FROM OLD.email') && lockSql.includes('NEW.telephone IS DISTINCT FROM OLD.telephone'), 'Le trigger SQL doit bloquer la modification de email et telephone');
 
+// 8. Vérification que fetchLiveOrderStatus ne filtre sur id (UUID) que si orderId est un UUID valide
+const orderServiceSrc = fs.readFileSync('src/services/order-service.js', 'utf8');
+console.assert(
+    orderServiceSrc.includes("const fallbackFilterCol = isUuid ? 'id' : 'reference';") &&
+        orderServiceSrc.includes('.eq(fallbackFilterCol, fallbackFilterVal)'),
+    'fetchLiveOrderStatus doit filtrer sur reference lorsque orderId n’est pas un UUID (évite 400 Bad Request)'
+);
+
 console.log('✅ [BuyerAuthOptional] Tous les contrôles d\'achat sans compte et de visibilité vendeur sont validés !');

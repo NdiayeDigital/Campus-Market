@@ -442,11 +442,16 @@ export async function fetchLiveOrderStatus({ orderId, reference, phone } = {}) {
             }
 
             // 2. Repli direct si utilisateur authentifié ou si RLS le permet
-            if (orderId) {
+            const isUuid = typeof orderId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId.trim());
+            const fallbackFilterCol = isUuid ? 'id' : 'reference';
+            const fallbackFilterVal = isUuid ? orderId.trim() : (targetRef || String(orderId || '').trim());
+
+            if (fallbackFilterVal) {
                 const { data, error } = await supabase
                     .from('orders')
                     .select('id, status, price, quantity, delivery_address, created_at, seller_id')
-                    .eq('id', orderId)
+                    .eq(fallbackFilterCol, fallbackFilterVal)
+                    .limit(1)
                     .maybeSingle();
 
                 if (!error && data) {
