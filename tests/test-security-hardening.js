@@ -19,7 +19,7 @@ import { createVerifyPaymentHandler } from '../api/verify-payment.js';
 import { createGetR2UploadUrlHandler } from '../api/get-r2-upload-url.js';
 import { createAdminResetPasswordHandler, generateTemporaryPassword } from '../api/admin-reset-password.js';
 import { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
-import { validatePasswordStrength } from '../src/utils/security.js';
+import { validatePasswordStrength, sanitizeSafeUrl } from '../src/utils/security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -491,6 +491,57 @@ assert.ok(
     'CM-07 : catalog-service.js utilise public_seller_profiles et assainit les champs vendeurs'
 );
 console.log('✅ [CM-01..CM-07] Tous les correctifs du rapport d’audit de vulnérabilités sont validés !');
+
+// ---------------------------------------------------------------------------
+// 6. STRIDE : sanitizeSafeUrl, anti-rejeu send-order-push & batch/audit broadcast
+// ---------------------------------------------------------------------------
+assert.equal(sanitizeSafeUrl('/#catalog'), '/#catalog');
+assert.equal(sanitizeSafeUrl('#orders'), '#orders');
+assert.equal(sanitizeSafeUrl('https://campusmarket-uidt.com/assets/logo.webp'), 'https://campusmarket-uidt.com/assets/logo.webp');
+assert.equal(sanitizeSafeUrl('javascript:alert(1)', '/'), '/');
+assert.equal(sanitizeSafeUrl('data:text/html,<script>alert(1)</script>', '/'), '/');
+assert.equal(sanitizeSafeUrl('//evil.com/phish', '/'), '/');
+
+const dedupCache = new Map();
+const replayMock = createMockSupabase({
+    orders: [
+        {
+            id: 'ord-replay-1',
+            reference: 'CMD-REPLAY-1',
+            seller_id: 'seller-A',
+            price: 1500,
+            status: 'pending',
+            created_at: new Date().toISOString(),
+        },
+    ],
+    seller_push_subscriptions: [
+        { id: 'sub-r1', seller_id: 'seller-A', endpoint: 'https://push.example/r1', p256dh: 'k', auth: 'a' },
+    ],
+});
+let replayPushCalls = 0;
+const replayHandler = createSendOrderPushHandler({
+    createClientFn: replayMock.makeClient,
+    ensureVapid: () => true,
+    dedupMap: dedupCache,
+    sendNotification: async () => {
+        replayPushCalls++;
+    },
+});
+const replayReq1 = createMockReqRes({ body: { sellerId: 'seller-A', orderReference: 'CMD-REPLAY-1' } });
+await replayHandler(replayReq1.req, replayReq1.res);
+assert.equal(replayReq1.getStatus(), 200);
+assert.equal(replayPushCalls, 1);
+
+const replayReq2 = createMockReqRes({ body: { sellerId: 'seller-A', orderReference: 'CMD-REPLAY-1' } });
+await replayHandler(replayReq2.req, replayReq2.res);
+assert.equal(replayReq2.getStatus(), 200);
+assert.equal(replayReq2.getBody()?.deduplicated, true, 'Le rejeu immédiat sur send-order-push doit être dédupliqué');
+assert.equal(replayPushCalls, 1, 'Aucune seconde notification ne doit être envoyée lors du rejeu');
+
+const broadcastSrc = fs.readFileSync(path.join(rootDir, 'api', 'admin-broadcast-push.js'), 'utf8');
+assert.ok(broadcastSrc.includes('PUSH_BATCH_SIZE') && broadcastSrc.includes('Promise.allSettled'), 'Broadcast push doit envoyer par lots');
+assert.ok(broadcastSrc.includes("from('audit_logs').insert"), 'Broadcast push doit tracer dans audit_logs');
+console.log('✅ [STRIDE] sanitizeSafeUrl, anti-rejeu send-order-push, batching & audit_logs broadcast validés !');
 
 // Restauration env
 for (const [k, v] of Object.entries(prevEnv)) {

@@ -58,6 +58,15 @@
     backface-visibility: hidden;
   }
 
+  /* Verrouillage strict en haut de l'écran (iOS WebKit / Safari / Android) */
+  .fixed-gpu-top {
+    position: fixed;
+    top: 0;
+    margin: 0;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+
   /* Stabilisation du header en haut de l'écran (Safari WebKit & Chrome) */
   .sticky-gpu-top {
     position: sticky;

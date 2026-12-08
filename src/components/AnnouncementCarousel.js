@@ -161,10 +161,10 @@ export function createAnnouncementCarousel({
 
     function render() {
         containerEl.innerHTML = `
-            <!-- Conteneur 16:9 compact & centré : hauteur maîtrisée (~430px sur PC, ~200px sur mobile) sans rognage -->
+            <!-- Conteneur 16:9 compact & centré : hauteur maîtrisée (~160px sur mobile, ~378px sur PC) pour garder les produits visibles dès l'arrivée -->
             <div 
                 id="carousel-viewport" 
-                class="w-full max-w-3xl mx-auto aspect-[16/9] rounded-2xl sm:rounded-3xl overflow-hidden relative shadow-md bg-slate-950 group"
+                class="w-[82%] sm:w-full max-w-3xl mx-auto aspect-[16/9] rounded-2xl sm:rounded-3xl overflow-hidden relative shadow-md bg-slate-950 group"
             >
                 <!-- Piste coulissante des slides -->
                 <div 

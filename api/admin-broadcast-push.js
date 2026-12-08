@@ -202,26 +202,30 @@ export function createAdminBroadcastPushHandler(deps = {}) {
                     timestamp: Date.now(),
                 });
 
-                await Promise.all(
-                    activeSubscriptions.map(async (sub) => {
-                        const pushConfig = {
-                            endpoint: sub.endpoint,
-                            keys: { p256dh: sub.p256dh, auth: sub.auth },
-                        };
-                        try {
-                            await sendNotificationFn(pushConfig, payload, {
-                                TTL: 60 * 60 * 24,
-                                urgency: 'high',
-                            });
-                            successCount++;
-                        } catch (err) {
-                            failureCount++;
-                            if (err.statusCode === 404 || err.statusCode === 410) {
-                                staleEndpointsToDelete.push({ id: sub.id, sourceTable: sub.sourceTable });
+                const PUSH_BATCH_SIZE = 30;
+                for (let i = 0; i < activeSubscriptions.length; i += PUSH_BATCH_SIZE) {
+                    const batch = activeSubscriptions.slice(i, i + PUSH_BATCH_SIZE);
+                    await Promise.allSettled(
+                        batch.map(async (sub) => {
+                            const pushConfig = {
+                                endpoint: sub.endpoint,
+                                keys: { p256dh: sub.p256dh, auth: sub.auth },
+                            };
+                            try {
+                                await sendNotificationFn(pushConfig, payload, {
+                                    TTL: 60 * 60 * 24,
+                                    urgency: 'high',
+                                });
+                                successCount++;
+                            } catch (err) {
+                                failureCount++;
+                                if (err.statusCode === 404 || err.statusCode === 410) {
+                                    staleEndpointsToDelete.push({ id: sub.id, sourceTable: sub.sourceTable });
+                                }
                             }
-                        }
-                    })
-                );
+                        })
+                    );
+                }
 
                 if (staleEndpointsToDelete.length > 0) {
                     const globalIds = staleEndpointsToDelete.filter((s) => s.sourceTable === 'push_subscriptions').map((s) => s.id);
@@ -264,6 +268,24 @@ export function createAdminBroadcastPushHandler(deps = {}) {
             } catch (histErr) {
                 historyError = histErr.message || 'Exception insertion push_broadcasts';
                 console.error('[BroadcastPushAPI] Exception push_broadcasts:', historyError);
+            }
+
+            try {
+                await supabaseAdmin.from('audit_logs').insert({
+                    user_id: authRes.userId,
+                    action: 'ADMIN_PUSH_BROADCAST',
+                    entity_type: 'push_broadcasts',
+                    entity_id: String(savedBroadcast?.id || 'broadcast'),
+                    details: {
+                        audience,
+                        total_devices: activeSubscriptions.length,
+                        sent_count: successCount,
+                        failure_count: failureCount,
+                        cleaned_stale_count: staleEndpointsToDelete.length,
+                    },
+                });
+            } catch {
+                // Journalisation non bloquante
             }
 
             const message =

@@ -130,7 +130,22 @@ export function createBuyerAuthModal({ onAuthenticated } = {}) {
         `;
     }
 
+    function getPrefilledAmbassadorCode() {
+        try {
+            if (typeof window !== 'undefined') {
+                const fromUrl = new URLSearchParams(window.location.search).get('amb');
+                if (fromUrl && fromUrl.trim()) return fromUrl.trim().toUpperCase();
+            }
+            if (typeof sessionStorage !== 'undefined') {
+                const stored = sessionStorage.getItem('campus_market_amb_ref');
+                if (stored && stored.trim()) return stored.trim().toUpperCase();
+            }
+        } catch {}
+        return '';
+    }
+
     function renderRegisterForm() {
+        const prefilledAmbCode = getPrefilledAmbassadorCode();
         return `
             <form id="buyer-register-form" class="flex flex-col gap-3.5">
                 <div class="grid grid-cols-2 gap-3">
@@ -168,7 +183,7 @@ export function createBuyerAuthModal({ onAuthenticated } = {}) {
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1" for="buyer-reg-ambassador-code">Code ambassadeur <span class="text-slate-400 font-normal">(facultatif)</span></label>
-                    <input type="text" id="buyer-reg-ambassador-code" placeholder="Ex: AMB-KADIA27" autocomplete="off" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                    <input type="text" id="buyer-reg-ambassador-code" value="${escapeHTML(prefilledAmbCode)}" placeholder="Ex: AMB-KADIA27" autocomplete="off" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
                 </div>
 
                 <button type="submit" id="btn-buyer-register-submit" class="w-full mt-2 py-3.5 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-primary/20 transition-all min-h-[48px] cursor-pointer flex items-center justify-center gap-2">

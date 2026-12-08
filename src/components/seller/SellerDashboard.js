@@ -17,7 +17,14 @@ import {
 import { createProductManager } from './ProductManager.js';
 import { isSellerSuspended } from '../../services/admin-service.js';
 import { audioAlert, playNotificationSound } from '../../utils/audio-alert.js';
-import { showOrderNotification, requestNotificationPermission, subscribeSellerToPush } from '../../utils/background-notifications.js';
+import {
+    showOrderNotification,
+    requestNotificationPermission,
+    subscribeSellerToPush,
+    isNotificationSupported,
+    getNotificationPermission,
+    isSellerPushSubscribed,
+} from '../../utils/background-notifications.js';
 import { SUPPORT_CONFIG } from '../../config/support.js';
 import { escapeHTML, formatSenegalPhone } from '../../utils/security.js';
 import { showToast, showConfirm } from '../../utils/notifications.js';
@@ -74,6 +81,7 @@ export function createSellerDashboard({
     let quotaConsumption = null;
     let mockScenarioData = null;
     let productQuotaModal = null;
+    let isPushActive = false;
 
     /**
      * Vérifie de façon centralisée si la boutique ou le profil vendeur est suspendu.
@@ -218,9 +226,10 @@ export function createSellerDashboard({
                     playNotificationSound();
 
                     if (payload.eventType === 'INSERT') {
-                        const buyer = payload.new.buyer_name || 'Un étudiant';
-                        const total = payload.new.total_price || payload.new.price || '';
-                        const pavillon = payload.new.delivery_location || payload.new.room_delivery || payload.new.delivery_address || 'UIDT';
+                        const row = payload.new || {};
+                        const buyer = `${row.client_prenom || ''} ${row.client_nom || ''}`.trim() || row.buyer_name || 'Un étudiant';
+                        const total = row.price || row.total_price || '';
+                        const pavillon = [row.pavillon, row.chambre].filter(Boolean).join(' - ') || row.delivery_location || 'UIDT';
 
                         showOrderNotification({
                             title: '🛍️ Nouvelle commande - Campus Market',
@@ -1432,6 +1441,46 @@ export function createSellerDashboard({
         }
     }
 
+    function renderPushActivationBanner() {
+        if (!isNotificationSupported()) return '';
+        const perm = getNotificationPermission();
+        if (perm === 'granted' && isPushActive) return '';
+
+        if (perm === 'denied') {
+            return `
+                <div id="seller-push-banner" class="bg-rose-50 border border-rose-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-bell-slash"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-heading font-bold text-xs sm:text-sm text-rose-950">Notifications de commandes bloquées</h4>
+                            <p class="text-[11px] sm:text-xs text-rose-800 mt-0.5">Autorisez les notifications pour ce site dans les paramètres de votre navigateur pour être alerté à chaque commande.</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <div id="seller-push-banner" class="bg-blue-50/90 border border-primary/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <i class="fa-solid fa-bell"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-heading font-bold text-xs sm:text-sm text-slate-900">Recevez vos commandes en temps réel</h4>
+                        <p class="text-[11px] sm:text-xs text-slate-600 mt-0.5">Activez les alertes push sur cet appareil pour être prévenu dès qu’un étudiant passe commande, même écran verrouillé.</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-enable-seller-push" class="px-4 py-2.5 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-xs rounded-xl transition-colors min-h-[42px] cursor-pointer shrink-0 flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-bell-concierge"></i>
+                    <span>Activer les notifications</span>
+                </button>
+            </div>
+        `;
+    }
+
     function renderDashboardHomeTab(data, allOrders, subCalc, isSuspended, isOpen, effectiveQuotas = null) {
         const pendingOrders = allOrders.filter(
             (o) => o.status === 'pending' || o.status === 'processing' || o.status === 'confirmed'
@@ -1440,6 +1489,9 @@ export function createSellerDashboard({
 
         return `
             <div class="flex flex-col gap-6 w-full animate-fade-in">
+                <!-- 0. Bannière d'activation des notifications Push -->
+                ${renderPushActivationBanner()}
+
                 <!-- 1. Bannière d'Abonnement (uniquement sur le Dashboard) -->
                 ${renderSubscriptionBanner(subCalc)}
 
@@ -2407,6 +2459,29 @@ export function createSellerDashboard({
         containerEl.querySelector('#subtab-profile')?.addEventListener('click', handleOpenProfile);
         containerEl.querySelector('#bnav-seller-profile')?.addEventListener('click', handleOpenProfile);
 
+        containerEl.querySelector('#btn-enable-seller-push')?.addEventListener('click', async () => {
+            const btn = containerEl.querySelector('#btn-enable-seller-push');
+            if (!btn || !sellerId) return;
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Activation...';
+            try {
+                const ok = await subscribeSellerToPush(sellerId);
+                isPushActive = ok || (await isSellerPushSubscribed());
+                if (ok) {
+                    showToast('🔔 Notifications de commandes activées sur cet appareil !', 'success');
+                } else if (getNotificationPermission() === 'denied') {
+                    showToast('Notifications bloquées par le navigateur. Autorisez-les dans les paramètres.', 'warning');
+                } else {
+                    showToast('Impossible d’activer les notifications sur ce navigateur.', 'warning');
+                }
+                render();
+            } catch {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        });
+
         // Navigation vers le Classement Inter-Vendeurs (Vue en liste intégrée sans modale)
         const handleOpenLeaderboard = () => {
             switchSubTab('leaderboard');
@@ -2620,7 +2695,14 @@ export function createSellerDashboard({
     }
 
     if (sellerId) {
-        subscribeSellerToPush(sellerId).catch(() => {});
+        subscribeSellerToPush(sellerId)
+            .then(async (ok) => {
+                isPushActive = ok || (await isSellerPushSubscribed());
+                if (isPushActive && containerEl.querySelector('#seller-push-banner')) {
+                    render();
+                }
+            })
+            .catch(() => {});
         // Déclencher également la demande sur la 1ère interaction si le navigateur exige un geste utilisateur
         if (typeof window !== 'undefined' && typeof Notification !== 'undefined' && Notification.permission === 'default') {
             const onFirstUserAction = () => {

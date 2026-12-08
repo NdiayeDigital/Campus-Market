@@ -142,6 +142,22 @@ export async function subscribePlatformPush({ role = 'visitor', userId = null } 
     }
 }
 
+function isSameVapidKey(subscription, expectedPublicKey) {
+    try {
+        const existingKeyBuf = subscription?.options?.applicationServerKey;
+        if (!existingKeyBuf) return true; // Navigateur ne expose pas options.applicationServerKey
+        const existingBytes = new Uint8Array(existingKeyBuf);
+        const expectedBytes = urlBase64ToUint8Array(expectedPublicKey);
+        if (existingBytes.length !== expectedBytes.length) return false;
+        for (let i = 0; i < existingBytes.length; i++) {
+            if (existingBytes[i] !== expectedBytes[i]) return false;
+        }
+        return true;
+    } catch {
+        return true;
+    }
+}
+
 /**
  * Enregistre le terminal du vendeur pour recevoir les notifications Push même en veille.
  * @param {string} sellerId - UUID du vendeur
@@ -160,6 +176,12 @@ export async function subscribeSellerToPush(sellerId) {
 
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
+
+        if (sub && !isSameVapidKey(sub, VAPID_CONFIG.publicKey)) {
+            console.info('[WebPush] Clé VAPID modifiée : renouvellement de la souscription vendeur...');
+            await sub.unsubscribe().catch(() => {});
+            sub = null;
+        }
 
         if (!sub) {
             const applicationServerKey = urlBase64ToUint8Array(VAPID_CONFIG.publicKey);

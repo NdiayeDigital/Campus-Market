@@ -125,8 +125,37 @@ export function assertStrongPassword(password) {
     }
 }
 
+/**
+ * Assainit une URL dynamique destinée à un attribut href/src côté DOM.
+ * Autorise uniquement les chemins relatifs ('/', '#'), https://, ou http:// local.
+ * Rejette javascript:, data:, vbscript: et les schémas protocol-relative ('//').
+ * @param {string|null|undefined} rawUrl
+ * @param {string} [fallback='/']
+ * @returns {string}
+ */
+export function sanitizeSafeUrl(rawUrl, fallback = '/') {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return fallback;
+    if ((clean.startsWith('/') && !clean.startsWith('//')) || clean.startsWith('#')) {
+        return clean;
+    }
+    try {
+        const parsed = new URL(clean);
+        if (parsed.protocol === 'https:') {
+            return parsed.href;
+        }
+        if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) {
+            return parsed.href;
+        }
+    } catch {
+        // URL invalide
+    }
+    return fallback;
+}
+
 export default {
     escapeHTML,
+    sanitizeSafeUrl,
     isUniversityEmail,
     formatSenegalPhone,
     isValidSenegalPhone,

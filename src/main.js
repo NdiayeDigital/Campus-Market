@@ -14,6 +14,9 @@ import { createCheckoutModal } from './components/CheckoutModal.js';
 import { createOrderStatusView, trackRecentOrder } from './components/OrderStatus.js';
 import { createProductDetailModal } from './components/ProductDetailModal.js';
 import { createBottomNav } from './components/BottomNav.js';
+import { createQuickActionsGrid } from './components/QuickActionsGrid.js';
+import { createServicesDrawer } from './components/ServicesDrawer.js';
+import { getCampusService } from './config/navigation.js';
 import { createAnnouncementCarousel } from './components/AnnouncementCarousel.js';
 import { createPartnersSection } from './components/PartnersSection.js';
 import { createSponsoredAnnouncements } from './components/SponsoredAnnouncements.js';
@@ -29,6 +32,7 @@ import { createSellerShowcase } from './components/seller/SellerShowcase.js';
 import { createSellerProfileView } from './components/seller/SellerProfileView.js';
 import { getCurrentSeller, confirmSubscriptionPayment, registerPendingSubscriptionReturn } from './services/seller-service.js';
 import { getCurrentUserSession, LOCAL_USER_CACHE_KEY } from './services/buyer-service.js';
+import { normalizeAmbassadorCode } from './services/ambassador-service.js';
 import { supabase } from './services/supabase.js';
 import { cartStore } from './services/cart-store.js';
 import {
@@ -45,6 +49,7 @@ import { updateSEO, setCatalogSEO, setOrdersSEO, setSellerSEO, resetDefaultSEO }
 import { resolveRoute } from './utils/router.js';
 import { initPwaInstallPrompt } from './utils/pwa-install.js';
 import { initPushNotificationPrompt } from './utils/push-prompt.js';
+import { subscribeSellerToPush, subscribePlatformPush } from './utils/background-notifications.js';
 import logoUrl from './assets/logo.webp';
 
 export { showToast };
@@ -90,11 +95,21 @@ async function initApp() {
     appEl.innerHTML = ''; // Nettoyage initial
 
     const rootWrapper = document.createElement('div');
-    rootWrapper.className = 'min-h-[100dvh] bg-background flex flex-col antialiased text-slate-900 selection:bg-primary selection:text-white overflow-x-hidden w-full';
+    rootWrapper.className = 'min-h-[100dvh] bg-background flex flex-col antialiased text-slate-900 selection:bg-primary selection:text-white overflow-x-clip w-full';
 
     let headerComponent = null;
     let categoryChipsComponent = null;
     let bottomNavComponent = null;
+
+    // Resynchronise automatiquement l'abonnement push existant avec le profil authentifié
+    function syncAuthenticatedPushSubscription(profile) {
+        if (!profile?.id || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        if (profile.role === 'vendeur' || profile.role === 'superadmin') {
+            subscribeSellerToPush(profile.id).catch(() => {});
+        } else {
+            subscribePlatformPush({ role: profile.role || 'acheteur', userId: profile.id }).catch(() => {});
+        }
+    }
 
     // Validation asynchrone continue de la session utilisateur (acheteur, vendeur ou superadmin)
     getCurrentUserSession()
@@ -109,6 +124,7 @@ async function initApp() {
                         localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(sessionData.profile));
                     } catch {}
                 }
+                syncAuthenticatedPushSubscription(sessionData.profile);
             } else {
                 appState.currentUser = null;
             }
@@ -144,6 +160,7 @@ async function initApp() {
                             localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(res.profile));
                         } catch {}
                     }
+                    syncAuthenticatedPushSubscription(res.profile);
                 }
             }).catch(() => {});
         }
@@ -161,6 +178,7 @@ async function initApp() {
                     localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(profile));
                 } catch {}
             }
+            syncAuthenticatedPushSubscription(profile);
             showToast(`Bienvenue ${profile?.prenom || 'sur Campus Market'} !`, 'success');
         },
     });
@@ -270,6 +288,8 @@ async function initApp() {
             if (searchInput) searchInput.value = '';
             if (appState.currentView !== 'catalog') {
                 navigateToView('catalog');
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             }
             await reloadProducts();
         },
@@ -283,6 +303,8 @@ async function initApp() {
             if (searchInput) searchInput.value = '';
             if (appState.currentView !== 'catalog') {
                 navigateToView('catalog');
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             }
             await reloadProducts();
         },
@@ -308,6 +330,23 @@ async function initApp() {
     });
 
     rootWrapper.appendChild(headerComponent);
+
+    const headerSpacer = document.createElement('div');
+    headerSpacer.id = 'header-spacer';
+    headerSpacer.className = 'w-full shrink-0 lg:ml-64 lg:w-[calc(100%-16rem)]';
+    headerSpacer.setAttribute('aria-hidden', 'true');
+    rootWrapper.appendChild(headerSpacer);
+
+    const syncHeaderSpacer = () => {
+        const isHidden = headerComponent.classList.contains('hidden');
+        headerSpacer.style.height = isHidden ? '0px' : `${headerComponent.offsetHeight}px`;
+    };
+    syncHeaderSpacer();
+    if (typeof ResizeObserver !== 'undefined') {
+        const headerResizeObserver = new ResizeObserver(syncHeaderSpacer);
+        headerResizeObserver.observe(headerComponent);
+    }
+
     headerComponent.updateSellerState?.(appState.currentUser);
 
     // 3. Barre de sélection de catégorie (Chips)
@@ -351,7 +390,53 @@ async function initApp() {
         },
     });
 
-    // 4b. Appel à l'action pour les annonces étudiantes (sous le carrousel)
+    // 4b. Hub « Services Campus » (façon MyExpresso) + Tiroir complet + Annonces étudiantes
+    const servicesDrawerController = createServicesDrawer({
+        onSelectService: (service) => handleServiceNavigation(service),
+    });
+
+    function handleServiceNavigation(service) {
+        if (!service) return;
+        if (service.status === 'coming_soon') {
+            servicesDrawerController.showComingSoon(service);
+            return;
+        }
+        if (service.view === 'ambassador') {
+            navigateToView('profile');
+            setTimeout(() => {
+                document.getElementById('ambassador-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 120);
+            return;
+        }
+        if (service.view === 'partners') {
+            if (appState.currentView !== 'catalog') {
+                navigateToView('catalog');
+            }
+            setTimeout(() => {
+                partnersSectionComponent?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            }, 80);
+            return;
+        }
+        if (service.view === 'catalog') {
+            appState.searchQuery = '';
+            appState.currentCategory = 'all';
+            categoryChipsComponent?.setActiveCategory('all');
+            const searchInput = document.getElementById('header-search-input');
+            if (searchInput) searchInput.value = '';
+            if (appState.currentView !== 'catalog') {
+                navigateToView('catalog');
+            }
+            reloadProducts();
+            return;
+        }
+        navigateToView(service.view);
+    }
+
+    const quickActionsGridComponent = createQuickActionsGrid({
+        onSelectService: (service) => handleServiceNavigation(service),
+        onOpenAllServices: () => servicesDrawerController.open(),
+    });
+
     const studentAdCtaBannerComponent = createStudentAdCtaBanner({
         onPostAd: () => navigateToView('student-ad'),
     });
@@ -391,6 +476,8 @@ async function initApp() {
                 if (searchInput) searchInput.value = '';
                 if (appState.currentView !== 'catalog') {
                     navigateToView('catalog');
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
                 reloadProducts();
             } else if (viewName === 'seller') {
@@ -409,6 +496,12 @@ async function initApp() {
                 navigateToView('catalog');
             }
             headerComponent.focusSearch?.();
+        },
+        onOpenServices: () => {
+            servicesDrawerController.open();
+        },
+        onSelectService: (service) => {
+            handleServiceNavigation(service);
         },
     });
     // Ancrage direct au body (évite le piège du containing block sur Safari iOS et garantit un bottom: 0 universel)
@@ -648,6 +741,19 @@ async function initApp() {
                 description: 'Publiez votre affiche ou annonce sur le carrousel 16:9 de Campus Market pour 250 FCFA pendant 5 jours.'
             });
             renderStudentAdView();
+        } else if (viewName === 'housing' || viewName === 'events') {
+            const upcomingService = getCampusService(viewName);
+            navigateToView('catalog');
+            if (upcomingService) {
+                setTimeout(() => servicesDrawerController.showComingSoon(upcomingService), 80);
+            }
+            return;
+        } else if (viewName === 'partners') {
+            navigateToView('catalog');
+            setTimeout(() => {
+                partnersSectionComponent?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            }, 80);
+            return;
         } else {
             mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
             if (headerComponent.setMode) headerComponent.setMode('catalog');
@@ -929,16 +1035,17 @@ async function initApp() {
     function renderCatalogView() {
         mainContentEl.innerHTML = '';
 
-        // 1. Carrousel 16:9 d'Accueil (Panneau d'Annonces, Pubs & Partenaires)
+        // 1. Barre compacte Services Campus (1 ligne) + Carrousel 16:9 compact des partenaires
         if (!appState.searchQuery && appState.currentCategory === 'all') {
+            mainContentEl.appendChild(quickActionsGridComponent);
             mainContentEl.appendChild(sponsoredAnnouncementsComponent);
             mainContentEl.appendChild(announcementCarouselComponent);
-            mainContentEl.appendChild(studentAdCtaBannerComponent);
         }
 
-        // 2. Section Top Shops (Vendeurs populaires certifiés)
+        // Préparation de la section Top Shops (affichée après les premiers produits pour ne pas masquer les offres au premier regard)
+        let topShopsSection = null;
         if (appState.topShops.length > 0 && !appState.searchQuery) {
-            const topShopsSection = document.createElement('section');
+            topShopsSection = document.createElement('section');
             topShopsSection.className = 'flex flex-col gap-3';
             topShopsSection.innerHTML = `
                 <div class="flex items-center justify-between">
@@ -1003,8 +1110,6 @@ async function initApp() {
                     if (id) navigateToView('shop', { sellerId: id });
                 });
             });
-
-            mainContentEl.appendChild(topShopsSection);
         }
 
         // 3. Section Titre des offres
@@ -1105,8 +1210,11 @@ async function initApp() {
             });
             mainContentEl.appendChild(firstGridEl);
 
-            // EN HAUT : SEULE la bande défilante (ticker pur, sans en-tête ni bandeau d'appel)
+            // EN HAUT : Bande défilante partenaires + Top Shops du Campus (après la 1re vague de produits)
             mainContentEl.appendChild(partnersTickerComponent);
+            if (topShopsSection) {
+                mainContentEl.appendChild(topShopsSection);
+            }
 
             // 2ème grille : Reste des produits du catalogue
             const secondGridEl = document.createElement('div');
@@ -1127,7 +1235,10 @@ async function initApp() {
             });
             mainContentEl.appendChild(gridEl);
 
-            // Si catalogue affiché sans recherche ni filtre, afficher le bloc complet tout en bas
+            // Si catalogue affiché sans recherche ni filtre, afficher Top Shops + le bloc complet tout en bas
+            if (topShopsSection) {
+                mainContentEl.appendChild(topShopsSection);
+            }
             if (shouldShowPartners) {
                 mainContentEl.appendChild(partnersSectionComponent);
             }
@@ -1303,6 +1414,20 @@ async function initApp() {
     // Rendu immédiat selon l'URL courante
     checkPaymentReturnFlow();
     handleCurrentRoute();
+
+    // Capture d'un éventuel lien de parrainage ambassadeur (?amb=CODE)
+    try {
+        const ambRefParam = normalizeAmbassadorCode(new URLSearchParams(window.location.search).get('amb') || '');
+        if (ambRefParam) {
+            sessionStorage.setItem('campus_market_amb_ref', ambRefParam);
+            if (!appState.currentUser) {
+                buyerAuthModalController.open({
+                    tab: 'register',
+                    message: 'Vous avez été invité par un ambassadeur Campus Market ! Créez votre compte étudiant (@univ-thies.sn) avec son code déjà pré-rempli.',
+                });
+            }
+        }
+    } catch {}
 
     // Chargement asynchrone progressif des offres & boutiques (découplé pour résilience mobile)
     try {
