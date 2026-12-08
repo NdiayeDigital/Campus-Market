@@ -36,8 +36,11 @@ function ensureVapidConfigured(webpushLib = webpush) {
 }
 
 export function sanitizeBroadcastUrl(rawUrl) {
-    const clean = String(rawUrl || '/').trim();
+    let clean = String(rawUrl || '/').trim();
     if (!clean) return '/';
+    if (clean.startsWith('#')) {
+        clean = `/${clean}`;
+    }
     if (clean.startsWith('/') && !clean.startsWith('//')) {
         return clean;
     }
@@ -68,7 +71,45 @@ export function createAdminBroadcastPushHandler(deps = {}) {
         }
 
         try {
-            const { title, body: messageBody, url = '/', targetAudience = 'all' } = parseJsonBody(req);
+            const parsedBody = parseJsonBody(req);
+            const { action, title, body: messageBody, url = '/', targetAudience = 'all' } = parsedBody;
+
+            // 1. Contrôle stricte SuperAdmin (avant toute lecture ou diffusion)
+            const authRes = await requireAuthenticatedUser(req, {
+                createClientFn,
+                allowedRoles: ['superadmin'],
+                forbiddenMessage: 'Accès refusé. Privilèges Super Administrateur requis.',
+            });
+            if (!authRes.ok) {
+                return res.status(authRes.status).json({ error: authRes.error });
+            }
+
+            // 2. Client serveur privilégié fail-fast (zéro fallback ANON_KEY)
+            const serviceRes = createServiceRoleClient(createClientFn);
+            if (!serviceRes.ok) {
+                return res.status(serviceRes.status).json({ error: serviceRes.error });
+            }
+            const supabaseAdmin = serviceRes.client;
+            void SUPABASE_ANON_KEY;
+
+            // 2.b. Mode lecture sécurisée de l'historique push_broadcasts (contourne les blocages RLS client)
+            if (action === 'list') {
+                const { data: listData, error: listError } = await supabaseAdmin
+                    .from('push_broadcasts')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .limit(30);
+
+                if (listError) {
+                    console.error('[BroadcastPushAPI] Erreur lecture push_broadcasts:', listError.message);
+                    return res.status(500).json({ error: listError.message || 'Impossible de lire push_broadcasts.' });
+                }
+
+                return res.status(200).json({
+                    success: true,
+                    broadcasts: Array.isArray(listData) ? listData : [],
+                });
+            }
 
             const cleanTitle = (title || '').trim();
             const cleanMessage = (messageBody || '').trim();
@@ -89,31 +130,13 @@ export function createAdminBroadcastPushHandler(deps = {}) {
                 });
             }
 
-            // 1. Contrôle stricte SuperAdmin
-            const authRes = await requireAuthenticatedUser(req, {
-                createClientFn,
-                allowedRoles: ['superadmin'],
-                forbiddenMessage: 'Accès refusé. Privilèges Super Administrateur requis.',
-            });
-            if (!authRes.ok) {
-                return res.status(authRes.status).json({ error: authRes.error });
-            }
-
-            // 2. Vérification de la configuration VAPID
+            // 3. Vérification de la configuration VAPID
             if (!ensureVapid()) {
                 console.error('[BroadcastPushAPI] Configuration VAPID incomplète : VAPID_PRIVATE_KEY non configurée.');
                 return res.status(500).json({
                     error: 'Configuration Push serveur incomplète : VAPID_PRIVATE_KEY non renseignée dans les variables d’environnement.',
                 });
             }
-
-            // 3. Client serveur privilégié fail-fast (zéro fallback ANON_KEY)
-            const serviceRes = createServiceRoleClient(createClientFn);
-            if (!serviceRes.ok) {
-                return res.status(serviceRes.status).json({ error: serviceRes.error });
-            }
-            const supabaseAdmin = serviceRes.client;
-            void SUPABASE_ANON_KEY;
 
             // 4. Récupération & Déduplication des abonnements
             const subscriptionsMap = new Map();
@@ -179,41 +202,50 @@ export function createAdminBroadcastPushHandler(deps = {}) {
                     timestamp: Date.now(),
                 });
 
-                await Promise.all(
-                    activeSubscriptions.map(async (sub) => {
-                        const pushConfig = {
-                            endpoint: sub.endpoint,
-                            keys: { p256dh: sub.p256dh, auth: sub.auth },
-                        };
-                        try {
-                            await sendNotificationFn(pushConfig, payload, {
-                                TTL: 60 * 60 * 24,
-                                urgency: 'high',
-                            });
-                            successCount++;
-                        } catch (err) {
-                            failureCount++;
-                            if (err.statusCode === 404 || err.statusCode === 410) {
-                                staleEndpointsToDelete.push({ id: sub.id, sourceTable: sub.sourceTable });
+                const PUSH_BATCH_SIZE = 30;
+                for (let i = 0; i < activeSubscriptions.length; i += PUSH_BATCH_SIZE) {
+                    const batch = activeSubscriptions.slice(i, i + PUSH_BATCH_SIZE);
+                    await Promise.allSettled(
+                        batch.map(async (sub) => {
+                            const pushConfig = {
+                                endpoint: sub.endpoint,
+                                keys: { p256dh: sub.p256dh, auth: sub.auth },
+                            };
+                            try {
+                                await sendNotificationFn(pushConfig, payload, {
+                                    TTL: 60 * 60 * 24,
+                                    urgency: 'high',
+                                });
+                                successCount++;
+                            } catch (err) {
+                                failureCount++;
+                                if (err.statusCode === 404 || err.statusCode === 410) {
+                                    staleEndpointsToDelete.push({ id: sub.id, sourceTable: sub.sourceTable });
+                                }
                             }
-                        }
-                    })
-                );
+                        })
+                    );
+                }
 
                 if (staleEndpointsToDelete.length > 0) {
                     const globalIds = staleEndpointsToDelete.filter((s) => s.sourceTable === 'push_subscriptions').map((s) => s.id);
                     const sellerIds = staleEndpointsToDelete.filter((s) => s.sourceTable === 'seller_push_subscriptions').map((s) => s.id);
 
                     if (globalIds.length > 0) {
-                        await supabaseAdmin.from('push_subscriptions').delete().in('id', globalIds).catch(() => {});
+                        try {
+                            await supabaseAdmin.from('push_subscriptions').delete().in('id', globalIds);
+                        } catch {}
                     }
                     if (sellerIds.length > 0) {
-                        await supabaseAdmin.from('seller_push_subscriptions').delete().in('id', sellerIds).catch(() => {});
+                        try {
+                            await supabaseAdmin.from('seller_push_subscriptions').delete().in('id', sellerIds);
+                        } catch {}
                     }
                 }
             }
 
             let savedBroadcast = null;
+            let historyError = null;
             try {
                 const { data: bData, error: bError } = await supabaseAdmin.from('push_broadcasts').insert({
                         admin_id: authRes.userId,
@@ -228,22 +260,45 @@ export function createAdminBroadcastPushHandler(deps = {}) {
                     .select();
 
                 if (bError) {
-                    console.warn('[BroadcastPushAPI] Erreur insertion push_broadcasts:', bError.message);
+                    historyError = bError.message || 'Erreur insertion push_broadcasts';
+                    console.error('[BroadcastPushAPI] Erreur insertion push_broadcasts:', historyError);
                 } else if (Array.isArray(bData) && bData.length > 0) {
                     savedBroadcast = bData[0];
                 }
             } catch (histErr) {
-                console.warn('[BroadcastPushAPI] Exception push_broadcasts:', histErr.message);
+                historyError = histErr.message || 'Exception insertion push_broadcasts';
+                console.error('[BroadcastPushAPI] Exception push_broadcasts:', historyError);
+            }
+
+            try {
+                await supabaseAdmin.from('audit_logs').insert({
+                    user_id: authRes.userId,
+                    action: 'ADMIN_PUSH_BROADCAST',
+                    entity_type: 'push_broadcasts',
+                    entity_id: String(savedBroadcast?.id || 'broadcast'),
+                    details: {
+                        audience,
+                        total_devices: activeSubscriptions.length,
+                        sent_count: successCount,
+                        failure_count: failureCount,
+                        cleaned_stale_count: staleEndpointsToDelete.length,
+                    },
+                });
+            } catch {
+                // Journalisation non bloquante
             }
 
             const message =
                 activeSubscriptions.length === 0
-                    ? "Alerte enregistrée dans l'historique (aucun appareil actif actuellement sur ce segment)."
+                    ? (savedBroadcast
+                        ? "Alerte enregistrée dans l'historique (aucun appareil actif actuellement sur ce segment)."
+                        : "Aucun appareil actif actuellement sur ce segment.")
                     : undefined;
 
             return res.status(200).json({
                 success: true,
                 broadcast: savedBroadcast,
+                historyError,
                 totalDevices: activeSubscriptions.length,
                 sentCount: successCount,
                 failureCount: failureCount,

@@ -28,6 +28,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
     let currentProduct = null;
     let selectedQuantity = 1;
     let activeImageIndex = 0;
+    let isLightboxOpen = false;
 
     function render() {
         if (!currentProduct) {
@@ -47,6 +48,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         const sellerName = p.seller
             ? `${p.seller.prenom || ''} ${p.seller.nom || ''}`.trim()
             : (p.seller_name || 'Vendeur UIDT');
+        const shopName = p.seller?.shop_name || p.seller_shop_name || '';
 
         const sellerPhone = p.seller?.telephone || p.seller_phone || '';
         const cleanPhone = formatSenegalPhone(sellerPhone);
@@ -77,90 +79,99 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         const rawActiveImage = rawImages[activeImageIndex] || rawImages[0] || '';
 
         modalEl.innerHTML = `
-            <div class="relative w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
+            <div class="relative w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
                 <!-- Poignée tactile mobile (Grab handle) -->
-                <div class="sm:hidden pt-3 pb-1 flex justify-center cursor-pointer" id="detail-grab-handle">
+                <div class="sm:hidden pt-3 pb-1 flex justify-center cursor-pointer shrink-0 bg-white" id="detail-grab-handle">
                     <div class="w-12 h-1.5 bg-slate-300 rounded-full"></div>
                 </div>
 
-                <!-- En-tête / Image principale -->
-                <div class="relative w-full aspect-video sm:aspect-[16/10] bg-slate-100 overflow-hidden shrink-0 group">
-                    ${safeActiveImage 
-                        ? `<img src="${escapeHTML(safeActiveImage)}" ${rawActiveImage && rawActiveImage !== safeActiveImage ? `data-fallback-url="${escapeHTML(rawActiveImage)}"` : ''} alt="${escapeHTML(p.title)}" id="detail-active-image" class="w-full h-full object-cover transition-all duration-300" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.src = '/assets/placeholder.webp'; }">`
-                        : `<div class="w-full h-full flex items-center justify-center bg-primary/5 text-primary text-5xl">
-                             <i class="fa-solid ${escapeHTML(p.icon || 'fa-box')}"></i>
-                           </div>`
-                    }
+                <!-- Boutons flottants Partager & Fermer (toujours accessibles) -->
+                <div class="absolute top-3 right-3 flex items-center gap-2 z-30">
+                    <button id="btn-share-detail" title="Partager ce produit (Lien & WhatsApp)" aria-label="Partager ce produit" class="w-10 h-10 rounded-full bg-slate-900/65 hover:bg-slate-900/85 backdrop-blur-md text-white flex items-center justify-center transition-all shadow-md min-h-[44px] min-w-[44px] cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-share-nodes text-sm"></i>
+                    </button>
+                    <button id="btn-close-detail" aria-label="Fermer" class="w-10 h-10 rounded-full bg-slate-900/65 hover:bg-slate-900/85 backdrop-blur-md text-white flex items-center justify-center transition-all shadow-md min-h-[44px] min-w-[44px] cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
 
-                    <!-- Flèches de navigation (si multi-photos) -->
-                    ${hasMultipleImages ? `
-                        <button type="button" id="btn-prev-photo" aria-label="Photo précédente" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/80 text-white flex items-center justify-center transition-all cursor-pointer z-20 backdrop-blur-xs active:scale-95 shadow-md">
-                            <i class="fa-solid fa-chevron-left text-xs"></i>
-                        </button>
-                        <button type="button" id="btn-next-photo" aria-label="Photo suivante" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/80 text-white flex items-center justify-center transition-all cursor-pointer z-20 backdrop-blur-xs active:scale-95 shadow-md">
-                            <i class="fa-solid fa-chevron-right text-xs"></i>
-                        </button>
-                    ` : ''}
+                <!-- Corps défilable fluide unifié (Galerie + Détails) -->
+                <div class="overflow-y-auto overscroll-contain flex-1 min-h-0 flex flex-col" style="-webkit-overflow-scrolling: touch;">
+                    <!-- En-tête / Image principale non coupée (object-contain) -->
+                    <div class="relative w-full h-72 sm:h-80 max-h-[46vh] bg-slate-100/90 overflow-hidden shrink-0 group flex items-center justify-center">
+                        ${safeActiveImage 
+                            ? `<img src="${escapeHTML(safeActiveImage)}" ${rawActiveImage && rawActiveImage !== safeActiveImage ? `data-fallback-url="${escapeHTML(rawActiveImage)}"` : ''} alt="${escapeHTML(p.title)}" id="detail-active-image" class="w-full h-full object-contain p-2 cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.02]" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.src = '/assets/placeholder.webp'; }">`
+                            : `<div class="w-full h-full flex items-center justify-center bg-primary/5 text-primary text-5xl">
+                                 <i class="fa-solid ${escapeHTML(p.icon || 'fa-box')}"></i>
+                               </div>`
+                        }
 
-                    <!-- Compteur de photos flottant -->
+                        <!-- Flèches de navigation (si multi-photos) -->
+                        ${hasMultipleImages ? `
+                            <button type="button" id="btn-prev-photo" aria-label="Photo précédente" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/80 text-white flex items-center justify-center transition-all cursor-pointer z-20 backdrop-blur-xs active:scale-95 shadow-md">
+                                <i class="fa-solid fa-chevron-left text-xs"></i>
+                            </button>
+                            <button type="button" id="btn-next-photo" aria-label="Photo suivante" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/80 text-white flex items-center justify-center transition-all cursor-pointer z-20 backdrop-blur-xs active:scale-95 shadow-md">
+                                <i class="fa-solid fa-chevron-right text-xs"></i>
+                            </button>
+                        ` : ''}
+
+                        <!-- Compteur de photos flottant -->
+                        ${hasMultipleImages ? `
+                            <div class="absolute top-3 left-3 z-10 bg-slate-900/70 backdrop-blur-xs text-white text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-xs">
+                                <i class="fa-solid fa-camera text-[10px]"></i>
+                                <span>${activeImageIndex + 1} / ${productImages.length}</span>
+                            </div>
+                        ` : ''}
+
+                        <!-- Badges flottants -->
+                        <div class="absolute bottom-3 left-3 flex items-center gap-2 z-10">
+                            ${promoBadge}
+                            ${discountBadge}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
+                                isSuspended
+                                    ? 'bg-red-600 text-white'
+                                    : !isOpen
+                                    ? 'bg-slate-900/85 text-white'
+                                    : isOutOfStock
+                                    ? 'bg-red-600 text-white'
+                                    : 'bg-emerald-600/90 text-white'
+                            }">
+                                ${isSuspended ? 'Boutique suspendue' : !isOpen ? 'Boutique fermée' : isOutOfStock ? 'Rupture' : 'En stock'}
+                            </span>
+                        </div>
+
+                        ${safeActiveImage ? `
+                            <button type="button" id="btn-zoom-photo" aria-label="Agrandir la photo" title="Agrandir la photo" class="absolute bottom-3 right-3 z-10 bg-white/90 hover:bg-white text-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm border border-slate-200/80 cursor-pointer active:scale-95 transition-all">
+                                <i class="fa-solid fa-magnifying-glass-plus text-[11px] text-primary"></i>
+                                <span class="hidden sm:inline">Agrandir</span>
+                            </button>
+                        ` : ''}
+                    </div>
+
+                    <!-- Barre de vignettes miniatures cliquables (si multi-photos) -->
                     ${hasMultipleImages ? `
-                        <div class="absolute top-3 left-3 z-10 bg-slate-900/70 backdrop-blur-xs text-white text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-xs">
-                            <i class="fa-solid fa-camera text-[10px]"></i>
-                            <span>${activeImageIndex + 1} / ${productImages.length}</span>
+                        <div class="flex items-center gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 shrink-0 overflow-x-auto">
+                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 hidden sm:inline">Photos :</span>
+                            ${productImages.map((img, idx) => `
+                                <button 
+                                    type="button" 
+                                    class="btn-detail-thumbnail w-12 h-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer shrink-0 bg-white ${
+                                        idx === activeImageIndex 
+                                            ? 'border-primary ring-2 ring-primary/30 scale-105 shadow-xs' 
+                                            : 'border-slate-200 opacity-65 hover:opacity-100 hover:border-slate-300'
+                                    }"
+                                    data-photo-index="${idx}"
+                                    title="Voir photo ${idx + 1}"
+                                >
+                                    <img src="${escapeHTML(img)}" alt="Miniature ${idx + 1}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.src = '/assets/placeholder.webp'; }">
+                                </button>
+                            `).join('')}
                         </div>
                     ` : ''}
 
-                    <!-- Boutons Partager & Fermer -->
-                    <div class="absolute top-3 right-3 flex items-center gap-2 z-20">
-                        <button id="btn-share-detail" title="Partager ce produit (Lien & WhatsApp)" aria-label="Partager ce produit" class="w-10 h-10 rounded-full bg-slate-900/60 hover:bg-slate-900/80 backdrop-blur-md text-white flex items-center justify-center transition-all shadow-md min-h-[44px] min-w-[44px] cursor-pointer active:scale-95">
-                            <i class="fa-solid fa-share-nodes text-sm"></i>
-                        </button>
-                        <button id="btn-close-detail" class="w-10 h-10 rounded-full bg-slate-900/60 hover:bg-slate-900/80 backdrop-blur-md text-white flex items-center justify-center transition-all shadow-md min-h-[44px] min-w-[44px] cursor-pointer active:scale-95">
-                            <i class="fa-solid fa-xmark text-lg"></i>
-                        </button>
-                    </div>
-
-                    <!-- Badges flottants -->
-                    <div class="absolute bottom-3 left-3 flex items-center gap-2 z-10">
-                        ${promoBadge}
-                        ${discountBadge}
-                        <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
-                            isSuspended
-                                ? 'bg-red-600 text-white'
-                                : !isOpen
-                                ? 'bg-slate-900/85 text-white'
-                                : isOutOfStock
-                                ? 'bg-red-600 text-white'
-                                : 'bg-emerald-600/90 text-white'
-                        }">
-                            ${isSuspended ? 'Boutique suspendue' : !isOpen ? 'Boutique fermée' : isOutOfStock ? 'Rupture' : 'En stock'}
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Barre de vignettes miniatures cliquables (si multi-photos) -->
-                ${hasMultipleImages ? `
-                    <div class="flex items-center gap-2 px-4 py-2 bg-slate-50 border-b border-slate-200/80 shrink-0 overflow-x-auto">
-                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 hidden sm:inline">Photos :</span>
-                        ${productImages.map((img, idx) => `
-                            <button 
-                                type="button" 
-                                class="btn-detail-thumbnail w-12 h-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer shrink-0 ${
-                                    idx === activeImageIndex 
-                                        ? 'border-primary ring-2 ring-primary/30 scale-105 shadow-xs' 
-                                        : 'border-slate-200 opacity-60 hover:opacity-100 hover:border-slate-300'
-                                }"
-                                data-photo-index="${idx}"
-                                title="Voir photo ${idx + 1}"
-                            >
-                                <img src="${escapeHTML(img)}" alt="Miniature ${idx + 1}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.src = '/assets/placeholder.webp'; }">
-                            </button>
-                        `).join('')}
-                    </div>
-                ` : ''}
-
-                <!-- Corps défilable fluide -->
-                <div class="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 min-h-0 flex flex-col gap-4" style="-webkit-overflow-scrolling: touch;">
+                    <!-- Détails du produit -->
+                    <div class="p-4 sm:p-6 flex flex-col gap-4">
                     <!-- Catégorie & Titre -->
                     <div>
                         <span class="text-xs font-bold uppercase tracking-wider text-primary">
@@ -200,7 +211,16 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                             </div>
                             <div class="flex flex-col">
                                 <span class="text-[11px] text-slate-400 block">Vendu par</span>
-                                <span class="font-heading font-bold text-slate-900 text-xs sm:text-sm leading-tight">${escapeHTML(sellerName)}</span>
+                                <span class="font-heading font-bold text-slate-900 text-xs sm:text-sm leading-tight">${escapeHTML(shopName || sellerName)}</span>
+                                ${shopName && sellerName && shopName !== sellerName ? `
+                                    <span class="text-[11px] text-slate-500 leading-tight">${escapeHTML(sellerName)}</span>
+                                ` : ''}
+                                ${sellerPhone ? `
+                                    <span class="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                                        <i class="fa-solid fa-phone text-[10px]"></i>
+                                        <span>${escapeHTML(sellerPhone)}</span>
+                                    </span>
+                                ` : ''}
                                 ${p.seller?.pavillon ? `
                                     <span class="text-[11px] text-slate-600 font-semibold flex items-center gap-1.5 mt-0.5 bg-slate-100/90 border border-slate-200/80 px-2 py-0.5 rounded-lg w-fit">
                                         <i class="fa-solid fa-location-dot text-rose-500 text-[10px]"></i>
@@ -235,6 +255,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                             ` : ''}
                         </div>
                     </div>
+                </div>
                 </div>
 
                 <!-- Barre d'action basse FIXE (Pinned Action Footer avec pb-safe) -->
@@ -273,17 +294,78 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                     </button>
                 </div>
             </div>
+
+            ${isLightboxOpen && safeActiveImage ? `
+                <div id="product-image-lightbox" class="fixed inset-0 z-[90] bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-150">
+                    <button type="button" id="btn-close-lightbox" aria-label="Fermer l'aperçu" class="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer z-20">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                    ${hasMultipleImages ? `
+                        <button type="button" id="btn-lightbox-prev" aria-label="Photo précédente" class="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer z-20">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <button type="button" id="btn-lightbox-next" aria-label="Photo suivante" class="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer z-20">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    ` : ''}
+                    <img src="${escapeHTML(safeActiveImage)}" alt="${escapeHTML(p.title)}" class="max-w-full max-h-[82vh] object-contain rounded-xl shadow-2xl select-none">
+                    <p class="text-xs text-white/80 font-medium mt-3 text-center">${escapeHTML(p.title)}${hasMultipleImages ? ` • ${activeImageIndex + 1} / ${productImages.length}` : ''}</p>
+                </div>
+            ` : ''}
         `;
 
         bindEvents();
     }
 
     function bindEvents() {
+        const rawImages = Array.isArray(currentProduct?.images) && currentProduct.images.length > 0 
+            ? currentProduct.images.filter(Boolean) 
+            : (currentProduct?.image_url ? [currentProduct.image_url] : []);
+        const totalPhotos = rawImages.length;
+
         modalEl.querySelector('#btn-close-detail')?.addEventListener('click', close);
         modalEl.querySelector('#detail-grab-handle')?.addEventListener('click', close);
-        modalEl.addEventListener('click', (e) => {
+        modalEl.onclick = (e) => {
             if (e.target === modalEl) close();
-        });
+        };
+
+        // Ouverture du zoom plein écran (Lightbox)
+        const openLightbox = (e) => {
+            e.stopPropagation();
+            isLightboxOpen = true;
+            render();
+        };
+        modalEl.querySelector('#detail-active-image')?.addEventListener('click', openLightbox);
+        modalEl.querySelector('#btn-zoom-photo')?.addEventListener('click', openLightbox);
+
+        const lightboxEl = modalEl.querySelector('#product-image-lightbox');
+        if (lightboxEl) {
+            lightboxEl.addEventListener('click', (e) => {
+                if (e.target === lightboxEl) {
+                    isLightboxOpen = false;
+                    render();
+                }
+            });
+            modalEl.querySelector('#btn-close-lightbox')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                isLightboxOpen = false;
+                render();
+            });
+            modalEl.querySelector('#btn-lightbox-prev')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (totalPhotos > 1) {
+                    activeImageIndex = (activeImageIndex - 1 + totalPhotos) % totalPhotos;
+                    render();
+                }
+            });
+            modalEl.querySelector('#btn-lightbox-next')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (totalPhotos > 1) {
+                    activeImageIndex = (activeImageIndex + 1) % totalPhotos;
+                    render();
+                }
+            });
+        }
 
         // Navigation multi-photos (vignettes miniatures)
         modalEl.querySelectorAll('.btn-detail-thumbnail').forEach((thumb) => {
@@ -298,11 +380,6 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         });
 
         // Navigation multi-photos (flèches Précédent / Suivant)
-        const rawImages = Array.isArray(currentProduct?.images) && currentProduct.images.length > 0 
-            ? currentProduct.images.filter(Boolean) 
-            : (currentProduct?.image_url ? [currentProduct.image_url] : []);
-        const totalPhotos = rawImages.length;
-
         modalEl.querySelector('#btn-prev-photo')?.addEventListener('click', (e) => {
             e.stopPropagation();
             if (totalPhotos > 1) {
@@ -367,6 +444,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         currentProduct = product;
         selectedQuantity = 1;
         activeImageIndex = 0;
+        isLightboxOpen = false;
         setProductSEO(product);
         render();
         modalEl.classList.remove('opacity-0', 'pointer-events-none');
@@ -374,13 +452,19 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         document.body.style.overflow = 'hidden';
 
         const sellerId = product?.seller_id || product?.seller?.id;
-        if (sellerId && !product?.seller?.telephone && !product?.seller_phone) {
+        if (sellerId && (!product?.seller?.telephone && !product?.seller_phone || !product?.seller?.shop_name)) {
             fetchAuthenticatedSellerContact(sellerId).then((contact) => {
-                if (contact?.telephone && currentProduct === product) {
+                if (contact && currentProduct === product) {
                     currentProduct = {
                         ...product,
-                        seller_phone: contact.telephone,
-                        seller: { ...(product.seller || {}), telephone: contact.telephone },
+                        seller_phone: contact.telephone || product.seller_phone || '',
+                        seller_shop_name: contact.shop_name || product.seller_shop_name || '',
+                        seller: {
+                            ...(product.seller || {}),
+                            telephone: contact.telephone || product.seller?.telephone || '',
+                            shop_name: contact.shop_name || product.seller?.shop_name || '',
+                            pavillon: contact.pavillon || product.seller?.pavillon || '',
+                        },
                     };
                     render();
                 }
@@ -393,6 +477,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         modalEl.classList.add('opacity-0', 'pointer-events-none');
         document.body.style.overflow = '';
         currentProduct = null;
+        isLightboxOpen = false;
         resetDefaultSEO();
         if (typeof onClose === 'function') {
             onClose();

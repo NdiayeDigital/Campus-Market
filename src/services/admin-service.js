@@ -812,7 +812,7 @@ export async function suspendSeller(sellerId, suspend = true) {
     // 🔒 Règle de protection mutuelle : Impossible de suspendre un SuperAdmin
     const { data: targetProf } = await supabase
         .from('profiles')
-        .select('role')
+        .select('role, shop_name')
         .eq('id', sellerId)
         .maybeSingle();
 
@@ -820,8 +820,16 @@ export async function suspendSeller(sellerId, suspend = true) {
         throw new Error('Action non autorisée : Les comptes SuperAdmin sont protégés et ne peuvent pas être suspendus.');
     }
 
-    const targetRole = suspend ? 'vendeur_desactive' : 'vendeur';
-    const isOpen = !suspend;
+    const isSellerAccount =
+        targetProf?.role === 'vendeur' ||
+        targetProf?.role === 'vendeur_desactive' ||
+        targetProf?.role === 'vendeur_pending' ||
+        Boolean(targetProf?.shop_name);
+
+    const targetRole = suspend
+        ? (isSellerAccount ? 'vendeur_desactive' : 'suspendu')
+        : (isSellerAccount ? 'vendeur' : 'acheteur');
+    const isOpen = suspend ? false : isSellerAccount;
 
     // Synchronisation immédiate du cache local (résilience hors-ligne / avant migration)
     setSuspendedSellerInCache(sellerId, suspend);
@@ -834,7 +842,7 @@ export async function suspendSeller(sellerId, suspend = true) {
     if (!rpcErr && rpcData) {
         return rpcData;
     }
-    if (rpcErr && !isRpcMissingError(rpcErr)) {
+    if (rpcErr && !isRpcMissingError(rpcErr) && !String(rpcErr.message || '').toLowerCase().includes('check constraint')) {
         throw new Error(`Échec de mise à jour du statut: ${rpcErr.message}`);
     }
 
@@ -874,7 +882,7 @@ export async function suspendSeller(sellerId, suspend = true) {
     // 3. Repli avec is_open seul si la contrainte check bloque le rôle
     const { data, error } = await supabase
         .from('profiles')
-        .update({ is_open: isOpen })
+        .update({ is_open: isOpen, is_suspended: Boolean(suspend) })
         .eq('id', sellerId)
         .select();
 
@@ -1887,7 +1895,10 @@ export async function uploadAdminMedia(file, folder = 'carousel') {
 export async function broadcastPushNotification({ title, body, url = '/', targetAudience = 'all' } = {}) {
     const cleanTitle = (title || '').trim();
     const cleanBody = (body || '').trim();
-    const cleanUrl = (url || '/').trim();
+    let cleanUrl = (url || '/').trim() || '/';
+    if (cleanUrl.startsWith('#')) {
+        cleanUrl = `/${cleanUrl}`;
+    }
 
     if (!cleanTitle || cleanTitle.length < 3 || cleanTitle.length > 80) {
         throw new Error('Le titre est obligatoire (entre 3 et 80 caractères).');
@@ -1934,6 +1945,9 @@ export async function broadcastPushNotification({ title, body, url = '/', target
 
         if (fallbackBroadcast) {
             result.broadcast = fallbackBroadcast;
+            result.historyError = null;
+        } else if (!result.historyError) {
+            result.historyError = 'Enregistrement dans push_broadcasts impossible (vérifiez la migration SQL et les droits RLS).';
         }
     }
 
@@ -1983,10 +1997,46 @@ export async function recordPushBroadcastDirectly({
 
 /**
  * Récupère l'historique des campagnes push diffusées par le SuperAdmin.
+ * @param {Object} [options]
+ * @param {boolean} [options.throwOnError=false] - Lève une erreur explicite en cas d'échec RLS ou table manquante
  * @returns {Promise<Array>}
  */
-export async function fetchPushBroadcasts() {
+export async function fetchPushBroadcasts({ throwOnError = false } = {}) {
     try {
+        const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: null }));
+        const accessToken = sessionData?.session?.access_token;
+
+        if (accessToken && typeof fetch === 'function') {
+            try {
+                const response = await fetch('/api/admin-broadcast-push', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${accessToken}`,
+                    },
+                    body: JSON.stringify({ action: 'list' }),
+                });
+
+                const payload = await response.json().catch(() => ({}));
+                if (response.ok && Array.isArray(payload.broadcasts)) {
+                    return payload.broadcasts;
+                }
+
+                // Erreur serveur explicite (ex. table absente ou config manquante)
+                if (response.status >= 500 && payload?.error) {
+                    if (throwOnError) {
+                        throw new Error(payload.error);
+                    }
+                    return [];
+                }
+            } catch (apiErr) {
+                // En dev local sans serveur /api/* (ex: vite seul), on poursuit sur le repli Supabase direct
+                if (throwOnError && apiErr?.message && !/fetch|network|json/i.test(apiErr.message)) {
+                    throw apiErr;
+                }
+            }
+        }
+
         const { data, error } = await supabase
             .from('push_broadcasts')
             .select('*')
@@ -1995,10 +2045,14 @@ export async function fetchPushBroadcasts() {
 
         if (error) {
             console.warn('[AdminService] push_broadcasts non disponible ou non migré:', error.message);
+            if (throwOnError) {
+                throw new Error(error.message || 'Impossible de lire la table push_broadcasts.');
+            }
             return [];
         }
         return data || [];
-    } catch {
+    } catch (err) {
+        if (throwOnError) throw err;
         return [];
     }
 }
@@ -2244,6 +2298,71 @@ export async function fetchSuperAdminLeaderboard() {
     }
 }
 
+/**
+ * Crée un nouveau compte utilisateur (acheteur ou vendeur) via l'endpoint sécurisé SuperAdmin.
+ * @param {Object} payload
+ * @returns {Promise<{ success: boolean, profile: Object, temporaryPassword?: string|null }>}
+ */
+export async function adminCreateAccount(payload = {}) {
+    if (!payload || typeof payload !== 'object') {
+        throw new Error('Données de création de compte invalides.');
+    }
+    if (payload.role === 'superadmin') {
+        throw new Error("Action interdite : la nomination au rôle SuperAdmin s'effectue exclusivement depuis le SQL Editor.");
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) {
+        throw new Error('Session SuperAdmin expirée. Veuillez vous reconnecter.');
+    }
+
+    const response = await fetch('/api/admin-create-account', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+    });
+
+    let result = null;
+    try {
+        result = await response.json();
+    } catch {
+        result = null;
+    }
+
+    if (!response.ok || !result?.success) {
+        throw new Error(result?.error || 'Impossible de créer le compte utilisateur.');
+    }
+
+    return result;
+}
+
+/**
+ * Récupère les statistiques de visites journalières pour le dashboard SuperAdmin.
+ * @param {number} [days=7]
+ * @returns {Promise<{ today_visits: number, today_unique: number, yesterday_visits: number, last_7_days_visits: number, history: Array<Object> }>}
+ */
+export async function fetchAdminDailyVisits(days = 7) {
+    try {
+        const { data, error } = await supabase.rpc('admin_get_daily_visits', { p_days: days });
+        if (error || !data) {
+            return { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
+        }
+        return {
+            today_visits: Number(data.today_visits || 0),
+            today_unique: Number(data.today_unique || 0),
+            yesterday_visits: Number(data.yesterday_visits || 0),
+            last_7_days_visits: Number(data.last_7_days_visits || 0),
+            history: Array.isArray(data.history) ? data.history : [],
+        };
+    } catch {
+        return { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
+    }
+}
+
 export default {
     ensureAdminSellerProfile,
     verifyAdminRole,
@@ -2269,6 +2388,8 @@ export default {
     grantSellerTrialExtension,
     manuallyActivateSubscription,
     adminResetSellerPassword,
+    adminCreateAccount,
+    fetchAdminDailyVisits,
     fetchPendingSubscriptionPayments,
     approveSubscriptionPayment,
     rejectSubscriptionPayment,

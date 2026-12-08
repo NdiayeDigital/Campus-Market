@@ -2,9 +2,8 @@
  * Service de gestion des commandes Campus Market.
  *
  * RÈGLE MÉTIER & SÉCURITÉ :
- * L'inscription / connexion étudiante (@univ-thies.sn) est obligatoire pour passer commande.
- * Chaque commande est obligatoirement rattachée à l'identifiant authentifié (`buyer_id = auth.uid()`),
- * conformément aux politiques RLS Supabase.
+ * Le compte acheteur est facultatif : un étudiant peut commander sans compte (invité, `buyer_id = null`)
+ * ou avec son compte connecté (`buyer_id = auth.uid()`), conformément aux politiques RLS Supabase.
  */
 
 import { supabase } from './supabase.js';
@@ -82,13 +81,10 @@ export async function syncPendingOrders() {
     try {
         const { data: authData } = await supabase.auth.getUser();
         const userId = authData?.user?.id || null;
-        if (!userId) {
-            return { syncedCount: 0, error: 'Authentification requise pour synchroniser les commandes.' };
-        }
 
         const sanitizedPending = pending.map((ord) => ({
             ...ord,
-            buyer_id: userId,
+            buyer_id: userId || null,
         }));
 
         const { error } = await supabase.from('orders').insert(sanitizedPending);
@@ -212,22 +208,16 @@ export async function createOrder({
 
     const reference = generateOrderReference();
 
-    // Vérification obligatoire de la session acheteur (@univ-thies.sn)
+    // Rattachement optionnel à la session acheteur si connecté (null pour un achat invité sans compte)
     let buyerId = null;
     try {
         const { data: authData } = await supabase.auth.getUser();
-            if (authData?.user?.id) {
-                buyerId = authData.user.id;
-            }
-        } catch {
-            buyerId = null;
+        if (authData?.user?.id) {
+            buyerId = authData.user.id;
         }
-
-        if (!buyerId) {
-            const authErr = new Error('Veuillez créer un compte ou vous connecter avec votre email @univ-thies.sn pour passer commande.');
-            authErr.code = 'AUTH_REQUIRED';
-            throw authErr;
-        }
+    } catch {
+        buyerId = null;
+    }
 
         // 1. Vérification et rattachement dynamique de seller_id pour chaque article du panier
         for (const item of items) {
@@ -367,26 +357,47 @@ export async function createOrder({
                             deliveryLocation,
                             orderReference: reference,
                         }),
-                    }).catch((pushErr) => {
-                        console.warn('[OrderService] Push non-bloquant:', pushErr);
                     })
+                        .then(async (res) => {
+                            if (!res.ok) {
+                                const errText = await res.text().catch(() => '');
+                                console.warn(`[OrderService] /api/send-order-push HTTP ${res.status}:`, errText);
+                                return;
+                            }
+                            const data = await res.json().catch(() => null);
+                            if (data && data.sentCount === 0 && !data.deduplicated) {
+                                console.warn('[OrderService] Notification push non délivrée au vendeur:', data.message || 'aucun appareil abonné');
+                            }
+                        })
+                        .catch((pushErr) => {
+                            console.warn('[OrderService] Push non-bloquant:', pushErr);
+                        })
                 );
 
-                // Attente courte bornée (800ms max) pour laisser le temps au navigateur mobile d'initier la requête
+                // Attente courte bornée (1500ms max) pour laisser le temps au navigateur mobile d'initier la requête
                 await Promise.race([
                     Promise.allSettled(pushPromises),
-                    new Promise((resolve) => setTimeout(resolve, 800)),
+                    new Promise((resolve) => setTimeout(resolve, 1500)),
                 ]);
             } catch {
                 // Envoi push non bloquant
             }
 
             const firstItem = items[0] || {};
-            const sellerName = firstItem.seller_name || (firstItem.seller ? `${firstItem.seller.prenom} ${firstItem.seller.nom}`.trim() : 'Vendeur UIDT');
-            const sellerPhone = firstItem.seller_phone || firstItem.seller?.telephone || '';
-            const sellerPavillon = firstItem.seller_pavillon || firstItem.seller?.pavillon || '';
+            const firstSellerId = firstItem.seller_id || firstItem.seller?.id || firstItem.sellerId;
+            let sellerContact = null;
+            if (firstSellerId && (!firstItem.seller_phone && !firstItem.seller?.telephone)) {
+                sellerContact = await fetchAuthenticatedSellerContact(firstSellerId);
+            }
+
+            const sellerName =
+                firstItem.seller_name ||
+                (sellerContact ? `${sellerContact.prenom || ''} ${sellerContact.nom || ''}`.trim() : '') ||
+                (firstItem.seller ? `${firstItem.seller.prenom || ''} ${firstItem.seller.nom || ''}`.trim() : 'Vendeur UIDT');
+            const sellerPhone = firstItem.seller_phone || firstItem.seller?.telephone || sellerContact?.telephone || '';
+            const sellerPavillon = firstItem.seller_pavillon || firstItem.seller?.pavillon || sellerContact?.pavillon || '';
             const sellerChambre = firstItem.seller_chambre || firstItem.seller?.chambre || '';
-            const sellerShopName = firstItem.seller_shop_name || firstItem.seller?.shop_name || '';
+            const sellerShopName = firstItem.seller_shop_name || firstItem.seller?.shop_name || sellerContact?.shop_name || '';
 
             return {
                 success: true,

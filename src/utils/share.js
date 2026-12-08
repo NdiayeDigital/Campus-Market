@@ -122,9 +122,39 @@ export async function shareProduct(product, onShowToast = showToast) {
     });
 }
 
+/**
+ * Génère le lien de parrainage public d'un ambassadeur Campus Market.
+ * @param {string} code - Code ambassadeur (ex: AMB-KADIA27)
+ * @returns {string} URL complète avec paramètre ?amb=
+ */
+export function getAmbassadorReferralUrl(code = '') {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const origin =
+        typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+            ? window.location.origin
+            : 'https://campusmarket-uidt.com';
+    return cleanCode ? `${origin}/?amb=${encodeURIComponent(cleanCode)}` : origin;
+}
+
+/**
+ * Génère le lien de partage WhatsApp d'un ambassadeur avec son lien de parrainage.
+ * @param {string} code - Code ambassadeur
+ * @returns {string} URL WhatsApp wa.me pré-remplie
+ */
+export function getAmbassadorWhatsAppShareUrl(code = '') {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const referralUrl = getAmbassadorReferralUrl(cleanCode);
+    const text = cleanCode
+        ? `Rejoins Campus Market UIDT (la marketplace des étudiants de l'UIDT) avec mon code ambassadeur ${cleanCode} ! Inscris-toi ici :`
+        : `Rejoins Campus Market UIDT (la marketplace des étudiants de l'UIDT) ! Inscris-toi ici :`;
+    return getWhatsAppShareUrl({ text, url: referralUrl });
+}
+
 export default {
     shareLink,
     getWhatsAppShareUrl,
+    getAmbassadorReferralUrl,
+    getAmbassadorWhatsAppShareUrl,
     shareSellerShop,
     shareProduct,
 };

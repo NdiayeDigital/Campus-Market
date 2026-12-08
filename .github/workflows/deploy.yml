@@ -14,10 +14,10 @@ jobs:
       - name: Récupérer le code source
         uses: actions/checkout@v4
 
-      - name: Configuration de l'environnement Node.js (v20)
+      - name: Configuration de l'environnement Node.js (v22)
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Installer les dépendances du projet

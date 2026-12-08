@@ -1,84 +1,57 @@
 # 🛒 Campus Market UIDT — La Marketplace des Étudiants
 
-[![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Vite](https://img.shields.io/badge/Vite-6.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_15-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
+[![Vercel](https://img.shields.io/badge/Vercel-Serverless_API-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
 [![PWA](https://img.shields.io/badge/PWA-Installable_Offline-FF9800?style=for-the-badge&logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps/)
-[![Tests](https://img.shields.io/badge/Tests-100%25_Passing-brightgreen?style=for-the-badge&logo=node.js&logoColor=white)]()
 
-Application web progressive (PWA) e-commerce conçue sur mesure pour la communauté de l'**Université Iba Der Thiam de Thiès (UIDT)**. 
-**Campus Market** révolutionne le commerce étudiant en introduisant la **livraison Pavillon-à-Pavillon**, un tunnel d'achat instantané sans compte obligatoire, un récepteur de commandes vendeur en temps réel avec alertes sonores et une console d'administration sécurisée.
+Application web progressive (PWA) e-commerce conçue sur mesure pour la communauté de l'**Université Iba Der Thiam de Thiès (UIDT)** (`campusmarket-uidt.com`).  
+**Campus Market** facilite le commerce étudiant sur le campus grâce à la **livraison Pavillon-à-Pavillon**, un tunnel de commande rapide, des notifications Web Push natives (commandes et diffusions), le paiement mobile **SasPay** (Wave / Orange Money) et une console SuperAdmin sécurisée.
 
 ---
 
 ## 📑 Sommaire
-1. [🔐 Comptes de Test & Démo](#-comptes-de-test--démo)
-2. [✨ Fonctionnalités Clés](#-fonctionnalités-clés)
+1. [✨ Fonctionnalités Clés](#-fonctionnalités-clés)
    - [🎓 Espace Étudiant (Acheteur)](#-espace-étudiant-acheteur)
    - [🏪 Espace Vendeur (Marchand UIDT)](#-espace-vendeur-marchand-uidt)
-   - [🛡️ Espace SuperAdmin (Console Secrète `/#admin`)](#-espace-superadmin-console-secrète-admin)
-3. [🏛️ Architecture & Organisation du Code](#-architecture--organisation-du-code)
-4. [🛡️ Sécurité & Base de Données (PostgreSQL / Supabase)](#-sécurité--base-de-données-postgresql--supabase)
-5. [🚀 Installation & Démarrage Local](#-installation--démarrage-local)
-6. [📦 Déploiement en Production (Vercel & Supabase)](#-déploiement-en-production-vercel--supabase)
-
----
-
-## 🔐 Comptes de Test & Démo
-
-| Rôle | Identifiant / Email | Mot de passe | Accès Direct | Fonctionnalités Clés |
-| :--- | :--- | :--- | :--- | :--- |
-| 🛡️ **SuperAdmin** | `admin-staging@univ-thies.sn` | *Généré via `npm run staging:local:seed`* | [/#admin](file:///home/mass/Documents/docs/projets/Campus-Market/#admin) *(Route secrète)* | KPI financiers réels, modération produits, arbitrage de litiges, gestion des lieux de livraison |
-| 🏪 **Vendeur Actif** | `vendeur-demo@univ-thies.sn` | *Compte créé en Staging Docker local* | Menu Header ou `/#seller` | Alertes sonores temps réel, gestion & édition de produits, statut de commande |
-| ⏳ **Vendeur En Attente** | `candidat-demo@univ-thies.sn` | *Compte créé en Staging Docker local* | `/#seller` | Compte candidat en attente d'approbation par le SuperAdmin |
-| 🎓 **Acheteur Étudiant** | *Aucun compte requis* | *Accès direct* | `/` | Achat direct sans compte, suivi `#CMD-XXXX`, WhatsApp vendeur, avis 1-5 étoiles |
+   - [🛡️ Espace SuperAdmin (`/#admin`)](#-espace-superadmin-admin)
+2. [🏛️ Architecture & Organisation du Code](#-architecture--organisation-du-code)
+3. [🛡️ Sécurité & Base de Données (PostgreSQL / Supabase)](#-sécurité--base-de-données-postgresql--supabase)
+4. [🚀 Installation & Démarrage Local](#-installation--démarrage-local)
+5. [📦 Déploiement en Production (Vercel & Supabase)](#-déploiement-en-production-vercel--supabase)
 
 ---
 
 ## ✨ Fonctionnalités Clés
 
 ### 🎓 Espace Étudiant (Acheteur)
-* **Zéro Friction (Sans Compte Obligatoire) :** Tout étudiant peut passer commande immédiatement sans mot de passe ni vérification d'email : son prénom, nom, téléphone, pavillon et numéro de chambre suffisent.
-* **Fiche Produit Immersive ([ProductDetailModal.js](file:///home/mass/Documents/docs/projets/Campus-Market/src/components/ProductDetailModal.js)) :** Vue détaillée au clic sur un article (photo grand format, description complète, disponibilité de la boutique marchande, sélecteur de quantité).
-* **Recherche Prédictive Tolérante aux Fautes :** Algorithme de distance de **Levenshtein** intégré pour trouver les articles même en cas de fautes de frappe (*ex : "thieb" trouve "Thiéboudienne"*).
-* **Tunnel de Commande en 3 Étapes ([CheckoutModal.js](file:///home/mass/Documents/docs/projets/Campus-Market/src/components/CheckoutModal.js)) :**
-  - Sélection dynamique des pavillons et sites UIDT alimentée par l'administration.
-  - Avertissement automatique en cas de panier multi-vendeurs.
-  - Consignes claires pour les règlements **Wave**, **Orange Money** et **Espèces à la livraison**.
-* **Suivi de Commande Réactif & Sécurisé ([OrderStatus.js](file:///home/mass/Documents/docs/projets/Campus-Market/src/components/OrderStatus.js)) :**
-  - Recherche sécurisée par référence unique (`#CMD-XXXXXX`) et numéro de téléphone via RPC PostgreSQL.
-  - Boutons d'action immédiate : **Appel direct** et **Discussion WhatsApp** pré-remplie avec le vrai numéro du vendeur.
-  - **Annulation autonome :** L'étudiant peut annuler sa commande tant qu'elle est en attente (`pending`).
-  - **Avis & Notation Vendeur :** Dès livraison effectuée (`delivered`), un formulaire 1 à 5 étoiles (⭐) avec commentaire permet d'évaluer le vendeur et d'alimenter le classement *Top Shops*.
-* **Mode Hors-Ligne & PWA :** Les commandes passées en zone blanche ou sans réseau sont enregistrées localement et synchronisées automatiquement dès le retour de la connexion.
+* **Catalogue Complet & Équitable :** Affichage sans coupure arbitraire avec entrelacement Round-Robin par vendeur (`interleaveProductsBySeller`) et filtres par catégories.
+* **Recherche Prédictive Tolérante aux Fautes :** Algorithme de distance de **Levenshtein** pour retrouver les articles malgré les fautes de frappe.
+* **Fiche Produit & Variantes ([ProductDetailModal.js](src/components/ProductDetailModal.js)) :** Galerie multi-photos, variantes produit, disponibilité boutique et avis vérifiés.
+* **Tunnel de Commande en 3 Étapes ([CheckoutModal.js](src/components/CheckoutModal.js)) :** Sélection dynamique des pavillons et sites UIDT, panier multi-vendeurs, règlement Wave / Orange Money / Espèces.
+* **Suivi de Commande & Mode Hors-Ligne ([OrderStatus.js](src/components/OrderStatus.js)) :** Suivi sécurisé (`#CMD-XXXXXX`) via RPC PostgreSQL `track_order_secure`, contact WhatsApp vendeur, annulation autonome (`pending`) et avis 1–5 étoiles après livraison.
+* **Annonces Étudiantes & Partenaires :** Carrousel 16:9 ([AnnouncementCarousel.js](src/components/AnnouncementCarousel.js)), publication d'annonces étudiantes ([StudentAdView.js](src/components/StudentAdView.js)) et section **Nos Partenaires** ([PartnersSection.js](src/components/PartnersSection.js)).
 
 ---
 
 ### 🏪 Espace Vendeur (Marchand UIDT)
-* **Contrôle d'Identité Strict :** Inscription réservée aux membres de l'université disposant d'un email institutionnel officiel (`@univ-thies.sn`). Statut initial : `vendeur_pending`.
-* **Réception de Commandes en Temps Réel :** Abonnement WebSocket (Supabase Realtime) déclenchant une **alerte audio** et une mise à jour instantanée du tableau de bord sans rechargement.
-* **Cycle de Vie de Commande Réaliste :** Statuts `pending` ➔ `confirmed` ➔ `shipped` ➔ `delivered` (ou `cancelled`).
-* **Gestion Complète du Catalogue ([ProductManager.js](file:///home/mass/Documents/docs/projets/Campus-Market/src/components/seller/ProductManager.js)) :**
-  - **Ajout d'article :** Titre, prix en FCFA, stock, catégorie, description et photo.
-  - **Compression d'image côté client :** Canvas HTML5 automatique pour réduire les photos haute résolution en JPEG ultra-léger (< 150 Ko) avant upload.
-  - **Édition d'article :** Modal complet pour modifier le prix, réapprovisionner le stock, changer la photo ou ajuster la description en un instant.
-* **Bascule de Disponibilité :** Interrupteur instantané pour indiquer aux acheteurs si la boutique est *Ouverte* ou *Fermée*.
+* **Contrôle d'Identité Institutionnel :** Inscription et profil unifié (`@univ-thies.sn`, téléphone sénégalais validé).
+* **Réception de Commandes en Direct :** Abonnement Supabase Realtime + notifications Web Push natives (`/api/send-order-push`) même écran verrouillé.
+* **Gestion du Catalogue ([ProductManager.js](src/components/seller/ProductManager.js)) :** Jusqu'à 3 photos compressées côté client (WebP/JPEG) vers **Cloudflare R2** (`/api/get-r2-upload-url`) avec repli Supabase Storage.
+* **Abonnements & Quotas ([subscription.js](src/config/subscription.js)) :** Formules *Découverte*, *Pack Pro* et *Pack Business* (Sargal Vendeur), paiement **SasPay** (`/api/create-subscription-checkout`, `/api/verify-payment`, `/api/webhook-saspay`).
+* **Classement Vendeurs & Programme Ambassadeurs :** Vue classement intégrée ([SellerLeaderboardView.js](src/components/seller/SellerLeaderboardView.js)) et suivi des parrainages (`ambassador-service.js`).
 
 ---
 
-### 🛡️ Espace SuperAdmin (Console Secrète `/#admin`)
-* **Accès Discret Exclusif :** L'interface d'administration est **invisible sur le site public** (aucun bouton dans le header ni le footer). L'accès se fait exclusivement en saisissant l'ancre `/#admin` dans l'URL.
-* **Nettoyage Automatique d'URL :** Dès la déconnexion ou fermeture du panneau, le hash `#admin` est automatiquement retiré de la barre d'adresse (`history.replaceState`).
-* **Métriques Financières Réelles :**
-  - Chiffre d'affaires réel calculé uniquement sur les commandes livrées (`delivered`).
-  - Nombre réel de boutiques certifiées, candidatures en attente et total des transactions.
-* **Validation & Modération des Marchands :** Approbation (`vendeur`), rejet ou suspension temporaire de boutiques.
-* **Gestion Dynamique des Lieux de Livraison :**
-  - Ajout direct de pavillons et sites d'enseignement (ex : *Site ENSA*, *IUT*, *Pavillon D*).
-  - Activation / désactivation en un clic (pour fermer un pavillon pendant les congés).
-  - Répercussion immédiate dans le sélecteur de commande des étudiants.
-* **Arbitrage des Litiges de Commandes :** Modification forcée du statut de n'importe quelle commande en cas de conflit acheteur / marchand.
-* **Modération du Catalogue :** Moteur de recherche et suppression définitive de produits inappropriés.
+### 🛡️ Espace SuperAdmin (`/#admin`)
+* **Console d'Administration ([SuperAdminDashboard.js](src/components/admin/SuperAdminDashboard.js)) :**
+  * Métriques financières, visites quotidiennes, classement vendeurs, validation des annonces et gestion des ambassadeurs.
+  * Validation, suspension et gestion des comptes (`api/admin-create-account.js`, `api/admin-reset-password.js`) avec **immunité mutuelle entre SuperAdmins**.
+  * Gestion dynamique des lieux de livraison, carrousels 16:9 et partenaires.
+* **Studio de Diffusion Web Push (`Diffusions Push`) :**
+  * Aperçu mobile en direct, ciblage par audience (`all`, `sellers`, `buyers`), raccourcis de redirection et sélecteur dynamique (boutique, partenaire, produit).
+  * Envoi par lots via `/api/admin-broadcast-push` (VAPID), persistance et lecture serveur sécurisée dans `push_broadcasts` + synchronisation Realtime et journalisation dans `audit_logs`.
 
 ---
 
@@ -87,162 +60,129 @@ Application web progressive (PWA) e-commerce conçue sur mesure pour la communau
 ```mermaid
 graph TD
     Client["Client Web / Mobile (PWA)"]
-    SW["Service Worker (Cache Offline)"]
-    Vite["Vite Build SPA (ES Modules)"]
-    
-    subgraph Services Métier
+    SW["Service Worker (public/sw.js)"]
+    Vite["Vite 6 SPA (ES Modules)"]
+
+    subgraph Services Frontend
         CS["catalog-service.js"]
         OS["order-service.js"]
         SS["seller-service.js"]
+        BS["buyer-service.js"]
         AS["admin-service.js"]
-        Cart["cart-store.js (Pub/Sub)"]
+        AM["ambassador-service.js"]
     end
-    
+
+    subgraph Serverless API Vercel
+        PushAPI["/api/admin-broadcast-push & /api/send-order-push"]
+        PayAPI["/api/create-subscription-checkout, verify-payment, webhook-saspay"]
+        AdminAPI["/api/admin-create-account & admin-reset-password"]
+        R2API["/api/get-r2-upload-url (Cloudflare R2)"]
+    end
+
     subgraph Backend Supabase
         Auth["Supabase Auth (@univ-thies.sn)"]
-        PG["PostgreSQL 15 (RLS Stricte)"]
-        RPC["RPC track_order_secure"]
-        RT["Realtime Channel (Commandes)"]
-        Storage["Storage Buckets (product-images)"]
+        PG["PostgreSQL (RLS Stricte + audit_logs)"]
+        RPC["RPC SECURITY DEFINER"]
+        RT["Realtime (orders, seller_payments, push_broadcasts)"]
     end
 
     Client --> SW
     Client --> Vite
-    Vite --> Services Métier
-    Services Métier --> Auth
-    Services Métier --> PG
-    Services Métier --> RPC
-    Services Métier --> RT
-    Services Métier --> Storage
+    Vite --> Services Frontend
+    Services Frontend --> Auth
+    Services Frontend --> PG
+    Services Frontend --> RPC
+    Services Frontend --> RT
+    Services Frontend --> Serverless API Vercel
+    Serverless API Vercel --> PG
 ```
 
-### 📁 Arborescence du Projet
+### 📁 Arborescence Principale
 
 ```
 Campus-Market/
-├── database/
-│   ├── schema_final.sql              # Schéma complet de référence PostgreSQL
-│   ├── migration_production_v2.sql   # Migration de consolidation production
-│   └── patch_production_final.sql    # Patch autonome des fonctions & lieux
-├── public/
-│   ├── manifest.json                 # Manifest PWA installable
-│   └── sw.js                         # Service Worker de mise en cache offline
+├── api/                              # Endpoints Serverless Vercel (Node.js)
+│   ├── _lib/supabase-auth.js         # Vérification Bearer JWT + fail-fast service_role
+│   ├── admin-broadcast-push.js       # Diffusion Web Push & historique push_broadcasts
+│   ├── admin-create-account.js       # Création de compte par SuperAdmin + audit_logs
+│   ├── admin-reset-password.js       # Reset mot de passe aléatoire + audit_logs
+│   ├── create-subscription-checkout.js
+│   ├── get-r2-upload-url.js          # URLs pré-signées Cloudflare R2 (anti-XSS SVG)
+│   ├── send-order-push.js            # Push commande vendeur (anti-rejeu 5 min)
+│   ├── verify-payment.js             # Vérification paiement SasPay
+│   └── webhook-saspay.js             # Webhook HMAC SHA-256 SasPay + idempotence
+├── database/                         # Schéma & migrations SQL additives (voir database/README.md)
+├── public/                           # manifest.json, sw.js, assets statiques, sitemap
+├── scripts/
+│   ├── verify-no-secrets.js          # Scan anti-secrets exécuté en CI
+│   ├── backup-db.js                  # Sauvegarde JSON de la base (ignorée par Git)
+│   └── create-superadmin.js          # Création CLI locale de SuperAdmin
 ├── src/
-│   ├── assets/                       # Logo et ressources graphiques optimisées
-│   ├── components/
-│   │   ├── admin/
-│   │   │   └── SuperAdminDashboard.js# Panneau de contrôle central UIDT
-│   │   ├── seller/
-│   │   │   ├── ProductManager.js     # Ajout & édition d'articles marchand
-│   │   │   ├── SellerAuthModal.js    # Inscription & connexion vendeur
-│   │   │   └── SellerDashboard.js    # Récepteur de commandes en direct
-│   │   ├── CartModal.js              # Panier d'achat interactif
-│   │   ├── CategoryChips.js          # Filtres par catégorie
-│   │   ├── CheckoutModal.js          # Tunnel de commande Pavillon-à-Pavillon
-│   │   ├── Header.js                 # Navigation supérieure fixe & recherche
-│   │   ├── OrderStatus.js            # Suivi en direct, contact vendeur & avis
-│   │   ├── ProductCard.js            # Carte produit du catalogue
-│   │   └── ProductDetailModal.js     # Fiche produit détaillée agrandie
-│   ├── services/
-│   │   ├── admin-service.js          # Opérations SuperAdmin, KPI & Lieux
-│   │   ├── cart-store.js             # Gestion d'état du panier (LocalStorage)
-│   │   ├── catalog-service.js        # Recherche fuzzy & produits actifs
-│   │   ├── order-service.js          # Commandes, RPC sécurisé, avis & repli
-│   │   ├── product-management.js     # CRUD produits & compression photo
-│   │   ├── seller-service.js         # Profils marchands & session
-│   │   └── supabase.js               # Client Supabase initialisé
-│   ├── utils/
-│   │   ├── image-compressor.js       # Compression d'image via Canvas
-│   │   ├── levenshtein.js            # Algorithme de distance textuelle
-│   │   └── security.js               # Sanitization XSS & validation email
-│   ├── index.css                     # Styles Tailwind CSS personnalisés
-│   └── main.js                       # Contrôleur d'application & routage hash
-├── tests/
-│   └── sanity-check.js               # Suite de tests unitaires automatisés
-├── vercel.json                       # En-têtes HTTP anti-cache PWA & routing
-└── package.json                      # Dépendances et scripts npm
+│   ├── components/                   # Vues Acheteur, Vendeur (seller/) et Admin (admin/)
+│   ├── config/                       # Configuration (push, subscription, partners, support...)
+│   ├── services/                     # Couche d'accès Supabase & API
+│   └── utils/                        # router.js, security.js (escapeHTML, sanitizeSafeUrl), R2, push
+├── tests/                            # Suite complète de tests unitaires & E2E
+├── vercel.json                       # En-têtes sécurité HTTP, CSP Report-Only & rewrites SPA
+└── package.json
 ```
 
 ---
 
 ## 🛡️ Sécurité & Base de Données (PostgreSQL / Supabase)
 
-1. **Isolation Row Level Security (RLS) :**
-   - La table `orders` est strictement protégée : aucune requête anonyme ne peut lire l'ensemble des commandes.
-   - Les acheteurs sans compte consultent leur commande uniquement via la fonction RPC sécurisée :
-     ```sql
-     public.track_order_secure(p_reference TEXT, p_phone TEXT)
-     ```
-2. **Fonctions de Rôle `SECURITY DEFINER` :**
-   - `public.get_current_user_role(user_id UUID)` et `public.is_super_admin(user_id UUID)` s'exécutent avec des privilèges sécurisés pour prévenir toute récursion RLS infinie sur la table `profiles`.
-3. **Protection contre l'altération des prix :**
-   - Le trigger `force_order_price` vérifie et applique le prix réel du catalogue lors de l'insertion pour empêcher toute manipulation du montant côté client.
-4. **Politiques de Stockage d'Images :**
-   - Bucket public `product-images` : lecture autorisée pour tous, téléversement strictement restreint aux profils `vendeur` et `superadmin`.
+* **Zéro Secret en Dur & Fail-Fast :** Toutes les clés sensibles (`SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PRIVATE_KEY`, `SASPAY_SECRET_KEY`, `SASPAY_WEBHOOK_SECRET`, `R2_*`) sont lues uniquement depuis `process.env`. Le script `npm run verify:secrets` vérifie chaque fichier suivi par Git.
+* **Isolation RLS & RPC `SECURITY DEFINER` :**
+  * Lecture des commandes protégée par RLS et `track_order_secure`.
+  * Abonnements Web Push (`push_subscriptions`, `seller_push_subscriptions`) strictement isolés par propriétaire (`upsert_push_subscription`).
+  * Mutations admin critiques (`admin_update_user_role`, `admin_set_seller_suspension`, etc.) exécutées via RPC serveur avec **immunité mutuelle des SuperAdmins**.
+* **Protection Anti-Altération & Anti-XSS :** Trigger `force_order_price`, blocage `image/svg+xml` sur R2 pour non-superadmins, normalisation URL (`sanitizeBroadcastUrl`, `sanitizeSafeUrl`) et `escapeHTML`.
+* **Journal d'Audit (`audit_logs`) :** Traçabilité immuable des actions sensibles (comptes, rôles, paiements SasPay, diffusions push).
+* **Anti-Rejeu & Webhooks Signés :** Validation HMAC SHA-256 (`crypto.timingSafeEqual`) sur `/api/webhook-saspay` et déduplication 5 min sur `/api/send-order-push`.
 
 ---
 
 ## 🚀 Installation & Démarrage Local
 
 ### Prérequis
-* [Node.js](https://nodejs.org/) version 18 ou supérieure
-* Un projet [Supabase](https://supabase.com/) configuré
+* **Node.js 22** (ou 18+)
+* Un projet **Supabase** configuré
 
-### 1. Cloner le projet
-```bash
-git clone https://github.com/NdiayeDigital/Campus-Market.git
-cd Campus-Market
-```
-
-### 2. Installer les dépendances
-```bash
-npm install
-```
-
-### 3. Configurer l'environnement (`.env`)
-Créez un fichier `.env` à la racine :
-```env
-VITE_SUPABASE_URL=https://votre-projet.supabase.co
-VITE_SUPABASE_ANON_KEY=votre_cle_anon_publique
-```
-
-### 4. Exécuter la suite de tests unitaires
-```bash
-npm test
-```
-*Vérifie la sécurité, la validation d'email institutionnel, la conformité des colonnes de commandes, l'édition de produits, la gestion des lieux et les fonctions d'administration.*
-
-### 5. Lancer le serveur de développement
-```bash
-npm run dev
-```
-Ouvrez l'adresse indiquée par Vite (généralement `http://localhost:5173`).
+### Étapes
+1. Cloner le dépôt et installer les dépendances :
+   ```bash
+   git clone https://github.com/NdiayeDigital/Campus-Market.git
+   cd Campus-Market
+   npm install
+   ```
+2. Copier `.env.example` vers `.env.local` (jamais commité) et renseigner vos variables locales.
+3. Lancer le contrôle complet (anti-secrets, tests et build) :
+   ```bash
+   npm run check
+   ```
+4. Démarrer le serveur de développement :
+   ```bash
+   npm run dev
+   ```
 
 ---
 
 ## 📦 Déploiement en Production (Vercel & Supabase)
 
 ### 1. Base de données Supabase
-Dans votre console Supabase, ouvrez le **SQL Editor** et exécutez successivement :
-1. [`database/migration_production_v2.sql`](file:///home/mass/Documents/docs/projets/Campus-Market/database/migration_production_v2.sql) *(schéma initial, tables, triggers et RLS)*
-2. [`database/patch_production_final.sql`](file:///home/mass/Documents/docs/projets/Campus-Market/database/patch_production_final.sql) *(fonctions SuperAdmin, table des lieux UIDT, payment_status)*
+Exécuter les migrations dans le **SQL Editor de Supabase** selon l'ordre documenté dans [`database/README.md`](database/README.md). Toutes les nouvelles migrations doivent être **strictement additives**.
 
-Dans **Storage**, assurez-vous que le bucket **`product-images`** existe et est configuré en **Public**.
+### 2. Variables d'environnement Vercel
+Configurer dans **Vercel Project Settings → Environment Variables** :
+* **Client :** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`, `VITE_R2_PUBLIC_URL`
+* **Serveur :** `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `SASPAY_SECRET_KEY`, `SASPAY_WEBHOOK_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`
 
-### 2. Déploiement Vercel
-Le projet est préconfiguré pour Vercel via [`vercel.json`](file:///home/mass/Documents/docs/projets/Campus-Market/vercel.json) :
-1. Liez votre dépôt GitHub à un projet Vercel.
-2. Ajoutez les variables d'environnement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`.
-3. Déployez en poussant sur la branche principale :
-   ```bash
-   git push origin main
-   ```
+### 3. CI/CD GitHub Actions
+Les workflows `.github/workflows/ci.yml` et `deploy.yml` exécutent automatiquement `npm run check` (scan anti-secrets + suite de tests + `vite build`) avant le déploiement Vercel sur `main`.
 
 ---
 
-## 🤝 Contribution & Équipe
-
-Projet développé avec passion pour la communauté universitaire de l'**Université Iba Der Thiam de Thiès (UIDT)**.
-
-* **Support & Contact :** [WhatsApp Support](https://wa.me/221784799882)
+## 🤝 Support & Licence
+Projet développé pour la communauté de l'**Université Iba Der Thiam de Thiès (UIDT)**.
+* **Support :** [WhatsApp Support](https://wa.me/221784799882)
 * **Licence :** MIT

@@ -474,7 +474,7 @@ export function createProductManager({
         const maxAllowed = subStatus?.isSuperAdmin
             ? (subStatus.maxProducts || 10)
             : (subStatus?.maxProducts || Number(profile?.max_products) || getMaxProductsForPlan(plan));
-        const count = products.length;
+        const count = products.filter((p) => p.stock !== 0 && p.is_active !== false).length;
         const isLimitReached = count >= maxAllowed;
         const percent = Math.min(100, Math.round((count / Math.max(1, maxAllowed)) * 100));
         return { plan, planObj, maxAllowed, count, isLimitReached, percent, subStatus };

@@ -2,6 +2,8 @@
  * Tests unitaires : Configuration et utilitaires Web Push
  */
 
+import assert from 'node:assert';
+import fs from 'node:fs';
 import { VAPID_CONFIG, urlBase64ToUint8Array } from '../src/config/push.js';
 import { isNotificationSupported, getNotificationPermission } from '../src/utils/background-notifications.js';
 
@@ -33,4 +35,16 @@ if (getNotificationPermission() !== 'unsupported') {
 }
 console.log('✅ [EnvironmentSafeguards] Tolérance sécurisée hors-navigateur validée !');
 
+// 4. Contrôles de synchronisation Push vendeur & Realtime
+const bgNotifSrc = fs.readFileSync('src/utils/background-notifications.js', 'utf8');
+assert.ok(bgNotifSrc.includes('isSameVapidKey'), 'background-notifications.js doit vérifier la correspondance de clé VAPID');
+
+const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+assert.ok(mainSrc.includes('syncAuthenticatedPushSubscription'), 'main.js doit resynchroniser l’abonnement push avec le profil connecté');
+
+const sellerDashSrc = fs.readFileSync('src/components/seller/SellerDashboard.js', 'utf8');
+assert.ok(sellerDashSrc.includes('btn-enable-seller-push'), 'SellerDashboard.js doit proposer un bouton explicite d’activation push');
+assert.ok(sellerDashSrc.includes('row.client_prenom') && sellerDashSrc.includes('row.pavillon'), 'SellerDashboard.js doit lire les vraies colonnes client_prenom et pavillon en Realtime');
+
+console.log('✅ [SellerOrderPush] Synchronisation session, VAPID check, bandeau d’activation & Realtime validés !');
 console.log('🎉 TOUS LES TESTS WEB PUSH SONT PASSÉS AVEC SUCCÈS !');

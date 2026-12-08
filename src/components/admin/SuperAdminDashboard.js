@@ -30,6 +30,7 @@ import {
     grantSellerTrialExtension,
     manuallyActivateSubscription,
     adminResetSellerPassword,
+    adminCreateAccount,
     fetchPendingSubscriptionPayments,
     approveSubscriptionPayment,
     rejectSubscriptionPayment,
@@ -50,13 +51,22 @@ import {
     computeSellerOrderStats,
     buildAllSellersStatsMap,
     fetchSuperAdminLeaderboard,
+    fetchAdminDailyVisits,
 } from '../../services/admin-service.js';
+import {
+    getCurrentPeriodMonth,
+    adminGetAmbassadorsReport,
+    adminReviewAmbassador,
+    adminToggleAmbassadorPayout,
+    adminRemoveAmbassador,
+    formatAmbassadorsWhatsAppSummary,
+} from '../../services/ambassador-service.js';
 import { CAROUSEL_TYPES } from '../../config/announcements.js';
 import { PARTNER_CATEGORIES } from '../../config/partners.js';
 import { computeSubscriptionStatus, getPlanDetails, SUBSCRIPTION_PLANS, FEATURE_FLAGS } from '../../config/subscription.js';
 import { getSellerTier } from '../../services/seller-ranking-service.js';
 import { supabase } from '../../services/supabase.js';
-import { escapeHTML } from '../../utils/security.js';
+import { escapeHTML, formatSenegalPhone } from '../../utils/security.js';
 import { showToast, showConfirm } from '../../utils/notifications.js';
 import { exportOrdersToCSV, exportSellersToCSV, exportAccountsToCSV, exportLeaderboardToCSV } from '../../utils/export-csv.js';
 import logoUrl from '../../assets/logo.webp';
@@ -86,10 +96,42 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
     let partners = [];
     let allProfiles = [];
     let pushBroadcasts = [];
+    let pushHistoryError = null;
     let pushSubscribersCount = { total: 0, sellers: 0, buyers: 0 };
+
+    function mergeBroadcastRecord(list, record) {
+        if (!record) return Array.isArray(list) ? list : [];
+        const current = Array.isArray(list) ? list : [];
+        const filtered = record.id ? current.filter((item) => item.id !== record.id) : current;
+        return [record, ...filtered].slice(0, 30);
+    }
+
+    async function refreshPushBroadcastsState() {
+        const [broadcastRes, countsRes] = await Promise.allSettled([
+            fetchPushBroadcasts({ throwOnError: true }),
+            fetchPushSubscribersCount(),
+        ]);
+
+        if (broadcastRes.status === 'fulfilled') {
+            pushBroadcasts = broadcastRes.value || [];
+            pushHistoryError = null;
+        } else {
+            pushHistoryError = broadcastRes.reason?.message || 'Impossible de charger l\'historique push_broadcasts.';
+        }
+
+        if (countsRes.status === 'fulfilled' && countsRes.value) {
+            pushSubscribersCount = countsRes.value;
+        }
+
+        return broadcastRes.status === 'fulfilled';
+    }
     let allAdvertisements = [];
     let annonceFilterTab = 'a_valider'; // 'a_valider' | 'all' | 'publiee' | 'refusee' | 'expiree'
-    let activeTab = 'overview'; // 'overview' | 'classement' | 'annonces' | 'sellers' | 'accounts' | 'products' | 'orders' | 'locations' | 'carousels' | 'partners' | 'broadcast'
+    let activeTab = 'overview'; // 'overview' | 'classement' | 'annonces' | 'ambassadors' | 'sellers' | 'accounts' | 'products' | 'orders' | 'locations' | 'carousels' | 'partners' | 'broadcast'
+    let ambassadorPeriodMonth = getCurrentPeriodMonth();
+    let ambassadorReport = { period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] };
+    let isLoadingAmbassadors = false;
+    let dailyVisitsStats = { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
     let rankingSearchQuery = '';
     let rankingTierFilter = 'all'; // 'all' | 'diamant' | 'or' | 'argent' | 'bronze'
     let adminLeaderboardData = [];
@@ -185,7 +227,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         render();
 
         try {
-            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard] = await Promise.all([
+            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep, dVisits] = await Promise.all([
                 fetchGlobalMetrics(),
                 fetchPendingSellers(),
                 fetchActiveSellers(),
@@ -196,10 +238,20 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 fetchPendingSubscriptionPayments().catch(() => []),
                 fetchCarouselSlides(true).catch(() => []),
                 fetchPartners(true).catch(() => []),
-                fetchPushBroadcasts().catch(() => []),
+                fetchPushBroadcasts({ throwOnError: true })
+                    .then((rows) => {
+                        pushHistoryError = null;
+                        return rows;
+                    })
+                    .catch((err) => {
+                        pushHistoryError = err?.message || 'Impossible de charger l\'historique push_broadcasts.';
+                        return pushBroadcasts;
+                    }),
                 fetchPushSubscribersCount().catch(() => ({ total: 0, sellers: 0, buyers: 0 })),
                 fetchAds(),
                 fetchSuperAdminLeaderboard().catch(() => []),
+                adminGetAmbassadorsReport(ambassadorPeriodMonth).catch(() => ({ period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] })),
+                fetchAdminDailyVisits(7).catch(() => ({ today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] })),
             ]);
             metrics = m;
             pendingSellers = p || [];
@@ -215,6 +267,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             pushSubscribersCount = pSubs || { total: 0, sellers: 0, buyers: 0 };
             allAdvertisements = ads || [];
             adminLeaderboardData = lboard || [];
+            ambassadorReport = ambRep || { period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] };
+            dailyVisitsStats = dVisits || { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
         } catch (err) {
             console.error('[SuperAdmin] Erreur chargement données:', err);
             if (typeof onShowToast === 'function') {
@@ -286,12 +340,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 async (payload) => {
                     console.log('[SuperAdmin Realtime] Événement push_broadcasts:', payload?.eventType);
                     try {
-                        const [freshBroadcasts, freshCounts] = await Promise.all([
-                            fetchPushBroadcasts().catch(() => pushBroadcasts),
-                            fetchPushSubscribersCount().catch(() => pushSubscribersCount),
-                        ]);
-                        pushBroadcasts = freshBroadcasts;
-                        pushSubscribersCount = freshCounts;
+                        await refreshPushBroadcastsState();
 
                         if (activeTab === 'broadcast') {
                             render();
@@ -440,10 +489,12 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
 
         const pendingAdsCount = allAdvertisements.filter(a => a.status === 'a_valider' || a.status === 'paiement_en_attente').length;
         const pendingAlert = pendingSellers.length > 0 || pendingSubscriptionPayments.length > 0;
+        const pendingAmbassadorsCount = ambassadorReport.pending_requests?.length || 0;
         const navTabs = [
             { id: 'overview', label: "Vue d'ensemble", icon: 'fa-chart-pie', badge: null },
             { id: 'classement', label: "Classement", icon: 'fa-trophy', badge: adminLeaderboardData.length || 'Top', badgeAlert: false },
             { id: 'annonces', label: "Annonces", icon: 'fa-bullhorn', badge: pendingAdsCount || null, badgeAlert: pendingAdsCount > 0 },
+            { id: 'ambassadors', label: "Ambassadeurs", icon: 'fa-medal', badge: pendingAmbassadorsCount || ambassadorReport.ambassadors?.length || null, badgeAlert: pendingAmbassadorsCount > 0 },
             { id: 'sellers', label: "Marchands", icon: 'fa-users-gear', badge: pendingSellers.length + activeSellers.length + pendingSubscriptionPayments.length, badgeAlert: pendingAlert },
             { id: 'accounts', label: "Comptes", icon: 'fa-id-card-clip', badge: allProfiles.length || (pendingSellers.length + activeSellers.length + 1) },
             { id: 'products', label: "Produits", icon: 'fa-box', badge: allProducts.length },
@@ -752,6 +803,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         ${activeTab === 'overview' ? renderOverviewTab() : ''}
                         ${activeTab === 'classement' ? renderClassementTab() : ''}
                         ${activeTab === 'annonces' ? renderAnnoncesTab() : ''}
+                        ${activeTab === 'ambassadors' ? renderAmbassadorsTab() : ''}
                         ${activeTab === 'sellers' ? renderSellersTab() : ''}
                         ${activeTab === 'accounts' ? renderAccountsTab() : ''}
                         ${activeTab === 'products' ? renderProductsTab() : ''}
@@ -861,28 +913,28 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     </div>
 
-                    <!-- Demandes en attente -->
+                    <!-- Demandes d'ambassadeur -->
                     <div 
-                        data-stat-target="sellers-pending" 
-                        title="Cliquer pour afficher et modérer les candidatures et demandes de packs en attente"
+                        data-stat-target="ambassadors" 
+                        title="Cliquer pour afficher et modérer les demandes d'ambassadeur en attente"
                         class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between relative overflow-hidden cursor-pointer group hover:border-amber-400 hover:shadow-md transition-all active:scale-[0.99]"
                     >
                         <div class="flex items-center justify-between text-slate-500 mb-2">
-                            <span class="text-xs font-semibold text-slate-600 truncate group-hover:text-amber-700 transition-colors">Demandes d'adhésion</span>
+                            <span class="text-xs font-semibold text-slate-600 truncate group-hover:text-amber-700 transition-colors">Demandes d'ambassadeur</span>
                             <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xs shrink-0 group-hover:bg-amber-100 transition-colors">
-                                <i class="fa-solid fa-hourglass-half"></i>
+                                <i class="fa-solid fa-medal"></i>
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="font-heading font-extrabold text-2xl sm:text-3xl text-slate-900 tracking-tight">${totalPendingApplicants}</span>
-                            ${totalPendingApplicants > 0 ? `
+                            <span class="font-heading font-extrabold text-2xl sm:text-3xl text-slate-900 tracking-tight">${(ambassadorReport?.pending_requests || []).length}</span>
+                            ${(ambassadorReport?.pending_requests || []).length > 0 ? `
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 animate-pulse">
                                     Action requise
                                 </span>
                             ` : ''}
                         </div>
                         <div class="flex items-center justify-between text-[11px] font-medium text-slate-400 mt-1">
-                            <span>${totalPendingPayments > 0 ? `${totalPendingPayments} pack${totalPendingPayments > 1 ? 's' : ''} SasPay en attente` : 'Candidatures & Packs'}</span>
+                            <span>${(ambassadorReport?.ambassadors || []).length} ambassadeur${(ambassadorReport?.ambassadors || []).length > 1 ? 's' : ''} actif${(ambassadorReport?.ambassadors || []).length > 1 ? 's' : ''}</span>
                             <span class="text-[10px] font-bold text-slate-400 group-hover:text-amber-600 flex items-center gap-0.5 transition-colors">Détail <i class="fa-solid fa-chevron-right text-[8px]"></i></span>
                         </div>
                     </div>
@@ -925,6 +977,30 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             <span>${Number(deliveredOrdersRevenue).toLocaleString('fr-FR')} F livrées • ${Number(cancelledOrdersRevenue).toLocaleString('fr-FR')} F annulées</span>
                             <span class="text-[10px] font-bold text-slate-400 group-hover:text-emerald-600 flex items-center gap-0.5 transition-colors">Détail <i class="fa-solid fa-chevron-right text-[8px]"></i></span>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Visites Journalières -->
+                <div id="admin-daily-visits-card" class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base shrink-0">
+                            <i class="fa-solid fa-eye"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs font-semibold text-slate-500 block">Visites du jour (Campus Market)</span>
+                            <div class="flex items-baseline gap-2.5 flex-wrap">
+                                <span class="font-heading font-extrabold text-2xl text-slate-900 tabular-nums">${Number(dailyVisitsStats.today_visits || 0).toLocaleString('fr-FR')}</span>
+                                <span class="text-xs font-semibold text-indigo-600">${Number(dailyVisitsStats.today_unique || 0).toLocaleString('fr-FR')} visiteur${Number(dailyVisitsStats.today_unique || 0) > 1 ? 's' : ''} unique${Number(dailyVisitsStats.today_unique || 0) > 1 ? 's' : ''}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <span class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 font-semibold text-slate-700">
+                            Hier : <strong>${Number(dailyVisitsStats.yesterday_visits || 0).toLocaleString('fr-FR')}</strong>
+                        </span>
+                        <span class="px-3 py-1.5 rounded-xl bg-indigo-50/70 border border-indigo-200/70 font-semibold text-indigo-900">
+                            7 derniers jours : <strong>${Number(dailyVisitsStats.last_7_days_visits || 0).toLocaleString('fr-FR')}</strong>
+                        </span>
                     </div>
                 </div>
 
@@ -1288,6 +1364,12 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             </button>
                         </div>
 
+                        <!-- Créer un compte -->
+                        <button type="button" id="btn-open-create-account-modal" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap active:scale-95 cursor-pointer min-h-[36px] bg-primary text-white hover:bg-primary-dark shadow-xs flex items-center gap-1.5 shrink-0">
+                            <i class="fa-solid fa-user-plus text-xs"></i>
+                            <span>Créer un compte</span>
+                        </button>
+
                         <!-- Export CSV -->
                         <button type="button" id="btn-export-accounts-csv" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap active:scale-95 cursor-pointer min-h-[36px] bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/80 flex items-center gap-1.5 shrink-0">
                             <i class="fa-solid fa-file-csv text-emerald-600 text-sm"></i>
@@ -1390,6 +1472,18 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                             >
                                                                 Rôle
                                                             </button>
+                                                            ${prof.ambassador_status !== 'approved' ? `
+                                                                <button
+                                                                    type="button"
+                                                                    data-action="make-ambassador"
+                                                                    data-id="${prof.id}"
+                                                                    data-name="${escapeHTML(prof.prenom)} ${escapeHTML(prof.nom)}"
+                                                                    class="px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold cursor-pointer"
+                                                                    title="Nommer directement ambassadeur"
+                                                                >
+                                                                    + Ambassadeur
+                                                                </button>
+                                                            ` : `<span class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold">${escapeHTML(prof.ambassador_code || 'Ambassadeur')}</span>`}
                                                             <button 
                                                                 type="button" 
                                                                 data-action="delete-account" 
@@ -1472,6 +1566,17 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                 >
                                                     Rôle
                                                 </button>
+                                                ${prof.ambassador_status !== 'approved' ? `
+                                                    <button
+                                                        type="button"
+                                                        data-action="make-ambassador"
+                                                        data-id="${prof.id}"
+                                                        data-name="${escapeHTML(prof.prenom)} ${escapeHTML(prof.nom)}"
+                                                        class="py-2 px-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold min-h-[44px] cursor-pointer"
+                                                    >
+                                                        + Ambassadeur
+                                                    </button>
+                                                ` : ''}
                                                 <button 
                                                     type="button" 
                                                     data-action="delete-account" 
@@ -1490,6 +1595,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3083,6 +3190,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3232,6 +3341,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3430,6 +3541,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -3693,6 +3806,211 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
+            </div>
+        `;
+    }
+
+    function renderAmbassadorsTab() {
+        const pendingList = ambassadorReport?.pending_requests || [];
+        const ambassadorsList = ambassadorReport?.ambassadors || [];
+
+        return `
+            <div class="flex flex-col gap-6">
+                <!-- En-tête + Filtre Mois + Copier pour WhatsApp -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="font-heading font-extrabold text-lg sm:text-xl text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-medal text-amber-500"></i>
+                            <span>Programme Ambassadeurs</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Validation des candidatures, suivi mensuel des filleuls et calcul des récompenses Sargal.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <input
+                            type="month"
+                            id="ambassador-month-filter"
+                            value="${escapeHTML(ambassadorPeriodMonth)}"
+                            class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none min-h-[40px]"
+                        >
+                        <button
+                            type="button"
+                            id="btn-copy-ambassadors-whatsapp"
+                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-bold text-xs rounded-xl shadow-xs transition-colors min-h-[40px] cursor-pointer flex items-center gap-1.5"
+                        >
+                            <i class="fa-brands fa-whatsapp text-sm"></i>
+                            <span>Copier pour WhatsApp</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Section Demandes en attente -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col gap-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-hourglass-half text-amber-500"></i>
+                            <span>Demandes en attente (${pendingList.length})</span>
+                        </h3>
+                    </div>
+
+                    ${pendingList.length === 0 ? `
+                        <p class="text-xs text-slate-400 py-3">Aucune demande d'ambassadeur en attente.</p>
+                    ` : `
+                        <div class="flex flex-col gap-2.5">
+                            ${pendingList.map((req) => {
+                                const fullName = `${req.prenom || ''} ${req.nom || ''}`.trim() || 'Étudiant UIDT';
+                                const dateLabel = req.created_at ? new Date(req.created_at).toLocaleDateString('fr-FR') : '—';
+                                return `
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                                        <div class="min-w-0">
+                                            <button
+                                                type="button"
+                                                data-amb-detail="${escapeHTML(req.id)}"
+                                                class="font-heading font-bold text-sm text-slate-900 hover:text-primary hover:underline truncate cursor-pointer text-left block"
+                                                title="Consulter la fiche complète"
+                                            >
+                                                ${escapeHTML(fullName)}
+                                            </button>
+                                            <p class="text-xs text-slate-500 truncate">${escapeHTML(req.email || '')} • Inscrit le ${escapeHTML(dateLabel)}</p>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                data-amb-review="${escapeHTML(req.id)}"
+                                                data-amb-decision="approved"
+                                                class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer min-h-[38px]"
+                                            >
+                                                Valider
+                                            </button>
+                                            <button
+                                                type="button"
+                                                data-amb-review="${escapeHTML(req.id)}"
+                                                data-amb-decision="rejected"
+                                                class="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold text-xs rounded-xl transition-colors cursor-pointer min-h-[38px]"
+                                            >
+                                                Refuser
+                                            </button>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `}
+                </div>
+
+                <!-- Section Suivi mensuel -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col gap-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900">
+                            Suivi mensuel — ${escapeHTML(ambassadorPeriodMonth)}
+                        </h3>
+                        ${isLoadingAmbassadors ? `<span class="text-xs text-primary font-semibold"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Actualisation...</span>` : ''}
+                    </div>
+
+                    ${ambassadorsList.length === 0 ? `
+                        <p class="text-xs text-slate-400 py-4 text-center">Aucun ambassadeur approuvé pour le moment.</p>
+                    ` : `
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                                        <th class="py-2.5 px-3 font-bold">Nom</th>
+                                        <th class="py-2.5 px-3 font-bold">Code</th>
+                                        <th class="py-2.5 px-3 font-bold text-center">Inscrits</th>
+                                        <th class="py-2.5 px-3 font-bold text-center">Acheteurs actifs</th>
+                                        <th class="py-2.5 px-3 font-bold text-center">Vendeurs payants</th>
+                                        <th class="py-2.5 px-3 font-bold">Récompense due</th>
+                                        <th class="py-2.5 px-3 font-bold text-center">Versée</th>
+                                        <th class="py-2.5 px-3 font-bold text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${ambassadorsList.map((amb) => {
+                                        const fullName = `${amb.prenom || ''} ${amb.nom || ''}`.trim() || 'Ambassadeur';
+                                        const pts = Number(amb.points_sargal ?? 0);
+                                        const bonusBadge = amb.bonus_label
+                                            ? `<span class="inline-block ml-1.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">${escapeHTML(amb.bonus_label)}</span>`
+                                            : '';
+                                        return `
+                                            <tr class="hover:bg-slate-50/80">
+                                                <td class="py-3 px-3 font-bold text-slate-900">
+                                                    <button
+                                                        type="button"
+                                                        data-amb-detail="${escapeHTML(amb.id)}"
+                                                        class="text-left font-bold text-slate-900 hover:text-primary hover:underline cursor-pointer"
+                                                        title="Consulter les infos de cet ambassadeur"
+                                                    >
+                                                        ${escapeHTML(fullName)}
+                                                    </button>
+                                                </td>
+                                                <td class="py-3 px-3 font-mono font-bold text-primary">${escapeHTML(amb.ambassador_code || '')}</td>
+                                                <td class="py-3 px-3 text-center font-semibold text-slate-700">${Number(amb.inscrits_count || 0)}</td>
+                                                <td class="py-3 px-3 text-center font-semibold text-slate-700">${Number(amb.active_buyers_count || 0)}</td>
+                                                <td class="py-3 px-3 text-center font-semibold text-slate-700">${Number(amb.paid_sellers_count || 0)}</td>
+                                                <td class="py-3 px-3 font-bold text-slate-900">
+                                                    <span>${pts} pts Sargal</span>${bonusBadge}
+                                                </td>
+                                                <td class="py-3 px-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        class="ambassador-payout-checkbox w-4 h-4 accent-emerald-600 cursor-pointer"
+                                                        data-amb-id="${escapeHTML(amb.id)}"
+                                                        ${amb.is_paid ? 'checked' : ''}
+                                                        aria-label="Récompense versée pour ${escapeHTML(fullName)}"
+                                                    >
+                                                </td>
+                                                <td class="py-3 px-3 text-right">
+                                                    <button
+                                                        type="button"
+                                                        data-amb-remove="${escapeHTML(amb.id)}"
+                                                        data-amb-name="${escapeHTML(fullName)}"
+                                                        class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors inline-flex items-center justify-center cursor-pointer"
+                                                        title="Supprimer cet ambassadeur"
+                                                        aria-label="Supprimer l'ambassadeur ${escapeHTML(fullName)}"
+                                                    >
+                                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        `;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `}
+                </div>
+
+                ${(ambassadorReport?.rejected_requests || []).length > 0 ? `
+                    <!-- Section Demandes refusées (ré-autorisation possible) -->
+                    <div class="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col gap-3">
+                        <h3 class="font-heading font-extrabold text-sm text-slate-700 flex items-center gap-2">
+                            <i class="fa-solid fa-ban text-rose-500"></i>
+                            <span>Demandes refusées (${(ambassadorReport?.rejected_requests || []).length})</span>
+                        </h3>
+                        <div class="flex flex-col gap-2">
+                            ${(ambassadorReport?.rejected_requests || []).map((req) => {
+                                const fullName = `${req.prenom || ''} ${req.nom || ''}`.trim() || 'Étudiant UIDT';
+                                return `
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <div class="min-w-0">
+                                            <button type="button" data-amb-detail="${escapeHTML(req.id)}" class="font-bold text-xs text-slate-900 hover:text-primary hover:underline cursor-pointer text-left truncate block">${escapeHTML(fullName)}</button>
+                                            <p class="text-[11px] text-slate-500 truncate">${escapeHTML(req.email || '')}</p>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <button type="button" data-amb-review="${escapeHTML(req.id)}" data-amb-decision="none" class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs rounded-xl cursor-pointer">
+                                                Ré-autoriser
+                                            </button>
+                                            <button type="button" data-amb-review="${escapeHTML(req.id)}" data-amb-decision="approved" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl cursor-pointer">
+                                                Nommer ambassadeur
+                                            </button>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : ''}
             </div>
         `;
     }
@@ -3798,22 +4116,61 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             </div>
 
                             <!-- Lien de redirection au clic -->
-                            <div class="flex flex-col gap-1.5">
+                            <div class="flex flex-col gap-2">
                                 <label class="text-xs font-bold text-slate-700" for="broadcast-url-input">Lien de redirection au clic (URL de destination)</label>
-                                <input 
-                                    type="text" 
-                                    id="broadcast-url-input" 
-                                    value="/" 
-                                    placeholder="/ ou /#catalog ou /#shop/..." 
-                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all min-h-[44px]"
-                                />
-                                <!-- Raccourcis rapides -->
+                                <div class="flex items-center gap-2">
+                                    <input 
+                                        type="text" 
+                                        id="broadcast-url-input" 
+                                        value="/" 
+                                        placeholder="/ ou /#catalog ou /#shop/..." 
+                                        class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all min-h-[44px]"
+                                    />
+                                    <button
+                                        type="button"
+                                        id="btn-test-broadcast-url"
+                                        class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px] shrink-0"
+                                        title="Tester le lien de redirection dans un nouvel onglet"
+                                    >
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                                        <span>Tester</span>
+                                    </button>
+                                </div>
+                                <!-- Raccourcis rapides (routes de l'application) -->
                                 <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-                                    <span class="text-[10px] text-slate-400 font-semibold">Raccourcis :</span>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/">Accueil (/)</button>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/#catalog">Offres (#catalog)</button>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/#partners">Partenaires (#partners)</button>
-                                    <button type="button" class="btn-url-preset px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all" data-url="/#seller">Espace Vendeur (#seller)</button>
+                                    <span class="text-[10px] text-slate-400 font-semibold">Pages :</span>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/">Accueil (/)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#catalog">Catalogue (/#catalog)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#orders">Commandes client (/#orders)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#classement">Classement (/#classement)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#passer-annonce">Passer annonce (/#passer-annonce)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#seller">Espace Vendeur (/#seller)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#seller/orders">Commandes Vendeur (/#seller/orders)</button>
+                                    <button type="button" class="btn-url-preset px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition-all cursor-pointer" data-url="/#profile">Profil (/#profile)</button>
+                                </div>
+                                <!-- Ciblage direct d'une boutique, d'un partenaire ou d'un produit -->
+                                <div class="pt-0.5">
+                                    <select
+                                        id="broadcast-url-target-select"
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all cursor-pointer"
+                                    >
+                                        <option value="">Ou choisir une boutique, un partenaire ou un produit précis...</option>
+                                        ${activeSellers.length > 0 ? `
+                                            <optgroup label="Boutiques actives">
+                                                ${activeSellers.slice(0, 50).map((s) => `<option value="/#shop/${escapeHTML(s.id)}">Boutique : ${escapeHTML(s.shop_name || s.full_name || s.email || s.id)}</option>`).join('')}
+                                            </optgroup>
+                                        ` : ''}
+                                        ${partners.length > 0 ? `
+                                            <optgroup label="Partenaires">
+                                                ${partners.slice(0, 30).map((p) => `<option value="/#partner/${escapeHTML(p.id)}">Partenaire : ${escapeHTML(p.name || p.title || p.id)}</option>`).join('')}
+                                            </optgroup>
+                                        ` : ''}
+                                        ${allProducts.length > 0 ? `
+                                            <optgroup label="Produits récents">
+                                                ${allProducts.slice(0, 50).map((prod) => `<option value="/#product/${escapeHTML(prod.id)}">Produit : ${escapeHTML(prod.name || prod.title || prod.id)}</option>`).join('')}
+                                            </optgroup>
+                                        ` : ''}
+                                    </select>
                                 </div>
                             </div>
 
@@ -3918,6 +4275,16 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     </div>
 
+                    ${pushHistoryError ? `
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 shrink-0"></i>
+                            <div class="flex-1 min-w-0">
+                                <span class="font-bold block">Synchronisation de l'historique incomplète</span>
+                                <span class="text-[11px] text-amber-800 break-words">${escapeHTML(pushHistoryError)}</span>
+                            </div>
+                        </div>
+                    ` : ''}
+
                     ${pushBroadcasts.length === 0 ? `
                         <div class="text-center py-8 text-slate-400 text-xs flex flex-col items-center gap-2">
                             <i class="fa-solid fa-bullhorn text-3xl text-slate-300"></i>
@@ -3964,8 +4331,23 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                     </span>
                                                     ${b.failure_count > 0 ? `<span class="ml-1 text-slate-400 text-[10px]">(${b.failure_count} échec${b.failure_count > 1 ? 's' : ''})</span>` : ''}
                                                 </td>
-                                                <td class="py-3 px-3 text-slate-600 font-mono text-[11px] truncate max-w-[120px]">
-                                                    ${escapeHTML(b.url || '/')}
+                                                <td class="py-3 px-3 text-slate-600 font-mono text-[11px] max-w-[160px]">
+                                                    ${(() => {
+                                                        const rawUrl = String(b.url || '/').trim() || '/';
+                                                        const hrefUrl = rawUrl.startsWith('#') ? `/${rawUrl}` : rawUrl;
+                                                        return `
+                                                            <a
+                                                                href="${escapeHTML(hrefUrl)}"
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                class="inline-flex items-center gap-1 text-primary hover:underline truncate max-w-full"
+                                                                title="${escapeHTML(hrefUrl)}"
+                                                            >
+                                                                <span class="truncate">${escapeHTML(hrefUrl)}</span>
+                                                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px] shrink-0"></i>
+                                                            </a>
+                                                        `;
+                                                    })()}
                                                 </td>
                                             </tr>
                                         `;
@@ -3975,6 +4357,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -4410,6 +4794,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     `}
                 </div>
+
+
             </div>
         `;
     }
@@ -4702,6 +5088,11 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
                     render();
+                    if (targetTab === 'broadcast') {
+                        refreshPushBroadcastsState().then(() => {
+                            if (activeTab === 'broadcast') render();
+                        });
+                    }
                 }
             });
         });
@@ -4729,6 +5120,11 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
                     render();
+                    if (targetTab === 'broadcast') {
+                        refreshPushBroadcastsState().then(() => {
+                            if (activeTab === 'broadcast') render();
+                        });
+                    }
                 }
             });
         });
@@ -4746,6 +5142,9 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     activeTab = 'sellers';
                     sellerFilterTab = 'pending';
                     sellerSearchQuery = '';
+                    render();
+                } else if (target === 'ambassadors') {
+                    activeTab = 'ambassadors';
                     render();
                 } else if (target === 'orders-all') {
                     activeTab = 'orders';
@@ -4891,6 +5290,223 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 });
             });
 
+            // Créer un compte (Acheteur ou Vendeur)
+            containerEl.querySelector('#btn-open-create-account-modal')?.addEventListener('click', () => {
+                document.getElementById('admin-create-account-modal')?.remove();
+                const modal = document.createElement('div');
+                modal.id = 'admin-create-account-modal';
+                modal.className = 'fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4';
+                modal.innerHTML = `
+                    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
+                            <div>
+                                <h3 class="font-heading font-extrabold text-base text-slate-900">Créer un compte étudiant</h3>
+                                <p class="text-[11px] text-slate-500">Acheteur ou Vendeur (@univ-thies.sn uniquement)</p>
+                            </div>
+                            <button type="button" id="btn-close-create-account" class="w-9 h-9 rounded-full hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <form id="admin-create-account-form" class="p-5 overflow-y-auto flex flex-col gap-3.5 text-xs">
+                            <div id="admin-create-account-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium"></div>
+                            <div id="admin-create-account-success" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-col gap-2"></div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1" for="adm-create-role">Type de compte *</label>
+                                <select id="adm-create-role" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                    <option value="acheteur">Étudiant Acheteur</option>
+                                    <option value="vendeur">Vendeur (Boutique active)</option>
+                                </select>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-prenom">Prénom *</label>
+                                    <input type="text" id="adm-create-prenom" required placeholder="Ex: Moussa" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-nom">Nom *</label>
+                                    <input type="text" id="adm-create-nom" required placeholder="Ex: Diallo" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-email">Email @univ-thies.sn *</label>
+                                    <input type="email" id="adm-create-email" required placeholder="prenom.nom@univ-thies.sn" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-phone">Téléphone *</label>
+                                    <input type="tel" id="adm-create-phone" required placeholder="Ex: 77 123 45 67" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                            </div>
+
+                            <div id="adm-create-seller-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-shop-name">Nom de la boutique *</label>
+                                    <input type="text" id="adm-create-shop-name" placeholder="Ex: Moussa Shop" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-shop-cat">Catégorie</label>
+                                    <select id="adm-create-shop-cat" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                        <option value="restauration">Restauration</option>
+                                        <option value="mode">Mode & Vêtements</option>
+                                        <option value="electronique">Électronique</option>
+                                        <option value="services">Services</option>
+                                        <option value="autres" selected>Autres</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-pavillon">Pavillon</label>
+                                    <input type="text" id="adm-create-pavillon" placeholder="Ex: Pavillon A" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1" for="adm-create-chambre">Chambre</label>
+                                    <input type="text" id="adm-create-chambre" placeholder="Ex: 104" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1" for="adm-create-password">Mot de passe <span class="text-slate-400 font-normal">(optionnel — généré si vide)</span></label>
+                                <input type="password" id="adm-create-password" placeholder="Min. 8 car. (Maj, min, chiffre)" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none">
+                            </div>
+
+                            <div class="flex items-center justify-end gap-2 pt-2">
+                                <button type="button" id="btn-cancel-create-account" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">Annuler</button>
+                                <button type="submit" id="btn-submit-create-account" class="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-heading font-bold cursor-pointer">Créer le compte</button>
+                            </div>
+                        </form>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+
+                const closeModal = () => modal.remove();
+                modal.querySelector('#btn-close-create-account')?.addEventListener('click', closeModal);
+                modal.querySelector('#btn-cancel-create-account')?.addEventListener('click', closeModal);
+                modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+                const roleSelect = modal.querySelector('#adm-create-role');
+                const sellerFields = modal.querySelector('#adm-create-seller-fields');
+                const shopNameInput = modal.querySelector('#adm-create-shop-name');
+                roleSelect?.addEventListener('change', () => {
+                    const isSellerRole = roleSelect.value === 'vendeur';
+                    sellerFields?.classList.toggle('hidden', !isSellerRole);
+                    if (shopNameInput) shopNameInput.required = isSellerRole;
+                });
+
+                modal.querySelector('#admin-create-account-form')?.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const errEl = modal.querySelector('#admin-create-account-error');
+                    const okEl = modal.querySelector('#admin-create-account-success');
+                    const submitBtn = modal.querySelector('#btn-submit-create-account');
+                    errEl?.classList.add('hidden');
+                    okEl?.classList.add('hidden');
+
+                    const payload = {
+                        role: roleSelect?.value || 'acheteur',
+                        prenom: modal.querySelector('#adm-create-prenom')?.value?.trim() || '',
+                        nom: modal.querySelector('#adm-create-nom')?.value?.trim() || '',
+                        email: modal.querySelector('#adm-create-email')?.value?.trim() || '',
+                        telephone: modal.querySelector('#adm-create-phone')?.value?.trim() || '',
+                        pavillon: modal.querySelector('#adm-create-pavillon')?.value?.trim() || '',
+                        chambre: modal.querySelector('#adm-create-chambre')?.value?.trim() || '',
+                        shopName: shopNameInput?.value?.trim() || '',
+                        shopCategory: modal.querySelector('#adm-create-shop-cat')?.value || 'autres',
+                        password: modal.querySelector('#adm-create-password')?.value || '',
+                    };
+
+                    const origHtml = submitBtn.innerHTML;
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i>Création...';
+
+                    try {
+                        const res = await adminCreateAccount(payload);
+                        if (res?.profile) {
+                            allProfiles.unshift(res.profile);
+                            if (res.profile.role === 'vendeur') {
+                                activeSellers.unshift(res.profile);
+                            }
+                        }
+                        showToast('Compte créé avec succès !', 'success');
+
+                        const contentEl = containerEl.querySelector('#admin-tab-content');
+                        if (contentEl && activeTab === 'accounts') {
+                            contentEl.innerHTML = renderAccountsTab();
+                            bindAccountsEvents();
+                        }
+
+                        if (res?.temporaryPassword && okEl) {
+                            okEl.innerHTML = `
+                                <p class="font-bold">Compte créé ! Mot de passe temporaire :</p>
+                                <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-emerald-200">
+                                    <code class="font-mono font-bold text-slate-900 select-all">${escapeHTML(res.temporaryPassword)}</code>
+                                    <button type="button" id="btn-copy-temp-pwd" class="px-2.5 py-1 bg-emerald-600 text-white rounded-md font-bold text-[11px] cursor-pointer">Copier</button>
+                                </div>
+                            `;
+                            okEl.classList.remove('hidden');
+                            okEl.querySelector('#btn-copy-temp-pwd')?.addEventListener('click', async () => {
+                                try {
+                                    await navigator.clipboard.writeText(res.temporaryPassword);
+                                    showToast('Mot de passe copié !', 'success');
+                                } catch {}
+                            });
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = origHtml;
+                        } else {
+                            closeModal();
+                        }
+                    } catch (err) {
+                        if (errEl) {
+                            errEl.textContent = err.message || 'Erreur lors de la création.';
+                            errEl.classList.remove('hidden');
+                        }
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = origHtml;
+                    }
+                });
+            });
+
+            // Nommer directement un utilisateur ambassadeur
+            containerEl.querySelectorAll('button[data-action="make-ambassador"]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    const name = btn.getAttribute('data-name') || 'cet utilisateur';
+                    if (!id) return;
+
+                    const confirmed = await showConfirm({
+                        title: 'Nommer ambassadeur',
+                        message: `Nommer ${name} ambassadeur directement et générer son code unique ?`,
+                        confirmText: 'Nommer ambassadeur',
+                        cancelText: 'Annuler',
+                        icon: 'fa-medal',
+                    });
+                    if (!confirmed) return;
+
+                    btn.disabled = true;
+                    try {
+                        const res = await adminReviewAmbassador(id, 'approved');
+                        const prof = allProfiles.find((p) => p.id === id);
+                        if (prof) {
+                            prof.ambassador_status = 'approved';
+                            prof.ambassador_code = res?.ambassador_code || prof.ambassador_code;
+                        }
+                        ambassadorReport = await adminGetAmbassadorsReport(ambassadorPeriodMonth).catch(() => ambassadorReport);
+                        showToast(`${name} est maintenant ambassadeur (${res?.ambassador_code || ''}) !`, 'success');
+                        const contentEl = containerEl.querySelector('#admin-tab-content');
+                        if (contentEl && activeTab === 'accounts') {
+                            contentEl.innerHTML = renderAccountsTab();
+                            bindAccountsEvents();
+                        }
+                    } catch (err) {
+                        showToast(err.message || 'Erreur lors de la nomination.', 'error');
+                        btn.disabled = false;
+                    }
+                });
+            });
+
             // Export CSV des comptes utilisateurs
             containerEl.querySelector('#btn-export-accounts-csv')?.addEventListener('click', () => {
                 exportAccountsToCSV(allProfiles);
@@ -4918,16 +5534,14 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
 
                     btn.disabled = true;
                     try {
-                        await suspendSeller(id, !isSuspended);
+                        const updatedProf = await suspendSeller(id, !isSuspended);
 
                         const prof = allProfiles.find((p) => p.id === id);
                         if (prof) {
-                            prof.is_suspended = !isSuspended;
-                            if (!isSuspended) {
-                                prof.role = 'suspendu';
-                            } else {
-                                prof.role = prof.shop_name ? 'vendeur' : 'acheteur';
-                            }
+                            prof.is_suspended = updatedProf?.is_suspended ?? !isSuspended;
+                            prof.role = updatedProf?.role || (!isSuspended
+                                ? (prof.shop_name ? 'vendeur_desactive' : 'suspendu')
+                                : (prof.shop_name ? 'vendeur' : 'acheteur'));
                         }
                         const activeSel = activeSellers.find((s) => s.id === id);
                         if (activeSel) {
@@ -5803,14 +6417,55 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 });
             }
 
+            const targetSelect = containerEl.querySelector('#broadcast-url-target-select');
+            const testUrlBtn = containerEl.querySelector('#btn-test-broadcast-url');
+            const presetButtons = Array.from(containerEl.querySelectorAll('.btn-url-preset'));
+
+            const syncUrlPresetHighlight = () => {
+                const current = (urlInput?.value || '/').trim();
+                const normalized = current.startsWith('#') ? `/${current}` : current;
+                presetButtons.forEach((btn) => {
+                    const isActive = (btn.getAttribute('data-url') || '') === normalized;
+                    btn.classList.toggle('bg-primary', isActive);
+                    btn.classList.toggle('text-white', isActive);
+                    btn.classList.toggle('bg-slate-100', !isActive);
+                    btn.classList.toggle('text-slate-600', !isActive);
+                });
+            };
+
+            syncUrlPresetHighlight();
+
+            if (urlInput) {
+                urlInput.addEventListener('input', syncUrlPresetHighlight);
+            }
+
             // Raccourcis de liens de redirection rapides
-            containerEl.querySelectorAll('.btn-url-preset').forEach((btn) => {
+            presetButtons.forEach((btn) => {
                 btn.addEventListener('click', () => {
                     if (urlInput) {
                         urlInput.value = btn.getAttribute('data-url') || '/';
+                        if (targetSelect) targetSelect.value = '';
+                        syncUrlPresetHighlight();
                     }
                 });
             });
+
+            if (targetSelect) {
+                targetSelect.addEventListener('change', () => {
+                    if (targetSelect.value && urlInput) {
+                        urlInput.value = targetSelect.value;
+                        syncUrlPresetHighlight();
+                    }
+                });
+            }
+
+            if (testUrlBtn) {
+                testUrlBtn.addEventListener('click', () => {
+                    let target = (urlInput?.value || '/').trim() || '/';
+                    if (target.startsWith('#')) target = `/${target}`;
+                    window.open(target, '_blank', 'noopener,noreferrer');
+                });
+            }
 
             if (form) {
                 form.addEventListener('submit', async (e) => {
@@ -5858,16 +6513,24 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             showToast(res.message || 'ℹ️ Aucun appareil enregistré en veille pour cette audience pour le moment.', 'info');
                         }
 
+                        if (res.broadcast) {
+                            pushBroadcasts = mergeBroadcastRecord(pushBroadcasts, res.broadcast);
+                            pushHistoryError = null;
+                        } else {
+                            const warnMsg = res.historyError
+                                ? `Notification envoyée, mais non enregistrée dans push_broadcasts : ${res.historyError}`
+                                : 'Notification envoyée, mais non enregistrée dans l\'historique push_broadcasts.';
+                            showToast(warnMsg, 'warning');
+                        }
+
                         if (titleInput) titleInput.value = '';
                         if (bodyInput) bodyInput.value = '';
                         if (urlInput) urlInput.value = '/';
 
-                        const [refreshedBroadcasts, refreshedCounts] = await Promise.all([
-                            fetchPushBroadcasts().catch(() => []),
-                            fetchPushSubscribersCount().catch(() => ({ total: 0, sellers: 0, buyers: 0 })),
-                        ]);
-                        pushBroadcasts = refreshedBroadcasts;
-                        pushSubscribersCount = refreshedCounts;
+                        await refreshPushBroadcastsState();
+                        if (res.broadcast) {
+                            pushBroadcasts = mergeBroadcastRecord(pushBroadcasts, res.broadcast);
+                        }
                         render();
                     } catch (err) {
                         console.error('[SuperAdmin] Erreur diffusion push:', err);
@@ -5889,14 +6552,13 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     if (icon) icon.classList.add('fa-spin');
                     refreshHistoryBtn.disabled = true;
                     try {
-                        const [freshBroadcasts, freshCounts] = await Promise.all([
-                            fetchPushBroadcasts().catch(() => pushBroadcasts),
-                            fetchPushSubscribersCount().catch(() => pushSubscribersCount),
-                        ]);
-                        pushBroadcasts = freshBroadcasts;
-                        pushSubscribersCount = freshCounts;
+                        const synced = await refreshPushBroadcastsState();
                         render();
-                        showToast('Historique des notifications push synchronisé avec succès.', 'success');
+                        if (synced) {
+                            showToast('Historique des notifications push synchronisé avec succès.', 'success');
+                        } else {
+                            showToast(pushHistoryError || 'Erreur lors de la synchronisation de l\'historique.', 'warning');
+                        }
                     } catch (err) {
                         showToast('Erreur lors de la synchronisation de l\'historique.', 'error');
                     } finally {
@@ -6632,7 +7294,201 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
 
         // Lier les événements de l'onglet actif
         if (activeTab === 'classement') bindClassementEvents();
+        function bindAmbassadorsEvents() {
+            const monthInput = containerEl.querySelector('#ambassador-month-filter');
+            monthInput?.addEventListener('change', async (e) => {
+                const nextMonth = e.target.value || getCurrentPeriodMonth();
+                ambassadorPeriodMonth = nextMonth;
+                isLoadingAmbassadors = true;
+                render();
+                try {
+                    ambassadorReport = await adminGetAmbassadorsReport(nextMonth);
+                } catch (err) {
+                    showToast(err.message || 'Erreur chargement du mois.', 'error');
+                } finally {
+                    isLoadingAmbassadors = false;
+                    render();
+                }
+            });
+
+            containerEl.querySelectorAll('[data-amb-review]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const userId = btn.getAttribute('data-amb-review');
+                    const decision = btn.getAttribute('data-amb-decision');
+                    if (!userId || !decision) return;
+                    btn.disabled = true;
+                    try {
+                        const res = await adminReviewAmbassador(userId, decision);
+                        showToast(
+                            decision === 'approved'
+                                ? `Ambassadeur validé (${res?.ambassador_code || ''}) !`
+                                : decision === 'none'
+                                ? 'Utilisateur ré-autorisé à postuler.'
+                                : 'Demande refusée.',
+                            decision === 'approved' ? 'success' : 'info'
+                        );
+                        ambassadorReport = await adminGetAmbassadorsReport(ambassadorPeriodMonth);
+                        render();
+                    } catch (err) {
+                        showToast(err.message || 'Erreur lors du traitement.', 'error');
+                        btn.disabled = false;
+                    }
+                });
+            });
+
+            containerEl.querySelectorAll('.ambassador-payout-checkbox').forEach((checkbox) => {
+                checkbox.addEventListener('change', async (e) => {
+                    const ambId = checkbox.getAttribute('data-amb-id');
+                    const isPaid = Boolean(e.target.checked);
+                    if (!ambId) return;
+                    checkbox.disabled = true;
+                    try {
+                        await adminToggleAmbassadorPayout(ambId, ambassadorPeriodMonth, isPaid);
+                        const item = ambassadorReport.ambassadors?.find((a) => a.id === ambId);
+                        if (item) item.is_paid = isPaid;
+                        showToast(isPaid ? 'Versement marqué comme effectué.' : 'Versement décoché.', 'success');
+                    } catch (err) {
+                        checkbox.checked = !isPaid;
+                        showToast(err.message || 'Erreur mise à jour versement.', 'error');
+                    } finally {
+                        checkbox.disabled = false;
+                    }
+                });
+            });
+
+            containerEl.querySelectorAll('[data-amb-remove]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const userId = btn.getAttribute('data-amb-remove');
+                    const name = btn.getAttribute('data-amb-name') || 'cet ambassadeur';
+                    if (!userId) return;
+
+                    const confirmed = await showConfirm({
+                        title: 'Supprimer cet ambassadeur',
+                        message: `Retirer le statut et le code ambassadeur de ${name} ? Son compte étudiant/vendeur sera conservé, mais son code ne sera plus valide.`,
+                        confirmText: 'Supprimer',
+                        cancelText: 'Annuler',
+                        isDestructive: true,
+                        icon: 'fa-trash-can',
+                    });
+                    if (!confirmed) return;
+
+                    btn.disabled = true;
+                    try {
+                        await adminRemoveAmbassador(userId);
+                        const prof = allProfiles.find((p) => p.id === userId);
+                        if (prof) {
+                            prof.ambassador_status = 'none';
+                            prof.ambassador_code = null;
+                        }
+                        ambassadorReport = await adminGetAmbassadorsReport(ambassadorPeriodMonth);
+                        showToast(`${name} a été retiré des ambassadeurs.`, 'info');
+                        render();
+                    } catch (err) {
+                        showToast(err.message || 'Erreur lors de la suppression.', 'error');
+                        btn.disabled = false;
+                    }
+                });
+            });
+
+            containerEl.querySelector('#btn-copy-ambassadors-whatsapp')?.addEventListener('click', async () => {
+                const text = formatAmbassadorsWhatsAppSummary({
+                    periodMonth: ambassadorPeriodMonth,
+                    ambassadors: ambassadorReport?.ambassadors || [],
+                });
+                try {
+                    await navigator.clipboard.writeText(text);
+                    showToast('Classement copié pour WhatsApp !', 'success');
+                } catch {
+                    showToast('Impossible d’accéder au presse-papier.', 'warning');
+                }
+            });
+
+            containerEl.querySelectorAll('[data-amb-detail]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const targetId = btn.getAttribute('data-amb-detail');
+                    if (!targetId) return;
+                    const item =
+                        (ambassadorReport?.ambassadors || []).find((a) => a.id === targetId) ||
+                        (ambassadorReport?.pending_requests || []).find((r) => r.id === targetId) ||
+                        allProfiles.find((p) => p.id === targetId);
+                    if (!item) return;
+
+                    const fallbackProfile = allProfiles.find((p) => p.id === targetId) || {};
+                    const fullName = `${item.prenom || fallbackProfile.prenom || ''} ${item.nom || fallbackProfile.nom || ''}`.trim() || 'Étudiant UIDT';
+                    const email = item.email || fallbackProfile.email || '—';
+                    const phone = item.telephone || fallbackProfile.telephone || '';
+                    const cleanPhone = formatSenegalPhone(phone);
+                    const pavillon = item.pavillon || fallbackProfile.pavillon || 'Non renseigné';
+                    const chambre = item.chambre || fallbackProfile.chambre || '—';
+                    const roleLabel = item.role || fallbackProfile.role || 'acheteur';
+                    const joinedDate = (item.created_at || fallbackProfile.created_at)
+                        ? new Date(item.created_at || fallbackProfile.created_at).toLocaleDateString('fr-FR')
+                        : '—';
+
+                    document.getElementById('admin-ambassador-detail-modal')?.remove();
+                    const modal = document.createElement('div');
+                    modal.id = 'admin-ambassador-detail-modal';
+                    modal.className = 'fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4';
+                    modal.innerHTML = `
+                        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+                            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                                <div>
+                                    <h3 class="font-heading font-extrabold text-base text-slate-900">${escapeHTML(fullName)}</h3>
+                                    <p class="text-[11px] text-slate-500">${item.ambassador_code ? `Code : <strong class="text-primary">${escapeHTML(item.ambassador_code)}</strong>` : 'Candidat ambassadeur'}</p>
+                                </div>
+                                <button type="button" id="btn-close-amb-detail" class="w-9 h-9 rounded-full hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div class="p-5 flex flex-col gap-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Email</span>
+                                        <span class="font-semibold text-slate-800 break-all">${escapeHTML(email)}</span>
+                                    </div>
+                                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Téléphone</span>
+                                        <span class="font-semibold text-slate-800">${escapeHTML(phone || 'Non renseigné')}</span>
+                                    </div>
+                                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Localisation</span>
+                                        <span class="font-semibold text-slate-800">${escapeHTML(pavillon)}${chambre && chambre !== '—' ? ` • Ch. ${escapeHTML(chambre)}` : ''}</span>
+                                    </div>
+                                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Rôle / Inscrit</span>
+                                        <span class="font-semibold text-slate-800">${escapeHTML(roleLabel)} • ${escapeHTML(joinedDate)}</span>
+                                    </div>
+                                </div>
+                                ${item.ambassador_code ? `
+                                    <div class="p-3 rounded-2xl bg-blue-50/70 border border-blue-200/70 flex items-center justify-between">
+                                        <span class="font-semibold text-slate-700">Mois ${escapeHTML(ambassadorPeriodMonth)}</span>
+                                        <span class="font-bold text-primary">${Number(item.inscrits_count || 0)} inscrits • ${Number(item.points_sargal || 0)} pts Sargal</span>
+                                    </div>
+                                ` : ''}
+                                ${cleanPhone ? `
+                                    <div class="flex items-center gap-2 pt-1">
+                                        <a href="tel:${cleanPhone}" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-center transition-colors">
+                                            <i class="fa-solid fa-phone mr-1.5 text-emerald-600"></i>Appeler
+                                        </a>
+                                        <a href="https://wa.me/${cleanPhone}" target="_blank" rel="noopener" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-center transition-colors">
+                                            <i class="fa-brands fa-whatsapp mr-1.5"></i>WhatsApp
+                                        </a>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    `;
+                    document.body.appendChild(modal);
+                    modal.querySelector('#btn-close-amb-detail')?.addEventListener('click', () => modal.remove());
+                    modal.addEventListener('click', (e) => {
+                        if (e.target === modal) modal.remove();
+                    });
+                });
+            });
+        }
+
         if (activeTab === 'annonces') bindAnnoncesEvents();
+        if (activeTab === 'ambassadors') bindAmbassadorsEvents();
         if (activeTab === 'sellers') bindSellersEvents();
         if (activeTab === 'accounts') bindAccountsEvents();
         if (activeTab === 'products') bindProductsEvents();

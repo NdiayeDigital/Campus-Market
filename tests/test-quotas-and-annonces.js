@@ -223,7 +223,8 @@ function calculateMonthStartDate(dateBasculeStr) {
     startOfMonth.setHours(0, 0, 0, 0);
     return startOfMonth;
 }
-const basculeDate = '2026-11-17T00:00:00Z';
+const nowForBascule = new Date();
+const basculeDate = new Date(Date.UTC(nowForBascule.getFullYear(), nowForBascule.getMonth(), 15, 0, 0, 0)).toISOString();
 const calculatedStart = calculateMonthStartDate(basculeDate);
 assert.equal(calculatedStart.toISOString(), new Date(basculeDate).toISOString(), 'Le compteur commence le jour de bascule');
 console.log('   ✅ Cas 6 validé : Pas de rétroactivité des commandes faites pendant l\'essai.');

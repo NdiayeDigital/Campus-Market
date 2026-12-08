@@ -82,6 +82,27 @@ export function resolveRoute(rawHash = '', search = '') {
         return { view: 'student-ad', params: {} };
     }
 
+    // 5.d. Pages Vie de Campus actuelles et à venir (#logements, #evenements, #partenaires)
+    if (
+        hash === '#logements' || hash.startsWith('#logements?') ||
+        hash === '#housing' || hash.startsWith('#housing?') ||
+        hash === '#amicales' || hash.startsWith('#amicales?')
+    ) {
+        return { view: 'housing', params: {} };
+    }
+    if (
+        hash === '#evenements' || hash.startsWith('#evenements?') ||
+        hash === '#events' || hash.startsWith('#events?')
+    ) {
+        return { view: 'events', params: {} };
+    }
+    if (
+        hash === '#partenaires' || hash.startsWith('#partenaires?') ||
+        hash === '#partners' || hash.startsWith('#partners?')
+    ) {
+        return { view: 'partners', params: {} };
+    }
+
     // 6. Pages institutionnelles & légales (#about, #terms, #privacy)
     if (hash === '#about' || hash.startsWith('#about?') || hash === '#a-propos' || hash.startsWith('#a-propos?')) {
         return { view: 'about', params: {} };
