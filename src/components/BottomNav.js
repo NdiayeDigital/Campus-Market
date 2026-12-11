@@ -43,11 +43,16 @@ export function createBottomNav({
 
     function render() {
         const loggedIn = isSellerLoggedIn();
-        const isSellerTabActive = currentTab === 'seller' || currentTab === 'profile';
-        const sellerMobileLabel = 'Profil';
-        const sellerMobileIcon = 'fa-solid fa-user-gear';
-        const sellerDesktopLabel = loggedIn && cachedSeller?.prenom ? `Mon Profil (${cachedSeller.prenom})` : 'Mon Profil';
-        const sellerDesktopIcon = 'fa-solid fa-user-gear';
+        const isAmicale = cachedSeller?.role === 'amicale';
+        const isSellerTabActive = currentTab === 'seller' || currentTab === 'profile' || currentTab === 'amicale-dashboard';
+        const sellerMobileLabel = isAmicale ? 'Amicale' : 'Profil';
+        const sellerMobileIcon = isAmicale ? 'fa-solid fa-graduation-cap' : 'fa-solid fa-user-gear';
+        const sellerDesktopLabel = isAmicale
+            ? 'Mon Amicale'
+            : loggedIn && cachedSeller?.prenom
+                ? `Mon Profil (${cachedSeller.prenom})`
+                : 'Mon Profil';
+        const sellerDesktopIcon = sellerMobileIcon;
 
         navContainer.innerHTML = `
             <!-- 1. NAVIGATION MOBILE : Barre inférieure FIXE en bas et TOUJOURS visible (lg:hidden) -->

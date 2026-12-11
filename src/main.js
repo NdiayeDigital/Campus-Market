@@ -23,6 +23,9 @@ import { createSponsoredAnnouncements } from './components/SponsoredAnnouncement
 import { createLegalView } from './components/LegalView.js';
 import { createSellerLeaderboardView } from './components/seller/SellerLeaderboardView.js';
 import { createStudentAdView, createStudentAdCtaBanner } from './components/StudentAdView.js';
+import { createAmicalesHousingView } from './components/AmicalesHousingView.js';
+import { createCampusEventsView } from './components/CampusEventsView.js';
+import { createAmicaleDashboard } from './components/amicale/AmicaleDashboard.js';
 import { fetchCarouselSlides, fetchPartners } from './services/admin-service.js';
 import { createSellerAuthModal } from './components/seller/SellerAuthModal.js';
 import { createBuyerAuthModal } from './components/BuyerAuthModal.js';
@@ -159,6 +162,8 @@ async function initApp() {
                         try {
                             localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(res.profile));
                         } catch {}
+                    } else if (res.profile.role === 'amicale' && event === 'SIGNED_IN') {
+                        navigateToView('amicale-dashboard');
                     }
                     syncAuthenticatedPushSubscription(res.profile);
                 }
@@ -177,6 +182,8 @@ async function initApp() {
                 try {
                     localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(profile));
                 } catch {}
+            } else if (profile?.role === 'amicale') {
+                navigateToView('amicale-dashboard');
             }
             syncAuthenticatedPushSubscription(profile);
             showToast(`Bienvenue ${profile?.prenom || 'sur Campus Market'} !`, 'success');
@@ -592,6 +599,10 @@ async function initApp() {
     }
 
     async function openSellerFlow() {
+        if (appState.currentUser?.role === 'amicale') {
+            navigateToView('amicale-dashboard');
+            return;
+        }
         if (appState.currentSeller) {
             if (appState.currentSeller.must_change_password) {
                 forcePasswordChangeModalController.open(appState.currentSeller);
@@ -624,6 +635,10 @@ async function initApp() {
 
     // Navigation de vue
     function navigateToView(viewName, params = {}) {
+        if ((viewName === 'profile' || viewName === 'seller') && appState.currentUser?.role === 'amicale') {
+            navigateToView('amicale-dashboard');
+            return;
+        }
         // Nettoyage du canal Realtime si on quitte l'espace vendeur ou admin
         if ((appState.currentView === 'seller' || appState.currentView === 'admin') && viewName !== appState.currentView && activeDashboardEl?.cleanup) {
             activeDashboardEl.cleanup();
@@ -741,13 +756,76 @@ async function initApp() {
                 description: 'Publiez votre affiche ou annonce sur le carrousel 16:9 de Campus Market pour 250 FCFA pendant 5 jours.'
             });
             renderStudentAdView();
-        } else if (viewName === 'housing' || viewName === 'events') {
-            const upcomingService = getCampusService(viewName);
-            navigateToView('catalog');
-            if (upcomingService) {
-                setTimeout(() => servicesDrawerController.showComingSoon(upcomingService), 80);
+        } else if (viewName === 'housing') {
+            mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
+            if (headerComponent.setMode) headerComponent.setMode('catalog');
+            categoryChipsComponent.classList.add('hidden');
+            footerEl.classList.remove('hidden');
+            if (bottomNavComponent) {
+                bottomNavComponent.setHidden(false);
+                bottomNavComponent.setActiveTab('catalog');
             }
-            return;
+            updateSEO({
+                title: 'Logements & Amicales UIDT — Campus Market',
+                description: 'Maisons d’amicales, chambres et colocations près de l’UIDT Thiès.',
+            });
+            mainContentEl.innerHTML = '';
+            mainContentEl.appendChild(createAmicalesHousingView({
+                currentUser: appState.currentUser,
+                onBackToCatalog: () => navigateToView('catalog'),
+                onOpenAmicaleSpace: () => navigateToView('amicale-dashboard'),
+                onShowToast: showToast,
+            }));
+        } else if (viewName === 'events') {
+            mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
+            if (headerComponent.setMode) headerComponent.setMode('catalog');
+            categoryChipsComponent.classList.add('hidden');
+            footerEl.classList.remove('hidden');
+            if (bottomNavComponent) {
+                bottomNavComponent.setHidden(false);
+                bottomNavComponent.setActiveTab('catalog');
+            }
+            updateSEO({
+                title: 'Événements Campus UIDT — Campus Market',
+                description: 'Tournois, conférences, sorties et soirées organisés par les amicales de l’UIDT Thiès.',
+            });
+            mainContentEl.innerHTML = '';
+            mainContentEl.appendChild(createCampusEventsView({
+                initialEventId: params?.eventId || null,
+                currentUser: appState.currentUser,
+                onBackToCatalog: () => navigateToView('catalog'),
+                onOpenAmicaleSpace: () => navigateToView('amicale-dashboard'),
+                onShowToast: showToast,
+            }));
+        } else if (viewName === 'amicale-dashboard') {
+            mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
+            if (headerComponent.setMode) headerComponent.setMode('catalog');
+            categoryChipsComponent.classList.add('hidden');
+            footerEl.classList.remove('hidden');
+            if (bottomNavComponent) {
+                bottomNavComponent.setHidden(false);
+                bottomNavComponent.setActiveTab('amicale-dashboard');
+            }
+            updateSEO({
+                title: 'Espace Amicale — Campus Market UIDT',
+                description: 'Tableau de bord dédié aux amicales étudiantes de l’UIDT Thiès.',
+            });
+            mainContentEl.innerHTML = '';
+            mainContentEl.appendChild(createAmicaleDashboard({
+                profile: appState.currentUser,
+                onAuthenticated: ({ profile }) => {
+                    appState.currentUser = profile;
+                    headerComponent?.updateSellerState?.(profile);
+                    bottomNavComponent?.setSeller?.(profile);
+                },
+                onLoggedOut: () => {
+                    appState.currentUser = null;
+                    headerComponent?.updateSellerState?.(null);
+                    bottomNavComponent?.setSeller?.(null);
+                },
+                onNavigate: (targetView) => navigateToView(targetView),
+                onShowToast: showToast,
+            }));
         } else if (viewName === 'partners') {
             navigateToView('catalog');
             setTimeout(() => {

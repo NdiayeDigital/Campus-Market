@@ -1,0 +1,625 @@
+/**
+ * Service Vie de Campus (Amicales, Logements & Événements Campus Market UIDT)
+ * Gère :
+ * - La lecture publique (amicales, logements disponibles, événements approuvés + compteurs)
+ * - Les soumissions étudiantes (logements `pending`, inscriptions aux événements)
+ * - L'espace dédié des comptes Amicale (`role = 'amicale'`, publication directe)
+ * - La modération et le rattachement de comptes par le SuperAdmin
+ */
+
+import { supabase } from './supabase.js';
+import { SUPPORT_CONFIG } from '../config/support.js';
+
+export const HOUSING_TYPES = {
+    maison_amicale: { id: 'maison_amicale', label: "Maison d'Amicale", icon: 'fa-house-chimney-user' },
+    chambre: { id: 'chambre', label: 'Chambre individuelle', icon: 'fa-bed' },
+    colocation: { id: 'colocation', label: 'Colocation', icon: 'fa-people-roof' },
+    autre: { id: 'autre', label: 'Autre logement', icon: 'fa-building' },
+};
+
+export const STUDENT_HOUSING_TYPES = {
+    chambre: HOUSING_TYPES.chambre,
+    colocation: HOUSING_TYPES.colocation,
+    autre: HOUSING_TYPES.autre,
+};
+
+export const EVENT_CATEGORIES = {
+    tournoi: { id: 'tournoi', label: 'Tournoi & Sport', icon: 'fa-trophy', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
+    soiree: { id: 'soiree', label: 'Soirée & Gala', icon: 'fa-music', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
+    conference: { id: 'conference', label: 'Conférence & Débat', icon: 'fa-microphone', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
+    sortie: { id: 'sortie', label: 'Sortie & Excursion', icon: 'fa-bus', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    culture: { id: 'culture', label: 'Culture & Journée', icon: 'fa-masks-theater', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+    autre: { id: 'autre', label: 'Autre événement', icon: 'fa-calendar-days', badgeClass: 'bg-slate-50 text-slate-700 border-slate-200' },
+};
+
+export const HOUSING_STATUS_META = {
+    pending: { label: 'En attente admin', badgeClass: 'bg-amber-100 text-amber-800' },
+    available: { label: 'Places disponibles', badgeClass: 'bg-emerald-100 text-emerald-800' },
+    full: { label: 'Complet', badgeClass: 'bg-slate-200 text-slate-700' },
+    paused: { label: 'En pause', badgeClass: 'bg-orange-100 text-orange-800' },
+    rejected: { label: 'Refusé', badgeClass: 'bg-red-100 text-red-700' },
+};
+
+export const EVENT_STATUS_META = {
+    pending: { label: 'En attente admin', badgeClass: 'bg-amber-100 text-amber-800' },
+    approved: { label: 'Publié', badgeClass: 'bg-emerald-100 text-emerald-800' },
+    rejected: { label: 'Refusé', badgeClass: 'bg-red-100 text-red-700' },
+    cancelled: { label: 'Annulé', badgeClass: 'bg-slate-200 text-slate-700' },
+};
+
+/**
+ * Normalise un numéro sénégalais pour lien WhatsApp (221...).
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeSenegalPhone(raw = '') {
+    let digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (digits.startsWith('00221')) digits = digits.slice(2);
+    if (digits.length === 9 && ['77', '78', '76', '70', '75'].some((p) => digits.startsWith(p))) {
+        digits = `221${digits}`;
+    }
+    return digits;
+}
+
+/**
+ * Génère une référence courte pour une inscription événement.
+ * @returns {string}
+ */
+function generateEventRef() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return `EVT-${code}`;
+}
+
+// ============================================================================
+// 1. LECTURES PUBLIQUES (Étudiants & Visiteurs)
+// ============================================================================
+
+/**
+ * Récupère toutes les amicales actives (catégorie 'amicale' dans `partners`).
+ * @returns {Promise<Array>}
+ */
+export async function fetchPublishedAmicales() {
+    const { data, error } = await supabase
+        .from('partners')
+        .select('*')
+        .eq('is_active', true)
+        .eq('category', 'amicale')
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: false });
+
+    if (error) {
+        console.warn('[CampusLife] Erreur fetchPublishedAmicales:', error.message);
+        return [];
+    }
+    return data || [];
+}
+
+/**
+ * Récupère les logements publiés (`available` ou `full`) avec infos amicale.
+ * @returns {Promise<Array>}
+ */
+export async function fetchPublishedHousings() {
+    const { data, error } = await supabase
+        .from('amicale_housings')
+        .select('*, partner:partners(id, name, logo_url, whatsapp_phone, region_or_ufr, is_verified)')
+        .in('status', ['available', 'full'])
+        .order('status', { ascending: true }) // 'available' avant 'full'
+        .order('updated_at', { ascending: false });
+
+    if (error) {
+        console.warn('[CampusLife] Erreur fetchPublishedHousings:', error.message);
+        return [];
+    }
+    return data || [];
+}
+
+/**
+ * Récupère les événements approuvés + leurs compteurs d'inscrits via RPC sécurisée.
+ * @returns {Promise<Array>}
+ */
+export async function fetchPublishedEvents() {
+    const [eventsRes, countsRes] = await Promise.all([
+        supabase
+            .from('campus_events')
+            .select('*, partner:partners(id, name, logo_url, whatsapp_phone, wave_phone, om_phone, is_verified)')
+            .eq('status', 'approved')
+            .order('starts_at', { ascending: true }),
+        supabase.rpc('get_campus_event_registration_counts'),
+    ]);
+
+    if (eventsRes.error) {
+        console.warn('[CampusLife] Erreur fetchPublishedEvents:', eventsRes.error.message);
+        return [];
+    }
+
+    const countsMap = new Map();
+    if (!countsRes.error && Array.isArray(countsRes.data)) {
+        countsRes.data.forEach((row) => {
+            countsMap.set(row.event_id, Number(row.active_count || 0));
+        });
+    }
+
+    return (eventsRes.data || []).map((evt) => ({
+        ...evt,
+        registered_count: countsMap.get(evt.id) || 0,
+    }));
+}
+
+// ============================================================================
+// 2. ACTIONS ÉTUDIANTES (Soumission logement & Inscription événement)
+// ============================================================================
+
+/**
+ * Permet à tout étudiant de proposer une maison d'amicale ou un logement (`status = 'pending'`).
+ * @param {Object} payload
+ * @returns {Promise<Object>}
+ */
+export async function submitStudentHousing(payload) {
+    const title = payload.title?.trim();
+    const neighborhood = payload.neighborhood?.trim();
+    const contactPhone = payload.contact_phone?.trim();
+
+    if (!title || !neighborhood || !contactPhone) {
+        throw new Error('Veuillez renseigner le titre, le quartier et le numéro de contact.');
+    }
+
+    if (payload.housing_type === 'maison_amicale') {
+        throw new Error("Seule une amicale officielle connectée peut publier une Maison d'Amicale.");
+    }
+
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+
+    const row = {
+        partner_id: null,
+        submitted_by: user?.id || null,
+        amicale_name: '',
+        title,
+        neighborhood,
+        housing_type: STUDENT_HOUSING_TYPES[payload.housing_type] ? payload.housing_type : 'chambre',
+        price_fcfa: Math.max(0, parseInt(payload.price_fcfa, 10) || 0),
+        available_spots: Math.max(0, parseInt(payload.available_spots, 10) || 1),
+        description: payload.description?.trim() || '',
+        contact_name: payload.contact_name?.trim() || '',
+        contact_phone: contactPhone,
+        status: 'pending',
+    };
+
+    const { data, error } = await supabase
+        .from('amicale_housings')
+        .insert([row])
+        .select()
+        .single();
+
+    if (error) {
+        throw new Error(`Impossible d'envoyer la proposition : ${error.message}`);
+    }
+    return data;
+}
+
+/**
+ * Inscrit ou pré-réserve un étudiant à un événement approuvé.
+ * @param {Object} params
+ * @returns {Promise<Object>}
+ */
+export async function registerForCampusEvent({
+    eventId,
+    studentName,
+    studentPhone,
+    pavilionOrAddress = '',
+    isPaid = false,
+}) {
+    const cleanName = studentName?.trim();
+    const cleanPhone = studentPhone?.trim();
+    if (!eventId || !cleanName || !cleanPhone) {
+        throw new Error('Veuillez renseigner votre nom complet et votre numéro de téléphone.');
+    }
+
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const reference = generateEventRef();
+
+    const row = {
+        event_id: eventId,
+        user_id: user?.id || null,
+        reference,
+        student_name: cleanName,
+        student_phone: cleanPhone,
+        pavilion_or_address: pavilionOrAddress?.trim() || '',
+        status: isPaid ? 'pending_payment' : 'confirmed',
+    };
+
+    const { data, error } = await supabase
+        .from('event_registrations')
+        .insert([row])
+        .select()
+        .single();
+
+    if (error) {
+        if (error.code === '23505') {
+            throw new Error('Ce numéro de téléphone est déjà inscrit à cet événement.');
+        }
+        throw new Error(`Impossible de finaliser l'inscription : ${error.message}`);
+    }
+    return data;
+}
+
+// ============================================================================
+// 3. ESPACE DÉDIÉ AMICALE (`role = 'amicale'`)
+// ============================================================================
+
+/**
+ * Connecte un compte Amicale et vérifie qu'il possède exclusivement le rôle `amicale`.
+ * @param {Object} params
+ * @returns {Promise<{ user: Object, profile: Object, partner: Object|null }>}
+ */
+export async function loginAmicale({ email, password }) {
+    const cleanEmail = email?.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+        throw new Error('Veuillez saisir votre email et votre mot de passe.');
+    }
+
+    const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+    });
+
+    if (authErr || !authData?.user) {
+        throw new Error('Email ou mot de passe incorrect.');
+    }
+
+    const { data: profile, error: profErr } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', authData.user.id)
+        .single();
+
+    if (profErr || !profile) {
+        await supabase.auth.signOut().catch(() => {});
+        throw new Error('Profil introuvable.');
+    }
+
+    if (profile.role === 'amicale_suspendue' || profile.role === 'suspendu' || profile.is_suspended === true) {
+        await supabase.auth.signOut().catch(() => {});
+        throw new Error(`Ce compte amicale est suspendu. Contactez l'administration (${SUPPORT_CONFIG.phoneDisplay}).`);
+    }
+
+    if (profile.role !== 'amicale') {
+        await supabase.auth.signOut().catch(() => {});
+        throw new Error("Ce compte n'est pas rattaché à un espace Amicale.");
+    }
+
+    let partner = null;
+    if (profile.partner_id) {
+        const { data: partnerRow } = await supabase
+            .from('partners')
+            .select('*')
+            .eq('id', profile.partner_id)
+            .maybeSingle();
+        partner = partnerRow || null;
+    }
+
+    return { user: authData.user, profile, partner };
+}
+
+/**
+ * Charge toutes les données gérées par une Amicale connectée.
+ * @param {string} partnerId
+ * @returns {Promise<{ partner: Object|null, housings: Array, events: Array, registrations: Array }>}
+ */
+export async function fetchMyAmicaleContext(partnerId) {
+    if (!partnerId) {
+        return { partner: null, housings: [], events: [], registrations: [] };
+    }
+
+    const [partnerRes, housingsRes, eventsRes] = await Promise.all([
+        supabase.from('partners').select('*').eq('id', partnerId).maybeSingle(),
+        supabase.from('amicale_housings').select('*').eq('partner_id', partnerId).order('updated_at', { ascending: false }),
+        supabase.from('campus_events').select('*').eq('partner_id', partnerId).order('starts_at', { ascending: true }),
+    ]);
+
+    const events = eventsRes.data || [];
+    let registrations = [];
+    if (events.length > 0) {
+        const eventIds = events.map((e) => e.id);
+        const { data: regRows } = await supabase
+            .from('event_registrations')
+            .select('*')
+            .in('event_id', eventIds)
+            .order('created_at', { ascending: false });
+        registrations = regRows || [];
+    }
+
+    return {
+        partner: partnerRes.data || null,
+        housings: housingsRes.data || [],
+        events,
+        registrations,
+    };
+}
+
+/**
+ * Met à jour les coordonnées publiques & paiement de l'amicale (`partners`).
+ * @param {string} partnerId
+ * @param {Object} updates
+ * @returns {Promise<Object>}
+ */
+export async function updateMyAmicaleCoordinates(partnerId, updates) {
+    if (!partnerId) throw new Error('Amicale non rattachée à une fiche partenaire.');
+
+    const payload = {
+        description: updates.description?.trim() || '',
+        whatsapp_phone: updates.whatsapp_phone?.trim() || '',
+        wave_phone: updates.wave_phone?.trim() || '',
+        om_phone: updates.om_phone?.trim() || '',
+        bureau_location: updates.bureau_location?.trim() || '',
+        region_or_ufr: updates.region_or_ufr?.trim() || '',
+        perk: updates.perk?.trim() || '',
+    };
+
+    const { data, error } = await supabase
+        .from('partners')
+        .update(payload)
+        .eq('id', partnerId)
+        .select()
+        .single();
+
+    if (error) throw new Error(`Échec de mise à jour des coordonnées : ${error.message}`);
+    return data;
+}
+
+/**
+ * Crée ou met à jour un logement directement publié par l'Amicale (`status = 'available'` par défaut).
+ * @param {string} partnerId
+ * @param {Object} housingData
+ * @returns {Promise<Object>}
+ */
+export async function saveAmicaleHousing(partnerId, housingData) {
+    if (!partnerId) throw new Error('Compte amicale non lié à une fiche partenaire.');
+    const title = housingData.title?.trim();
+    const neighborhood = housingData.neighborhood?.trim();
+    const contactPhone = housingData.contact_phone?.trim();
+    if (!title || !neighborhood || !contactPhone) {
+        throw new Error('Titre, quartier et numéro de contact sont obligatoires.');
+    }
+
+    const allowedStatuses = new Set(['available', 'full', 'paused']);
+    const status = allowedStatuses.has(housingData.status) ? housingData.status : 'available';
+
+    const payload = {
+        partner_id: partnerId,
+        amicale_name: housingData.amicale_name?.trim() || '',
+        title,
+        neighborhood,
+        housing_type: HOUSING_TYPES[housingData.housing_type] ? housingData.housing_type : 'maison_amicale',
+        price_fcfa: Math.max(0, parseInt(housingData.price_fcfa, 10) || 0),
+        available_spots: Math.max(0, parseInt(housingData.available_spots, 10) || 0),
+        description: housingData.description?.trim() || '',
+        contact_name: housingData.contact_name?.trim() || '',
+        contact_phone: contactPhone,
+        status,
+        updated_at: new Date().toISOString(),
+    };
+
+    if (housingData.id) {
+        const { data, error } = await supabase
+            .from('amicale_housings')
+            .update(payload)
+            .eq('id', housingData.id)
+            .eq('partner_id', partnerId)
+            .select()
+            .single();
+        if (error) throw new Error(`Échec mise à jour logement : ${error.message}`);
+        return data;
+    }
+
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data, error } = await supabase
+        .from('amicale_housings')
+        .insert([{ ...payload, submitted_by: user?.id || null }])
+        .select()
+        .single();
+    if (error) throw new Error(`Échec publication logement : ${error.message}`);
+    return data;
+}
+
+/**
+ * Supprime un logement appartenant à l'Amicale.
+ * @param {string} housingId
+ * @param {string} partnerId
+ */
+export async function deleteAmicaleHousing(housingId, partnerId) {
+    const { error } = await supabase
+        .from('amicale_housings')
+        .delete()
+        .eq('id', housingId)
+        .eq('partner_id', partnerId);
+    if (error) throw new Error(`Échec suppression logement : ${error.message}`);
+}
+
+/**
+ * Crée ou met à jour un événement directement publié par l'Amicale (`status = 'approved'`).
+ * @param {string} partnerId
+ * @param {Object} eventData
+ * @returns {Promise<Object>}
+ */
+export async function saveAmicaleEvent(partnerId, eventData) {
+    if (!partnerId) throw new Error('Compte amicale non lié à une fiche partenaire.');
+    const title = eventData.title?.trim();
+    const location = eventData.location?.trim();
+    const startsAt = eventData.starts_at;
+    if (!title || !location || !startsAt) {
+        throw new Error('Titre, lieu et date/heure sont obligatoires.');
+    }
+
+    const payload = {
+        partner_id: partnerId,
+        organizer_name: eventData.organizer_name?.trim() || '',
+        title,
+        category: EVENT_CATEGORIES[eventData.category] ? eventData.category : 'autre',
+        description: eventData.description?.trim() || '',
+        banner_url: eventData.banner_url?.trim() || '',
+        location,
+        starts_at: new Date(startsAt).toISOString(),
+        price_fcfa: Math.max(0, parseInt(eventData.price_fcfa, 10) || 0),
+        max_capacity: Math.max(0, parseInt(eventData.max_capacity, 10) || 0),
+        contact_name: eventData.contact_name?.trim() || '',
+        contact_whatsapp: eventData.contact_whatsapp?.trim() || '',
+        payment_wave_phone: eventData.payment_wave_phone?.trim() || '',
+        payment_om_phone: eventData.payment_om_phone?.trim() || '',
+        payment_instructions: eventData.payment_instructions?.trim() || '',
+        status: eventData.status === 'cancelled' ? 'cancelled' : 'approved',
+        updated_at: new Date().toISOString(),
+    };
+
+    if (eventData.id) {
+        const { data, error } = await supabase
+            .from('campus_events')
+            .update(payload)
+            .eq('id', eventData.id)
+            .eq('partner_id', partnerId)
+            .select()
+            .single();
+        if (error) throw new Error(`Échec mise à jour événement : ${error.message}`);
+        return data;
+    }
+
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data, error } = await supabase
+        .from('campus_events')
+        .insert([{ ...payload, submitted_by: user?.id || null }])
+        .select()
+        .single();
+    if (error) throw new Error(`Échec publication événement : ${error.message}`);
+    return data;
+}
+
+/**
+ * Confirme ou annule l'inscription d'un étudiant (pour l'Amicale ou le SuperAdmin).
+ * @param {string} registrationId
+ * @param {'confirmed'|'pending_payment'|'cancelled'} status
+ */
+export async function updateEventRegistrationStatus(registrationId, status) {
+    const { data, error } = await supabase
+        .from('event_registrations')
+        .update({ status })
+        .eq('id', registrationId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec mise à jour inscription : ${error.message}`);
+    return data;
+}
+
+// ============================================================================
+// 4. SUPERVISION SUPERADMIN
+// ============================================================================
+
+export async function fetchAllHousingsAdmin() {
+    const { data, error } = await supabase
+        .from('amicale_housings')
+        .select('*, partner:partners(id, name, logo_url)')
+        .order('created_at', { ascending: false });
+    if (error) {
+        console.warn('[CampusLife Admin] fetchAllHousingsAdmin:', error.message);
+        return [];
+    }
+    return data || [];
+}
+
+export async function fetchAllEventsAdmin() {
+    const [eventsRes, regsRes] = await Promise.all([
+        supabase
+            .from('campus_events')
+            .select('*, partner:partners(id, name, logo_url)')
+            .order('starts_at', { ascending: false }),
+        supabase
+            .from('event_registrations')
+            .select('id, event_id, status'),
+    ]);
+
+    if (eventsRes.error) {
+        console.warn('[CampusLife Admin] fetchAllEventsAdmin:', eventsRes.error.message);
+        return [];
+    }
+
+    const counts = new Map();
+    (regsRes.data || []).forEach((r) => {
+        if (r.status !== 'cancelled') {
+            counts.set(r.event_id, (counts.get(r.event_id) || 0) + 1);
+        }
+    });
+
+    return (eventsRes.data || []).map((evt) => ({
+        ...evt,
+        registered_count: counts.get(evt.id) || 0,
+    }));
+}
+
+export async function fetchEventRegistrationsAdmin(eventId) {
+    const { data, error } = await supabase
+        .from('event_registrations')
+        .select('*')
+        .eq('event_id', eventId)
+        .order('created_at', { ascending: false });
+    if (error) throw new Error(`Erreur chargement inscrits : ${error.message}`);
+    return data || [];
+}
+
+export async function moderateHousingAdmin(housingId, status) {
+    const { data, error } = await supabase
+        .from('amicale_housings')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', housingId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec modération logement : ${error.message}`);
+    return data;
+}
+
+export async function moderateEventAdmin(eventId, status) {
+    const { data, error } = await supabase
+        .from('campus_events')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', eventId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec modération événement : ${error.message}`);
+    return data;
+}
+
+/**
+ * Rattache un compte utilisateur existant (par email) au rôle exclusif `amicale` et à une fiche `partners`.
+ * @param {Object} params
+ */
+export async function assignAmicaleAccountByEmailAdmin({ email, partnerId }) {
+    const cleanEmail = email?.trim().toLowerCase();
+    if (!cleanEmail || !partnerId) {
+        throw new Error("L'email du compte et l'amicale cible sont obligatoires.");
+    }
+
+    const { data: targetProfile, error: findErr } = await supabase
+        .from('profiles')
+        .select('id, role, email, prenom, nom')
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+
+    if (findErr || !targetProfile) {
+        throw new Error(`Aucun compte trouvé avec l'email "${cleanEmail}". L'utilisateur doit d'abord créer un compte.`);
+    }
+
+    if (targetProfile.role === 'superadmin') {
+        throw new Error('Un compte SuperAdmin ne peut pas être converti en compte Amicale.');
+    }
+
+    const { data, error } = await supabase
+        .from('profiles')
+        .update({ role: 'amicale', partner_id: partnerId, updated_at: new Date().toISOString() })
+        .eq('id', targetProfile.id)
+        .select()
+        .single();
+
+    if (error) throw new Error(`Échec attribution du rôle amicale : ${error.message}`);
+    return data;
+}

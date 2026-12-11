@@ -54,6 +54,14 @@ import {
     fetchAdminDailyVisits,
 } from '../../services/admin-service.js';
 import {
+    fetchAllEventsAdmin,
+    fetchAllHousingsAdmin,
+} from '../../services/campus-life-service.js';
+import {
+    bindCampusLifeEvents,
+    renderCampusLifeTab,
+} from './SuperAdminCampusTab.js';
+import {
     getCurrentPeriodMonth,
     adminGetAmbassadorsReport,
     adminReviewAmbassador,
@@ -126,6 +134,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         return broadcastRes.status === 'fulfilled';
     }
     let allAdvertisements = [];
+    let campusHousings = [];
+    let campusEvents = [];
     let annonceFilterTab = 'a_valider'; // 'a_valider' | 'all' | 'publiee' | 'refusee' | 'expiree'
     let activeTab = 'overview'; // 'overview' | 'classement' | 'annonces' | 'ambassadors' | 'sellers' | 'accounts' | 'products' | 'orders' | 'locations' | 'carousels' | 'partners' | 'broadcast'
     let ambassadorPeriodMonth = getCurrentPeriodMonth();
@@ -227,7 +237,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         render();
 
         try {
-            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep, dVisits] = await Promise.all([
+            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep, dVisits, cHousings, cEvents] = await Promise.all([
                 fetchGlobalMetrics(),
                 fetchPendingSellers(),
                 fetchActiveSellers(),
@@ -252,6 +262,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 fetchSuperAdminLeaderboard().catch(() => []),
                 adminGetAmbassadorsReport(ambassadorPeriodMonth).catch(() => ({ period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] })),
                 fetchAdminDailyVisits(7).catch(() => ({ today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] })),
+                fetchAllHousingsAdmin().catch(() => []),
+                fetchAllEventsAdmin().catch(() => []),
             ]);
             metrics = m;
             pendingSellers = p || [];
@@ -269,6 +281,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             adminLeaderboardData = lboard || [];
             ambassadorReport = ambRep || { period_month: ambassadorPeriodMonth, pending_requests: [], ambassadors: [] };
             dailyVisitsStats = dVisits || { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
+            campusHousings = cHousings || [];
+            campusEvents = cEvents || [];
         } catch (err) {
             console.error('[SuperAdmin] Erreur chargement données:', err);
             if (typeof onShowToast === 'function') {
@@ -455,6 +469,42 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     }
                 }
             )
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'amicale_housings' },
+                async (payload) => {
+                    if (payload.eventType === 'INSERT' && payload.new?.status === 'pending') {
+                        onShowToast?.(`🏠 Nouvelle maison proposée (${payload.new.title || 'Logement'}) à valider !`, 'info');
+                    }
+                    try {
+                        campusHousings = await fetchAllHousingsAdmin();
+                        if (activeTab === 'campus') render();
+                    } catch {}
+                }
+            )
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'campus_events' },
+                async (payload) => {
+                    if (payload.eventType === 'INSERT') {
+                        onShowToast?.(`🎉 Nouvel événement campus : ${payload.new?.title || 'Événement'}`, 'info');
+                    }
+                    try {
+                        campusEvents = await fetchAllEventsAdmin();
+                        if (activeTab === 'campus') render();
+                    } catch {}
+                }
+            )
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'event_registrations' },
+                async () => {
+                    try {
+                        campusEvents = await fetchAllEventsAdmin();
+                        if (activeTab === 'campus') render();
+                    } catch {}
+                }
+            )
             .subscribe();
     }
 
@@ -490,10 +540,14 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         const pendingAdsCount = allAdvertisements.filter(a => a.status === 'a_valider' || a.status === 'paiement_en_attente').length;
         const pendingAlert = pendingSellers.length > 0 || pendingSubscriptionPayments.length > 0;
         const pendingAmbassadorsCount = ambassadorReport.pending_requests?.length || 0;
+        const pendingCampusCount =
+            campusHousings.filter((h) => h.status === 'pending').length +
+            campusEvents.filter((e) => e.status === 'pending').length;
         const navTabs = [
             { id: 'overview', label: "Vue d'ensemble", icon: 'fa-chart-pie', badge: null },
             { id: 'classement', label: "Classement", icon: 'fa-trophy', badge: adminLeaderboardData.length || 'Top', badgeAlert: false },
             { id: 'annonces', label: "Annonces", icon: 'fa-bullhorn', badge: pendingAdsCount || null, badgeAlert: pendingAdsCount > 0 },
+            { id: 'campus', label: "Vie Campus", icon: 'fa-graduation-cap', badge: pendingCampusCount || (campusHousings.length + campusEvents.length) || null, badgeAlert: pendingCampusCount > 0 },
             { id: 'ambassadors', label: "Ambassadeurs", icon: 'fa-medal', badge: pendingAmbassadorsCount || ambassadorReport.ambassadors?.length || null, badgeAlert: pendingAmbassadorsCount > 0 },
             { id: 'sellers', label: "Marchands", icon: 'fa-users-gear', badge: pendingSellers.length + activeSellers.length + pendingSubscriptionPayments.length, badgeAlert: pendingAlert },
             { id: 'accounts', label: "Comptes", icon: 'fa-id-card-clip', badge: allProfiles.length || (pendingSellers.length + activeSellers.length + 1) },
@@ -803,6 +857,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         ${activeTab === 'overview' ? renderOverviewTab() : ''}
                         ${activeTab === 'classement' ? renderClassementTab() : ''}
                         ${activeTab === 'annonces' ? renderAnnoncesTab() : ''}
+                        ${activeTab === 'campus' ? renderCampusLifeTab({ housings: campusHousings, events: campusEvents, partners }) : ''}
                         ${activeTab === 'ambassadors' ? renderAmbassadorsTab() : ''}
                         ${activeTab === 'sellers' ? renderSellersTab() : ''}
                         ${activeTab === 'accounts' ? renderAccountsTab() : ''}
@@ -7293,6 +7348,17 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         }
 
         // Lier les événements de l'onglet actif
+        if (activeTab === 'campus') {
+            bindCampusLifeEvents(containerEl, {
+                onReload: async () => {
+                    const [h, ev] = await Promise.all([fetchAllHousingsAdmin(), fetchAllEventsAdmin()]);
+                    campusHousings = h;
+                    campusEvents = ev;
+                    render();
+                },
+                onShowToast,
+            });
+        }
         if (activeTab === 'classement') bindClassementEvents();
         function bindAmbassadorsEvents() {
             const monthInput = containerEl.querySelector('#ambassador-month-filter');

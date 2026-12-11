@@ -198,7 +198,9 @@ export async function verifyBuyerOtp({ email, token, password = null, registrati
     } catch {}
 
     const preservedRole =
-        existingProfile?.role === 'superadmin' || existingProfile?.role === 'vendeur'
+        existingProfile?.role === 'superadmin' ||
+        existingProfile?.role === 'vendeur' ||
+        existingProfile?.role === 'amicale'
             ? existingProfile.role
             : 'acheteur';
 
@@ -340,7 +342,12 @@ export async function loginBuyer({ email, password }) {
         };
     }
 
-    if (profile.role === 'vendeur_desactive' || profile.role === 'suspendu' || profile.is_suspended === true) {
+    if (
+        profile.role === 'vendeur_desactive' ||
+        profile.role === 'amicale_suspendue' ||
+        profile.role === 'suspendu' ||
+        profile.is_suspended === true
+    ) {
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         throw new Error(`Ce compte est suspendu. Veuillez contacter le support au ${SUPPORT_CONFIG.phoneDisplay}.`);
     }
@@ -533,8 +540,17 @@ export async function upgradeBuyerToSeller({
         .eq('id', user.id)
         .maybeSingle();
 
-    if (existingProfile?.role === 'vendeur_desactive' || existingProfile?.role === 'suspendu' || existingProfile?.is_suspended === true) {
+    if (
+        existingProfile?.role === 'vendeur_desactive' ||
+        existingProfile?.role === 'amicale_suspendue' ||
+        existingProfile?.role === 'suspendu' ||
+        existingProfile?.is_suspended === true
+    ) {
         throw new Error(`Ce compte est suspendu. Contactez le support au ${SUPPORT_CONFIG.phoneDisplay}.`);
+    }
+
+    if (existingProfile?.role === 'amicale') {
+        throw new Error('Ce compte est dédié à une amicale étudiante et ne peut pas devenir vendeur.');
     }
 
     const validPlan = SUBSCRIPTION_PLANS[plan] ? plan : 'decouverte';

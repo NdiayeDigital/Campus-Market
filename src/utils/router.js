@@ -94,7 +94,21 @@ export function resolveRoute(rawHash = '', search = '') {
         hash === '#evenements' || hash.startsWith('#evenements?') ||
         hash === '#events' || hash.startsWith('#events?')
     ) {
-        return { view: 'events', params: {} };
+        let eventId = null;
+        try {
+            const qIdx = hash.indexOf('?');
+            if (qIdx !== -1) {
+                const params = new URLSearchParams(hash.slice(qIdx + 1));
+                eventId = params.get('id') || null;
+            }
+        } catch {}
+        return { view: 'events', params: { eventId } };
+    }
+    if (
+        hash === '#amicale-dashboard' || hash.startsWith('#amicale-dashboard?') ||
+        hash === '#espace-amicale' || hash.startsWith('#espace-amicale?')
+    ) {
+        return { view: 'amicale-dashboard', params: {} };
     }
     if (
         hash === '#partenaires' || hash.startsWith('#partenaires?') ||

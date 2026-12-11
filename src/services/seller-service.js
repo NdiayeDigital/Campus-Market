@@ -372,8 +372,17 @@ export async function loginSeller({ email, password }) {
         return { status: 'pending', user, profile, mustChangePassword };
     }
 
-    if (profile.role === 'vendeur_desactive' || profile.role === 'suspendu' || profile.is_suspended === true) {
+    if (
+        profile.role === 'vendeur_desactive' ||
+        profile.role === 'amicale_suspendue' ||
+        profile.role === 'suspendu' ||
+        profile.is_suspended === true
+    ) {
         return { status: 'suspended', user, profile, mustChangePassword };
+    }
+
+    if (profile.role === 'amicale') {
+        throw new Error("Ce compte est dédié à une amicale étudiante. Connectez-vous depuis l'Espace Amicale.");
     }
 
     if (profile.role === 'vendeur' || profile.role === 'superadmin') {
