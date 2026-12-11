@@ -9,6 +9,7 @@
 
 import { supabase } from './supabase.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
+import { adminCreateAccount } from './admin-service.js';
 
 export const HOUSING_TYPES = {
     maison_amicale: { id: 'maison_amicale', label: "Maison d'Amicale", icon: 'fa-house-chimney-user' },
@@ -519,13 +520,87 @@ export async function updateEventRegistrationStatus(registrationId, status) {
 export async function fetchAllHousingsAdmin() {
     const { data, error } = await supabase
         .from('amicale_housings')
-        .select('*, partner:partners(id, name, logo_url)')
+        .select('*, partner:partners(id, name, logo_url, is_verified), submitter:submitted_by(id, prenom, nom, email, telephone, pavillon, role)')
         .order('created_at', { ascending: false });
     if (error) {
         console.warn('[CampusLife Admin] fetchAllHousingsAdmin:', error.message);
         return [];
     }
     return data || [];
+}
+
+/**
+ * Récupère tous les comptes dédiés Amicale (`amicale` ou `amicale_suspendue`).
+ * @returns {Promise<Array>}
+ */
+export async function fetchAmicaleAccountsAdmin() {
+    const { data, error } = await supabase
+        .from('profiles')
+        .select('id, prenom, nom, email, telephone, role, partner_id, is_suspended, created_at')
+        .in('role', ['amicale', 'amicale_suspendue'])
+        .order('created_at', { ascending: false });
+    if (error) {
+        console.warn('[CampusLife Admin] fetchAmicaleAccountsAdmin:', error.message);
+        return [];
+    }
+    return data || [];
+}
+
+/**
+ * Crée directement un compte Amicale (@univ-thies.sn) depuis le dashboard SuperAdmin.
+ * @param {Object} params
+ */
+export async function createAmicaleAccountAdmin({ email, prenom, nom, telephone, partnerId, password = '' }) {
+    if (!partnerId) {
+        throw new Error('Veuillez sélectionner la fiche Amicale associée.');
+    }
+    return adminCreateAccount({
+        email,
+        prenom,
+        nom,
+        telephone,
+        role: 'amicale',
+        partnerId,
+        password,
+    });
+}
+
+/**
+ * Suspend ou réactive un compte Amicale.
+ * @param {string} profileId
+ * @param {boolean} suspend
+ */
+export async function toggleAmicaleAccountSuspensionAdmin(profileId, suspend) {
+    const nextRole = suspend ? 'amicale_suspendue' : 'amicale';
+    const { data, error } = await supabase
+        .from('profiles')
+        .update({
+            role: nextRole,
+            is_suspended: Boolean(suspend),
+            updated_at: new Date().toISOString(),
+        })
+        .eq('id', profileId)
+        .in('role', ['amicale', 'amicale_suspendue'])
+        .select()
+        .single();
+    if (error) throw new Error(`Échec mise à jour statut compte : ${error.message}`);
+    return data;
+}
+
+/**
+ * Active ou retire le badge "Vérifiée" d'une fiche amicale (`partners`).
+ * @param {string} partnerId
+ * @param {boolean} isVerified
+ */
+export async function togglePartnerVerifiedAdmin(partnerId, isVerified) {
+    const { data, error } = await supabase
+        .from('partners')
+        .update({ is_verified: Boolean(isVerified) })
+        .eq('id', partnerId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec mise à jour certification : ${error.message}`);
+    return data;
 }
 
 export async function fetchAllEventsAdmin() {

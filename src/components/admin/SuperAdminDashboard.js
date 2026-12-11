@@ -54,6 +54,7 @@ import {
     fetchAdminDailyVisits,
 } from '../../services/admin-service.js';
 import {
+    fetchAmicaleAccountsAdmin,
     fetchAllEventsAdmin,
     fetchAllHousingsAdmin,
 } from '../../services/campus-life-service.js';
@@ -136,6 +137,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
     let allAdvertisements = [];
     let campusHousings = [];
     let campusEvents = [];
+    let amicaleAccounts = [];
+    let isMobileMenuOpen = false;
     let annonceFilterTab = 'a_valider'; // 'a_valider' | 'all' | 'publiee' | 'refusee' | 'expiree'
     let activeTab = 'overview'; // 'overview' | 'classement' | 'annonces' | 'ambassadors' | 'sellers' | 'accounts' | 'products' | 'orders' | 'locations' | 'carousels' | 'partners' | 'broadcast'
     let ambassadorPeriodMonth = getCurrentPeriodMonth();
@@ -237,7 +240,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         render();
 
         try {
-            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep, dVisits, cHousings, cEvents] = await Promise.all([
+            const [m, p, a, prods, ords, locs, profs, subPays, carSlides, pts, bCasts, pSubs, ads, lboard, ambRep, dVisits, cHousings, cEvents, aAccounts] = await Promise.all([
                 fetchGlobalMetrics(),
                 fetchPendingSellers(),
                 fetchActiveSellers(),
@@ -264,6 +267,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 fetchAdminDailyVisits(7).catch(() => ({ today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] })),
                 fetchAllHousingsAdmin().catch(() => []),
                 fetchAllEventsAdmin().catch(() => []),
+                fetchAmicaleAccountsAdmin().catch(() => []),
             ]);
             metrics = m;
             pendingSellers = p || [];
@@ -283,6 +287,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             dailyVisitsStats = dVisits || { today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] };
             campusHousings = cHousings || [];
             campusEvents = cEvents || [];
+            amicaleAccounts = aAccounts || [];
         } catch (err) {
             console.error('[SuperAdmin] Erreur chargement données:', err);
             if (typeof onShowToast === 'function') {
@@ -857,7 +862,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         ${activeTab === 'overview' ? renderOverviewTab() : ''}
                         ${activeTab === 'classement' ? renderClassementTab() : ''}
                         ${activeTab === 'annonces' ? renderAnnoncesTab() : ''}
-                        ${activeTab === 'campus' ? renderCampusLifeTab({ housings: campusHousings, events: campusEvents, partners }) : ''}
+                        ${activeTab === 'campus' ? renderCampusLifeTab({ housings: campusHousings, events: campusEvents, partners, amicaleAccounts }) : ''}
                         ${activeTab === 'ambassadors' ? renderAmbassadorsTab() : ''}
                         ${activeTab === 'sellers' ? renderSellersTab() : ''}
                         ${activeTab === 'accounts' ? renderAccountsTab() : ''}
@@ -871,33 +876,147 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 </div>
             </main>
 
-            <!-- 6. BARRE INFÉRIEURE FIXE MOBILE SUPERADMIN (lg:hidden, TOUJOURS visible, z-50) -->
-            <nav class="lg:hidden fixed-gpu-bottom z-50 w-full bg-white border-t border-slate-200/80 text-slate-900 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.08)] select-none" aria-label="Navigation admin mobile">
-                <div class="w-full px-2 py-1.5 flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
-                    ${navTabs.map(tab => `
-                        <button 
-                            type="button"
-                            data-tab-target="${tab.id}"
-                            class="relative flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 min-h-[48px] min-w-[50px] cursor-pointer active:scale-95 ${
-                                activeTab === tab.id
-                                    ? 'text-primary font-bold'
-                                    : 'text-slate-500 hover:text-slate-800 font-medium'
-                            }"
-                        >
-                            ${activeTab === tab.id ? '<span class="absolute top-0 w-7 h-1 bg-primary rounded-full"></span>' : ''}
-                            <div class="relative">
-                                <i class="fa-solid ${tab.icon} text-lg mb-0.5"></i>
-                                ${tab.badge !== null && tab.badge > 0 ? `
-                                    <span class="absolute -top-1.5 -right-2.5 bg-primary text-white font-black text-[9px] px-1.5 py-0.2 rounded-full border-2 border-white shadow-sm min-w-[16px] text-center ${tab.badgeAlert ? 'animate-pulse' : ''}">
-                                        ${tab.badge > 99 ? '99+' : tab.badge}
-                                    </span>
-                                ` : ''}
-                            </div>
-                            <span class="text-[9px] leading-tight mt-0.5 truncate max-w-[54px]">${tab.label}</span>
-                        </button>
-                    `).join('')}
-                </div>
-            </nav>
+            <!-- 6. BARRE INFÉRIEURE FIXE MOBILE SUPERADMIN STRUCTURÉE (5 boutons fixes, 0 scroll horizontal) -->
+            ${(() => {
+                const primaryMobileIds = ['overview', 'orders', 'campus', 'sellers'];
+                const primaryMobileTabs = primaryMobileIds
+                    .map((id) => navTabs.find((t) => t.id === id))
+                    .filter(Boolean);
+                const secondaryGroups = [
+                    {
+                        title: 'Modération & Catalogue',
+                        ids: ['annonces', 'products', 'locations'],
+                    },
+                    {
+                        title: 'Communauté & Partenaires',
+                        ids: ['accounts', 'partners', 'ambassadors', 'classement'],
+                    },
+                    {
+                        title: 'Vitrine & Communication',
+                        ids: ['carousels', 'broadcast'],
+                    },
+                ];
+                const isSecondaryActive = !primaryMobileIds.includes(activeTab);
+                const hasSecondaryAlert = navTabs
+                    .filter((t) => !primaryMobileIds.includes(t.id))
+                    .some((t) => t.badgeAlert);
+
+                return `
+                    ${
+                        isMobileMenuOpen
+                            ? `
+                                <div id="admin-mobile-menu-backdrop" class="lg:hidden fixed inset-0 z-[55] bg-slate-900/50 backdrop-blur-xs animate-fade-in"></div>
+                                <div id="admin-mobile-menu-drawer" class="lg:hidden fixed left-0 right-0 bottom-[64px] z-[60] bg-white rounded-t-3xl border-t border-slate-200 shadow-2xl p-4 pb-6 max-h-[75vh] overflow-y-auto animate-fade-in">
+                                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                                        <div>
+                                            <h3 class="font-heading font-extrabold text-sm text-slate-900">Menu SuperAdmin</h3>
+                                            <p class="text-[11px] text-slate-500">Accès rapide aux outils de gestion</p>
+                                        </div>
+                                        <button type="button" id="admin-mobile-menu-close" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                    <div class="flex flex-col gap-4">
+                                        ${secondaryGroups
+                                            .map((grp) => {
+                                                const items = grp.ids
+                                                    .map((id) => navTabs.find((t) => t.id === id))
+                                                    .filter(Boolean);
+                                                return `
+                                                    <div class="flex flex-col gap-2">
+                                                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-1">${grp.title}</span>
+                                                        <div class="grid grid-cols-2 gap-2">
+                                                            ${items
+                                                                .map(
+                                                                    (tab) => `
+                                                                    <button
+                                                                        type="button"
+                                                                        data-tab-target="${tab.id}"
+                                                                        class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-95 ${
+                                                                            activeTab === tab.id
+                                                                                ? 'bg-primary text-white border-primary shadow-sm font-bold'
+                                                                                : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200/80 font-semibold'
+                                                                        }"
+                                                                    >
+                                                                        <div class="flex items-center gap-2 min-w-0">
+                                                                            <i class="fa-solid ${tab.icon} text-xs shrink-0"></i>
+                                                                            <span class="text-xs truncate">${tab.label}</span>
+                                                                        </div>
+                                                                        ${
+                                                                            tab.badge !== null && tab.badge > 0
+                                                                                ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                                                                                    activeTab === tab.id
+                                                                                        ? 'bg-white/25 text-white'
+                                                                                        : tab.badgeAlert
+                                                                                            ? 'bg-amber-100 text-amber-900'
+                                                                                            : 'bg-slate-200 text-slate-700'
+                                                                                }">${tab.badge > 99 ? '99+' : tab.badge}</span>`
+                                                                                : ''
+                                                                        }
+                                                                    </button>
+                                                                `
+                                                                )
+                                                                .join('')}
+                                                        </div>
+                                                    </div>
+                                                `;
+                                            })
+                                            .join('')}
+                                    </div>
+                                </div>
+                            `
+                            : ''
+                    }
+                    <nav class="lg:hidden fixed-gpu-bottom z-[65] w-full bg-white border-t border-slate-200/80 text-slate-900 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.08)] select-none" aria-label="Navigation admin mobile">
+                        <div class="w-full px-1.5 py-1.5 grid grid-cols-5 gap-1">
+                            ${primaryMobileTabs
+                                .map(
+                                    (tab) => `
+                                    <button 
+                                        type="button"
+                                        data-tab-target="${tab.id}"
+                                        class="relative flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 min-h-[48px] cursor-pointer active:scale-95 ${
+                                            activeTab === tab.id
+                                                ? 'text-primary font-bold'
+                                                : 'text-slate-500 hover:text-slate-800 font-medium'
+                                        }"
+                                    >
+                                        ${activeTab === tab.id ? '<span class="absolute top-0 w-7 h-1 bg-primary rounded-full"></span>' : ''}
+                                        <div class="relative">
+                                            <i class="fa-solid ${tab.icon} text-base mb-0.5"></i>
+                                            ${
+                                                tab.badge !== null && tab.badge > 0
+                                                    ? `<span class="absolute -top-1.5 -right-2.5 bg-primary text-white font-black text-[9px] px-1.5 py-0.2 rounded-full border-2 border-white shadow-sm min-w-[16px] text-center ${tab.badgeAlert ? 'animate-pulse' : ''}">
+                                                            ${tab.badge > 99 ? '99+' : tab.badge}
+                                                        </span>`
+                                                    : ''
+                                            }
+                                        </div>
+                                        <span class="text-[10px] leading-tight mt-0.5 truncate max-w-full">${tab.id === 'overview' ? 'Accueil' : tab.label}</span>
+                                    </button>
+                                `
+                                )
+                                .join('')}
+                            <button
+                                type="button"
+                                id="admin-mobile-menu-toggle"
+                                class="relative flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 min-h-[48px] cursor-pointer active:scale-95 ${
+                                    isMobileMenuOpen || isSecondaryActive
+                                        ? 'text-primary font-bold'
+                                        : 'text-slate-600 hover:text-slate-900 font-medium'
+                                }"
+                            >
+                                ${isSecondaryActive ? '<span class="absolute top-0 w-7 h-1 bg-primary rounded-full"></span>' : ''}
+                                <div class="relative">
+                                    <i class="fa-solid ${isMobileMenuOpen ? 'fa-xmark' : 'fa-grip'} text-base mb-0.5"></i>
+                                    ${hasSecondaryAlert ? '<span class="absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white animate-pulse"></span>' : ''}
+                                </div>
+                                <span class="text-[10px] leading-tight mt-0.5">Menu</span>
+                            </button>
+                        </div>
+                    </nav>
+                `;
+            })()}
         `;
 
         bindEvents();
@@ -5136,10 +5255,24 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             handleOpenSellerDashboard();
         });
 
-        // 2. Navigation d'onglets (Sidebar desktop + Navbar mobile via data-tab-target et rétrocompatibilité)
+        // 2. Navigation d'onglets (Sidebar desktop + Navbar mobile + Menu structuré)
+        containerEl.querySelector('#admin-mobile-menu-toggle')?.addEventListener('click', () => {
+            isMobileMenuOpen = !isMobileMenuOpen;
+            render();
+        });
+        containerEl.querySelector('#admin-mobile-menu-close')?.addEventListener('click', () => {
+            isMobileMenuOpen = false;
+            render();
+        });
+        containerEl.querySelector('#admin-mobile-menu-backdrop')?.addEventListener('click', () => {
+            isMobileMenuOpen = false;
+            render();
+        });
+
         containerEl.querySelectorAll('[data-tab-target]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const targetTab = btn.getAttribute('data-tab-target');
+                isMobileMenuOpen = false;
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
                     render();
@@ -5148,6 +5281,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             if (activeTab === 'broadcast') render();
                         });
                     }
+                } else {
+                    render();
                 }
             });
         });
@@ -7351,9 +7486,14 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         if (activeTab === 'campus') {
             bindCampusLifeEvents(containerEl, {
                 onReload: async () => {
-                    const [h, ev] = await Promise.all([fetchAllHousingsAdmin(), fetchAllEventsAdmin()]);
+                    const [h, ev, accs] = await Promise.all([
+                        fetchAllHousingsAdmin(),
+                        fetchAllEventsAdmin(),
+                        fetchAmicaleAccountsAdmin(),
+                    ]);
                     campusHousings = h;
                     campusEvents = ev;
+                    amicaleAccounts = accs;
                     render();
                 },
                 onShowToast,

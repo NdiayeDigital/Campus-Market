@@ -18,7 +18,7 @@ import {
 } from './_lib/supabase-auth.js';
 import { generateTemporaryPassword } from './admin-reset-password.js';
 
-const ALLOWED_CREATE_ROLES = new Set(['acheteur', 'vendeur']);
+const ALLOWED_CREATE_ROLES = new Set(['acheteur', 'vendeur', 'amicale']);
 
 function isValidUidtEmail(email) {
     return /^[^\s@]+@univ-thies\.sn$/i.test(String(email || '').trim());
@@ -72,6 +72,7 @@ export function createAdminCreateAccountHandler(deps = {}) {
             const cleanChambre = String(body.chambre || '').trim();
             const cleanShopName = String(body.shopName || '').trim();
             const cleanShopCategory = String(body.shopCategory || 'autres').trim() || 'autres';
+            const cleanPartnerId = typeof body.partnerId === 'string' ? body.partnerId.trim() : '';
             const rawPassword = typeof body.password === 'string' ? body.password : '';
 
             if (cleanRole === 'superadmin') {
@@ -81,7 +82,7 @@ export function createAdminCreateAccountHandler(deps = {}) {
             }
 
             if (!ALLOWED_CREATE_ROLES.has(cleanRole)) {
-                return res.status(400).json({ error: 'Rôle invalide. Choisissez "acheteur" ou "vendeur".' });
+                return res.status(400).json({ error: 'Rôle invalide. Choisissez "acheteur", "vendeur" ou "amicale".' });
             }
 
             if (!cleanPrenom || !cleanNom || !cleanEmail || !cleanPhone) {
@@ -98,6 +99,10 @@ export function createAdminCreateAccountHandler(deps = {}) {
 
             if (cleanRole === 'vendeur' && !cleanShopName) {
                 return res.status(400).json({ error: 'Le nom de la boutique est obligatoire pour un compte vendeur.' });
+            }
+
+            if (cleanRole === 'amicale' && !cleanPartnerId) {
+                return res.status(400).json({ error: 'Veuillez sélectionner la fiche Amicale associée.' });
             }
 
             const useGeneratedPassword = rawPassword.trim().length === 0;
@@ -131,6 +136,7 @@ export function createAdminCreateAccountHandler(deps = {}) {
                     ...(cleanRole === 'vendeur'
                         ? { shop_name: cleanShopName, shop_category: cleanShopCategory }
                         : {}),
+                    ...(cleanRole === 'amicale' ? { partner_id: cleanPartnerId } : {}),
                 },
             });
 
@@ -166,6 +172,7 @@ export function createAdminCreateAccountHandler(deps = {}) {
                           max_products: 15,
                       }
                     : {}),
+                ...(cleanRole === 'amicale' ? { partner_id: cleanPartnerId } : {}),
             };
 
             const { data: savedProfile, error: profErr } = await adminClient
@@ -189,6 +196,7 @@ export function createAdminCreateAccountHandler(deps = {}) {
                         role: cleanRole,
                         email: cleanEmail,
                         generated_temp_password: useGeneratedPassword,
+                        ...(cleanRole === 'amicale' ? { partner_id: cleanPartnerId } : {}),
                     },
                 });
             } catch {}
