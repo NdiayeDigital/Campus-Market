@@ -32,7 +32,7 @@ assert.ok(text.includes('Amphi C - UIDT'), 'Le lieu doit apparaître');
 assert.ok(text.includes('FCFA'), 'Le tarif doit apparaître pour un événement payant');
 
 const freeText = getEventShareText({ ...sampleEvent, price_fcfa: 0 });
-assert.ok(freeText.includes('Gratuit'), 'Un événement à 0 FCFA doit afficher Gratuit');
+assert.ok(!freeText.includes('Gratuit') && !freeText.includes('🎟️'), 'Un événement à 0 FCFA ne doit pas mentionner Gratuit');
 
 const waUrl = getEventWhatsAppShareUrl(sampleEvent);
 assert.ok(waUrl.startsWith('https://wa.me/?text='), 'L\'URL WhatsApp doit utiliser wa.me');

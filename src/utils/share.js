@@ -175,7 +175,7 @@ export function getEventShareText(event) {
     const title = event.title || 'Événement Campus';
     const orgName = event.partner?.name || event.organizer_name || '';
     const priceNum = Number(event.price_fcfa) || 0;
-    const priceLabel = priceNum > 0 ? `${priceNum.toLocaleString('fr-FR')} FCFA` : 'Gratuit';
+    const priceLabel = priceNum > 0 ? `🎟️ ${priceNum.toLocaleString('fr-FR')} FCFA` : '';
 
     let dateLabel = '';
     if (event.starts_at) {
@@ -195,7 +195,7 @@ export function getEventShareText(event) {
     const details = [
         dateLabel ? `📅 ${dateLabel}` : '',
         event.location ? `📍 ${event.location}` : '',
-        `🎟️ ${priceLabel}`,
+        priceLabel,
     ]
         .filter(Boolean)
         .join(' · ');
