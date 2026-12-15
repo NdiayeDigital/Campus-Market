@@ -223,6 +223,34 @@ export function setEventSEO(event) {
 }
 
 /**
+ * Configure le SEO pour une campagne de don ou la page Dons & Solidarité.
+ * @param {Object|null} campaign
+ */
+export function setDonationSEO(campaign) {
+    if (!campaign) {
+        updateSEO({
+            title: 'Dons & Solidarité Amicales — Campus Market UIDT',
+            description: 'Soutenez les caisses sociales, maisons d’amicales et projets solidaires des étudiants de l’UIDT Thiès.',
+            url: `${BASE_URL}/#dons`
+        });
+        return;
+    }
+
+    const orgName = campaign.partner?.name || 'Amicale UIDT';
+    const desc = campaign.description
+        ? campaign.description.replace(/\s+/g, ' ').slice(0, 150)
+        : `Soutenez "${campaign.title}" porté par ${orgName} sur Campus Market UIDT.`;
+
+    updateSEO({
+        title: `${campaign.title} — Solidarité Campus UIDT`,
+        description: desc,
+        image: campaign.banner_url || DEFAULT_SEO.image,
+        url: `${BASE_URL}/#dons?id=${encodeURIComponent(campaign.id)}`,
+        type: 'article'
+    });
+}
+
+/**
  * Réinitialise le SEO aux valeurs par défaut de la page d'accueil.
  */
 export function resetDefaultSEO() {

@@ -25,6 +25,7 @@ import { createSellerLeaderboardView } from './components/seller/SellerLeaderboa
 import { createStudentAdView, createStudentAdCtaBanner } from './components/StudentAdView.js';
 import { createAmicalesHousingView } from './components/AmicalesHousingView.js';
 import { createCampusEventsView } from './components/CampusEventsView.js';
+import { createCampusDonationsView } from './components/CampusDonationsView.js';
 import { createAmicaleDashboard } from './components/amicale/AmicaleDashboard.js';
 import { fetchCarouselSlides, fetchPartners } from './services/admin-service.js';
 import { createSellerAuthModal } from './components/seller/SellerAuthModal.js';
@@ -48,7 +49,7 @@ import {
 import { escapeHTML } from './utils/security.js';
 import { showToast } from './utils/notifications.js';
 import { SUPPORT_CONFIG } from './config/support.js';
-import { updateSEO, setCatalogSEO, setOrdersSEO, setSellerSEO, resetDefaultSEO } from './utils/seo.js';
+import { updateSEO, setCatalogSEO, setOrdersSEO, setSellerSEO, setDonationSEO, resetDefaultSEO } from './utils/seo.js';
 import { resolveRoute } from './utils/router.js';
 import { initPwaInstallPrompt } from './utils/pwa-install.js';
 import { initPushNotificationPrompt } from './utils/push-prompt.js';
@@ -792,6 +793,24 @@ async function initApp() {
             mainContentEl.innerHTML = '';
             mainContentEl.appendChild(createCampusEventsView({
                 initialEventId: params?.eventId || null,
+                currentUser: appState.currentUser,
+                onBackToCatalog: () => navigateToView('catalog'),
+                onOpenAmicaleSpace: () => navigateToView('amicale-dashboard'),
+                onShowToast: showToast,
+            }));
+        } else if (viewName === 'donations') {
+            mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
+            if (headerComponent.setMode) headerComponent.setMode('catalog');
+            categoryChipsComponent.classList.add('hidden');
+            footerEl.classList.remove('hidden');
+            if (bottomNavComponent) {
+                bottomNavComponent.setHidden(false);
+                bottomNavComponent.setActiveTab('catalog');
+            }
+            setDonationSEO(null);
+            mainContentEl.innerHTML = '';
+            mainContentEl.appendChild(createCampusDonationsView({
+                initialDonationId: params?.donationId || null,
                 currentUser: appState.currentUser,
                 onBackToCatalog: () => navigateToView('catalog'),
                 onOpenAmicaleSpace: () => navigateToView('amicale-dashboard'),

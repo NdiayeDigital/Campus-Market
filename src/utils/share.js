@@ -232,6 +232,62 @@ export function getEventWhatsAppShareUrl(event) {
     });
 }
 
+/**
+ * Génère le lien public direct vers une campagne de don campus.
+ * @param {string} donationId - Identifiant UUID de la campagne
+ * @returns {string} URL complète avec hash #dons?id=
+ */
+export function getDonationShareUrl(donationId = '') {
+    const cleanId = String(donationId || '').trim();
+    const origin =
+        typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+            ? window.location.origin
+            : 'https://campusmarket-uidt.com';
+    return cleanId ? `${origin}/#dons?id=${encodeURIComponent(cleanId)}` : `${origin}/#dons`;
+}
+
+/**
+ * Formate un message descriptif pour partager une campagne de don d'amicale.
+ * @param {Object} campaign - Campagne de don
+ * @returns {string} Texte formaté
+ */
+export function getDonationShareText(campaign) {
+    if (!campaign) return 'Soutenez cette initiative étudiante sur Campus Market UIDT :';
+    const title = campaign.title || 'Campagne de solidarité';
+    const orgName = campaign.partner?.name || 'une amicale de l’UIDT';
+    const goalNum = Number(campaign.goal_amount_fcfa) || 0;
+    const goalText = goalNum > 0 ? ` (Objectif : ${goalNum.toLocaleString('fr-FR')} FCFA)` : '';
+    return `🤝 Solidarité Campus — "${title}" par ${orgName}${goalText}.\nChaque geste compte ! Participez en direct (Wave / OM) sur Campus Market UIDT :`;
+}
+
+/**
+ * Partage une campagne de don via Web Share API ou copie dans le presse-papier.
+ * @param {Object} campaign - Campagne de don
+ * @param {Function} [onShowToast] - Callback de notification
+ */
+export async function shareDonation(campaign, onShowToast = showToast) {
+    if (!campaign || !campaign.id) return;
+    return shareLink({
+        title: `${campaign.title || 'Solidarité'} — Campus Market UIDT`,
+        text: getDonationShareText(campaign),
+        url: getDonationShareUrl(campaign.id),
+        onShowToast,
+    });
+}
+
+/**
+ * Génère le lien de partage WhatsApp d'une campagne de don.
+ * @param {Object} campaign - Campagne de don
+ * @returns {string} URL WhatsApp wa.me pré-remplie
+ */
+export function getDonationWhatsAppShareUrl(campaign) {
+    if (!campaign || !campaign.id) return '';
+    return getWhatsAppShareUrl({
+        text: getDonationShareText(campaign),
+        url: getDonationShareUrl(campaign.id),
+    });
+}
+
 export default {
     shareLink,
     getWhatsAppShareUrl,
@@ -243,4 +299,8 @@ export default {
     getEventShareText,
     shareEvent,
     getEventWhatsAppShareUrl,
+    getDonationShareUrl,
+    getDonationShareText,
+    shareDonation,
+    getDonationWhatsAppShareUrl,
 };

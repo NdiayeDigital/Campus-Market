@@ -9,12 +9,15 @@
 import { escapeHTML } from '../../utils/security.js';
 import { downloadCSV } from '../../utils/export-csv.js';
 import {
+    DONATION_STATUS_META,
     EVENT_STATUS_META,
     HOUSING_STATUS_META,
     HOUSING_TYPES,
     assignAmicaleAccountByEmailAdmin,
     createAmicaleAccountAdmin,
+    fetchAllDonationsAdmin,
     fetchEventRegistrationsAdmin,
+    moderateDonationAdmin,
     moderateEventAdmin,
     moderateHousingAdmin,
     normalizeSenegalPhone,
@@ -22,11 +25,13 @@ import {
     togglePartnerVerifiedAdmin,
 } from '../../services/campus-life-service.js';
 
-let campusSubTab = 'amicales'; // 'amicales' | 'housings' | 'events'
+let campusSubTab = 'amicales'; // 'amicales' | 'housings' | 'events' | 'donations'
 let housingStatusFilter = 'all'; // 'all' | 'pending' | 'available' | 'paused' | 'rejected'
 let housingSearch = '';
 let lastCreatedCredentials = null; // { email, temporaryPassword, partnerName }
 let preselectedPartnerId = '';
+let cachedAdminDonations = [];
+let hasLoadedAdminDonations = false;
 
 function formatDateTime(iso) {
     if (!iso) return '';
@@ -94,6 +99,11 @@ export function renderCampusLifeTab({
                 }">
                     Événements (${events.length})
                 </button>
+                <button type="button" data-campus-subtab="donations" class="campus-subtab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+                    campusSubTab === 'donations' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'
+                }">
+                    Dons (${cachedAdminDonations.length})
+                </button>
             </div>
 
             ${
@@ -101,7 +111,9 @@ export function renderCampusLifeTab({
                     ? renderAmicalesSubTab({ amicalePartners, amicaleAccounts, housings, events })
                     : campusSubTab === 'housings'
                         ? renderHousingsSubTab({ housings })
-                        : renderEventsSubTab({ events })
+                        : campusSubTab === 'events'
+                            ? renderEventsSubTab({ events })
+                            : renderDonationsSubTab()
             }
         </div>
     `;
@@ -478,11 +490,81 @@ function renderEventsSubTab({ events }) {
     `;
 }
 
+function renderDonationsSubTab() {
+    return `
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="font-heading font-extrabold text-sm text-slate-900">
+                    Supervision des Collectes & Dons (${cachedAdminDonations.length})
+                </h3>
+                <button type="button" id="admin-refresh-donations-btn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer">
+                    Actualiser
+                </button>
+            </div>
+            ${
+                cachedAdminDonations.length === 0
+                    ? `<p class="text-xs text-slate-500">Aucune collecte de dons enregistrée.</p>`
+                    : `<div class="flex flex-col gap-2.5">
+                            ${cachedAdminDonations
+                                .map((d) => {
+                                    const st = DONATION_STATUS_META[d.status] || DONATION_STATUS_META.active;
+                                    return `
+                                        <div class="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div class="min-w-0">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${escapeHTML(st.badgeClass)}">${escapeHTML(st.label)}</span>
+                                                    <span class="text-[11px] font-bold text-rose-700">${Number(d.confirmed_amount_fcfa || 0).toLocaleString('fr-FR')} FCFA (${d.confirmed_count || 0} dons)</span>
+                                                    <span class="text-[11px] text-slate-500">${escapeHTML(d.partner?.name || 'Amicale')}</span>
+                                                </div>
+                                                <p class="font-bold text-xs sm:text-sm text-slate-900 mt-1">${escapeHTML(d.title)}</p>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                ${
+                                                    d.status !== 'active'
+                                                        ? `<button type="button" data-mod-donation="${escapeHTML(d.id)}" data-status="active" class="mod-donation-btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">Activer</button>`
+                                                        : `<button type="button" data-mod-donation="${escapeHTML(d.id)}" data-status="paused" class="mod-donation-btn px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer">Suspendre</button>`
+                                                }
+                                            </div>
+                                        </div>
+                                    `;
+                                })
+                                .join('')}
+                        </div>`
+            }
+        </div>
+    `;
+}
+
 export function bindCampusLifeEvents(containerEl, { onReload, onShowToast } = {}) {
     containerEl.querySelectorAll('.campus-subtab-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
             campusSubTab = btn.getAttribute('data-campus-subtab') || 'amicales';
+            if (campusSubTab === 'donations' && !hasLoadedAdminDonations) {
+                cachedAdminDonations = await fetchAllDonationsAdmin();
+                hasLoadedAdminDonations = true;
+            }
             onReload?.();
+        });
+    });
+
+    containerEl.querySelector('#admin-refresh-donations-btn')?.addEventListener('click', async () => {
+        cachedAdminDonations = await fetchAllDonationsAdmin();
+        hasLoadedAdminDonations = true;
+        onReload?.();
+    });
+
+    containerEl.querySelectorAll('.mod-donation-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-mod-donation');
+            const status = btn.getAttribute('data-status');
+            try {
+                await moderateDonationAdmin(id, status);
+                cachedAdminDonations = await fetchAllDonationsAdmin();
+                onShowToast?.('Statut de la collecte mis à jour.', 'success');
+                onReload?.();
+            } catch (err) {
+                onShowToast?.(err.message, 'error');
+            }
         });
     });
 

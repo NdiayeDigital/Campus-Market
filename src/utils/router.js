@@ -111,6 +111,29 @@ export function resolveRoute(rawHash = '', search = '') {
         } catch {}
         return { view: 'events', params: { eventId } };
     }
+    const donationPathMatch = raw.match(/^#(?:dons|don|donations|solidarite)\/([^?#]+)/i);
+    if (donationPathMatch && donationPathMatch[1]) {
+        const donationId = donationPathMatch[1].replace(/\/+$/, '').trim();
+        if (donationId) {
+            return { view: 'donations', params: { donationId } };
+        }
+    }
+    if (
+        hash === '#dons' || hash.startsWith('#dons?') ||
+        hash === '#don' || hash.startsWith('#don?') ||
+        hash === '#donations' || hash.startsWith('#donations?') ||
+        hash === '#solidarite' || hash.startsWith('#solidarite?')
+    ) {
+        let donationId = null;
+        try {
+            const qIdx = raw.indexOf('?');
+            if (qIdx !== -1) {
+                const params = new URLSearchParams(raw.slice(qIdx + 1));
+                donationId = params.get('id') || null;
+            }
+        } catch {}
+        return { view: 'donations', params: { donationId } };
+    }
     if (
         hash === '#amicale-dashboard' || hash.startsWith('#amicale-dashboard?') ||
         hash === '#espace-amicale' || hash.startsWith('#espace-amicale?')
@@ -158,6 +181,10 @@ export function resolveRoute(rawHash = '', search = '') {
             const queryEventId = urlParams.get('event') || urlParams.get('evenement');
             if (queryEventId && queryEventId.trim()) {
                 return { view: 'events', params: { eventId: queryEventId.trim() } };
+            }
+            const queryDonationId = urlParams.get('don') || urlParams.get('donation');
+            if (queryDonationId && queryDonationId.trim()) {
+                return { view: 'donations', params: { donationId: queryDonationId.trim() } };
             }
         }
     } catch {}

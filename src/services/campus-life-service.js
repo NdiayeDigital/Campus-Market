@@ -48,6 +48,20 @@ export const EVENT_STATUS_META = {
     cancelled: { label: 'Annulé', badgeClass: 'bg-slate-200 text-slate-700' },
 };
 
+export const DONATION_CATEGORIES = {
+    social: { id: 'social', label: 'Solidarité & Social', icon: 'fa-hand-holding-heart', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+    logement: { id: 'logement', label: "Maison d'Amicale", icon: 'fa-house-chimney-medical', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' },
+    academique: { id: 'academique', label: 'Soutien Académique', icon: 'fa-book-open-reader', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
+    evenement: { id: 'evenement', label: 'Projet & Événement', icon: 'fa-people-group', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200' },
+    autre: { id: 'autre', label: 'Autre collecte', icon: 'fa-heart', badgeClass: 'bg-slate-50 text-slate-700 border-slate-200' },
+};
+
+export const DONATION_STATUS_META = {
+    active: { label: 'En cours', badgeClass: 'bg-emerald-100 text-emerald-800' },
+    completed: { label: 'Objectif atteint', badgeClass: 'bg-blue-100 text-blue-800' },
+    paused: { label: 'En pause', badgeClass: 'bg-amber-100 text-amber-800' },
+};
+
 /**
  * Normalise un numéro sénégalais pour lien WhatsApp (221...).
  * @param {string} raw
@@ -312,13 +326,14 @@ export async function loginAmicale({ email, password }) {
  */
 export async function fetchMyAmicaleContext(partnerId) {
     if (!partnerId) {
-        return { partner: null, housings: [], events: [], registrations: [] };
+        return { partner: null, housings: [], events: [], registrations: [], donations: [], donationPledges: [] };
     }
 
-    const [partnerRes, housingsRes, eventsRes] = await Promise.all([
+    const [partnerRes, housingsRes, eventsRes, donationsRes] = await Promise.all([
         supabase.from('partners').select('*').eq('id', partnerId).maybeSingle(),
         supabase.from('amicale_housings').select('*').eq('partner_id', partnerId).order('updated_at', { ascending: false }),
         supabase.from('campus_events').select('*').eq('partner_id', partnerId).order('starts_at', { ascending: true }),
+        supabase.from('campus_donations').select('*').eq('partner_id', partnerId).order('created_at', { ascending: false }),
     ]);
 
     const events = eventsRes.data || [];
@@ -333,11 +348,25 @@ export async function fetchMyAmicaleContext(partnerId) {
         registrations = regRows || [];
     }
 
+    const donations = donationsRes.data || [];
+    let donationPledges = [];
+    if (donations.length > 0) {
+        const donationIds = donations.map((d) => d.id);
+        const { data: pledgeRows } = await supabase
+            .from('donation_pledges')
+            .select('*')
+            .in('donation_id', donationIds)
+            .order('created_at', { ascending: false });
+        donationPledges = pledgeRows || [];
+    }
+
     return {
         partner: partnerRes.data || null,
         housings: housingsRes.data || [],
         events,
         registrations,
+        donations,
+        donationPledges,
     };
 }
 
@@ -696,5 +725,233 @@ export async function assignAmicaleAccountByEmailAdmin({ email, partnerId }) {
         .single();
 
     if (error) throw new Error(`Échec attribution du rôle amicale : ${error.message}`);
+    return data;
+}
+
+// ============================================================================
+// 5. MODULE DONS & SOLIDARITÉ AMICALE
+// ============================================================================
+
+/**
+ * Récupère les campagnes de dons actives ou terminées avec leurs statistiques confirmées.
+ * @returns {Promise<Array>}
+ */
+export async function fetchActiveDonations() {
+    const [donationsRes, statsRes] = await Promise.all([
+        supabase
+            .from('campus_donations')
+            .select('*, partner:partners(id, name, logo_url, whatsapp_phone, wave_phone, om_phone, is_verified, region_or_ufr)')
+            .in('status', ['active', 'completed'])
+            .order('created_at', { ascending: false }),
+        supabase.rpc('get_campus_donation_stats'),
+    ]);
+
+    if (donationsRes.error) {
+        console.warn('[CampusLife] Erreur fetchActiveDonations:', donationsRes.error.message);
+        return [];
+    }
+
+    const statsMap = new Map();
+    if (!statsRes.error && Array.isArray(statsRes.data)) {
+        statsRes.data.forEach((row) => {
+            statsMap.set(row.donation_id, {
+                confirmed_amount_fcfa: Number(row.confirmed_amount_fcfa || 0),
+                confirmed_count: Number(row.confirmed_count || 0),
+                pending_count: Number(row.pending_count || 0),
+            });
+        });
+    }
+
+    return (donationsRes.data || []).map((d) => {
+        const st = statsMap.get(d.id) || { confirmed_amount_fcfa: 0, confirmed_count: 0, pending_count: 0 };
+        return { ...d, ...st };
+    });
+}
+
+/**
+ * Récupère les derniers donateurs confirmés d'une campagne (sans numéros de téléphone).
+ * @param {string} donationId
+ * @returns {Promise<Array>}
+ */
+export async function fetchPublicDonationDonors(donationId) {
+    if (!donationId) return [];
+    const { data, error } = await supabase.rpc('get_public_donation_donors', { p_donation_id: donationId });
+    if (error) {
+        console.warn('[CampusLife] Erreur fetchPublicDonationDonors:', error.message);
+        return [];
+    }
+    return data || [];
+}
+
+/**
+ * Enregistre une déclaration de don étudiant (`pending`, paiement direct Wave/OM vers l'amicale).
+ * @param {Object} params
+ * @returns {Promise<Object>}
+ */
+export async function submitDonationPledge({
+    donationId,
+    donorName,
+    donorPhone,
+    amountFcfa,
+    isAnonymous = false,
+    paymentMethod = 'wave',
+    message = '',
+}) {
+    const cleanName = donorName?.trim();
+    const cleanPhone = donorPhone?.trim();
+    const cleanAmount = Math.max(0, parseInt(amountFcfa, 10) || 0);
+
+    if (!donationId || !cleanName || !cleanPhone || cleanAmount < 100) {
+        throw new Error('Veuillez renseigner votre nom, téléphone et un montant d’au moins 100 FCFA.');
+    }
+
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const reference = `DON-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+    const row = {
+        donation_id: donationId,
+        user_id: user?.id || null,
+        reference,
+        donor_name: cleanName,
+        donor_phone: cleanPhone,
+        amount_fcfa: cleanAmount,
+        is_anonymous: Boolean(isAnonymous),
+        payment_method: ['wave', 'om', 'cash', 'autre'].includes(paymentMethod) ? paymentMethod : 'wave',
+        message: message?.trim() || '',
+        status: 'pending',
+    };
+
+    const { data, error } = await supabase
+        .from('donation_pledges')
+        .insert([row])
+        .select()
+        .single();
+
+    if (error) {
+        throw new Error(`Impossible d'enregistrer le don : ${error.message}`);
+    }
+    return data;
+}
+
+/**
+ * Crée ou met à jour une campagne de don pour une amicale vérifiée.
+ * @param {string} partnerId
+ * @param {Object} donationData
+ * @returns {Promise<Object>}
+ */
+export async function saveAmicaleDonation(partnerId, donationData) {
+    if (!partnerId) throw new Error('Compte Amicale non rattaché.');
+    const title = donationData.title?.trim();
+    if (!title) throw new Error('Le titre de la campagne de don est obligatoire.');
+
+    const payload = {
+        partner_id: partnerId,
+        title,
+        category: DONATION_CATEGORIES[donationData.category] ? donationData.category : 'social',
+        description: donationData.description?.trim() || '',
+        banner_url: donationData.banner_url?.trim() || '',
+        goal_amount_fcfa: Math.max(0, parseInt(donationData.goal_amount_fcfa, 10) || 0),
+        contact_name: donationData.contact_name?.trim() || '',
+        contact_whatsapp: donationData.contact_whatsapp?.trim() || '',
+        payment_wave_phone: donationData.payment_wave_phone?.trim() || '',
+        payment_om_phone: donationData.payment_om_phone?.trim() || '',
+        payment_instructions: donationData.payment_instructions?.trim() || '',
+        status: ['active', 'completed', 'paused'].includes(donationData.status) ? donationData.status : 'active',
+        ends_at: donationData.ends_at ? new Date(donationData.ends_at).toISOString() : null,
+        updated_at: new Date().toISOString(),
+    };
+
+    if (donationData.id) {
+        const { data, error } = await supabase
+            .from('campus_donations')
+            .update(payload)
+            .eq('id', donationData.id)
+            .eq('partner_id', partnerId)
+            .select()
+            .single();
+        if (error) throw new Error(`Échec mise à jour campagne : ${error.message}`);
+        return data;
+    }
+
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data, error } = await supabase
+        .from('campus_donations')
+        .insert([{ ...payload, created_by: user?.id || null }])
+        .select()
+        .single();
+    if (error) throw new Error(`Échec création campagne : ${error.message}`);
+    return data;
+}
+
+/**
+ * Confirme ou annule une promesse de don (Amicale ou SuperAdmin).
+ * @param {string} pledgeId
+ * @param {'pending'|'confirmed'|'cancelled'} status
+ */
+export async function updateDonationPledgeStatus(pledgeId, status) {
+    const { data, error } = await supabase
+        .from('donation_pledges')
+        .update({ status })
+        .eq('id', pledgeId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec mise à jour du don : ${error.message}`);
+    return data;
+}
+
+/**
+ * Met à jour le statut d'un événement de l'amicale (publié / annulé).
+ * @param {string} partnerId
+ * @param {string} eventId
+ * @param {'approved'|'cancelled'} status
+ */
+export async function updateAmicaleEventStatus(partnerId, eventId, status) {
+    if (!partnerId || !eventId) throw new Error('Paramètres manquants.');
+    const { data, error } = await supabase
+        .from('campus_events')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', eventId)
+        .eq('partner_id', partnerId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec mise à jour statut événement : ${error.message}`);
+    return data;
+}
+
+export async function fetchAllDonationsAdmin() {
+    const [donationsRes, statsRes] = await Promise.all([
+        supabase
+            .from('campus_donations')
+            .select('*, partner:partners(id, name, is_verified)')
+            .order('created_at', { ascending: false }),
+        supabase.rpc('get_campus_donation_stats'),
+    ]);
+    if (donationsRes.error) {
+        console.warn('[CampusLife Admin] fetchAllDonationsAdmin:', donationsRes.error.message);
+        return [];
+    }
+    const statsMap = new Map();
+    if (!statsRes.error && Array.isArray(statsRes.data)) {
+        statsRes.data.forEach((row) => statsMap.set(row.donation_id, row));
+    }
+    return (donationsRes.data || []).map((d) => {
+        const st = statsMap.get(d.id) || {};
+        return {
+            ...d,
+            confirmed_amount_fcfa: Number(st.confirmed_amount_fcfa || 0),
+            confirmed_count: Number(st.confirmed_count || 0),
+            pending_count: Number(st.pending_count || 0),
+        };
+    });
+}
+
+export async function moderateDonationAdmin(donationId, status) {
+    const { data, error } = await supabase
+        .from('campus_donations')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', donationId)
+        .select()
+        .single();
+    if (error) throw new Error(`Échec modération campagne : ${error.message}`);
     return data;
 }

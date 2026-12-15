@@ -8,6 +8,7 @@
  */
 
 import { escapeHTML } from '../utils/security.js';
+import { shareLink } from '../utils/share.js';
 import {
     HOUSING_TYPES,
     STUDENT_HOUSING_TYPES,
@@ -168,15 +169,20 @@ export function createAmicalesHousingView({
                     <div class="text-[11px] text-slate-500 truncate">
                         ${h.contact_name ? `Resp. : <strong class="text-slate-700">${escapeHTML(h.contact_name)}</strong>` : 'Contact direct'}
                     </div>
-                    ${
-                        waUrl
-                            ? `<a href="${escapeHTML(waUrl)}" target="_blank" rel="noopener noreferrer"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors min-h-[38px] shrink-0">
-                                <i class="fa-brands fa-whatsapp text-sm"></i>
-                                <span>Contacter</span>
-                            </a>`
-                            : `<span class="text-xs font-bold text-slate-700">${escapeHTML(h.contact_phone)}</span>`
-                    }
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-share-housing="${escapeHTML(h.id)}" class="share-housing-btn w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 flex items-center justify-center cursor-pointer shrink-0" title="Partager ce logement">
+                            <i class="fa-solid fa-share-nodes text-xs"></i>
+                        </button>
+                        ${
+                            waUrl
+                                ? `<a href="${escapeHTML(waUrl)}" target="_blank" rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors min-h-[38px] shrink-0">
+                                    <i class="fa-brands fa-whatsapp text-sm"></i>
+                                    <span>Contacter</span>
+                                </a>`
+                                : `<span class="text-xs font-bold text-slate-700">${escapeHTML(h.contact_phone)}</span>`
+                        }
+                    </div>
                 </div>
             </article>
         `;
@@ -462,6 +468,21 @@ export function createAmicalesHousingView({
         container.querySelector('#clear-partner-filter-btn')?.addEventListener('click', () => {
             selectedPartnerId = null;
             render();
+        });
+
+        container.querySelectorAll('.share-housing-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const hId = btn.getAttribute('data-share-housing');
+                const h = housings.find((item) => item.id === hId);
+                if (!h) return;
+                const priceText = Number(h.price_fcfa) > 0 ? `${Number(h.price_fcfa).toLocaleString('fr-FR')} FCFA/mois` : 'Tarif à convenir';
+                shareLink({
+                    title: `${h.title} — Logements UIDT`,
+                    text: `🏠 ${h.title} (${h.neighborhood} · ${priceText}) sur Campus Market UIDT :`,
+                    url: `${window.location.origin}/#logements`,
+                    onShowToast,
+                });
+            });
         });
 
         const searchEl = container.querySelector('#housing-search-input');

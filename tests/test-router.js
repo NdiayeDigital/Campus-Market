@@ -130,7 +130,20 @@ assert.equal(r12_evt3.params.eventId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
 const r12_evt4 = resolveRoute('', '?event=7c914185-e3ef-4c7f-8931-a660f7885b65');
 assert.equal(r12_evt4.view, 'events');
 assert.equal(r12_evt4.params.eventId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
-console.log('✅ [#logements, #evenements, #partenaires + deep-link] Résolution des pages Vie de Campus validée !');
+
+// Deep-linking dons & solidarité
+assert.equal(resolveRoute('#dons').view, 'donations');
+assert.equal(resolveRoute('#solidarite').view, 'donations');
+const r12_don1 = resolveRoute('#dons?id=Don-UIDT-01');
+assert.equal(r12_don1.view, 'donations');
+assert.equal(r12_don1.params.donationId, 'Don-UIDT-01');
+const r12_don2 = resolveRoute('#don/7c914185-e3ef-4c7f-8931-a660f7885b65');
+assert.equal(r12_don2.view, 'donations');
+assert.equal(r12_don2.params.donationId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
+const r12_don3 = resolveRoute('', '?don=7c914185-e3ef-4c7f-8931-a660f7885b65');
+assert.equal(r12_don3.view, 'donations');
+assert.equal(r12_don3.params.donationId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
+console.log('✅ [#logements, #evenements, #dons, #partenaires + deep-link] Résolution des pages Vie de Campus validée !');
 
 // Test 13: Catalogue par défaut
 const r10 = resolveRoute('');

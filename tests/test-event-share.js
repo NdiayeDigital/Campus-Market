@@ -6,6 +6,9 @@ import {
     getEventShareUrl,
     getEventShareText,
     getEventWhatsAppShareUrl,
+    getDonationShareUrl,
+    getDonationShareText,
+    getDonationWhatsAppShareUrl,
 } from '../src/utils/share.js';
 
 console.log('🧪 Démarrage des tests unitaires du partage d\'événements...');
@@ -37,4 +40,21 @@ assert.ok(waUrl.includes(encodeURIComponent(url)), 'L\'URL WhatsApp doit inclure
 
 assert.equal(getEventWhatsAppShareUrl(null), '');
 
-console.log('✅ Tous les tests de partage d\'événements ont réussi !');
+const sampleDonation = {
+    id: 'don-uidt-2026',
+    title: 'Caisse sociale AES',
+    goal_amount_fcfa: 100000,
+    partner: { name: 'Amicale des Étudiants en Sciences' },
+};
+const donUrl = getDonationShareUrl(sampleDonation.id);
+assert.equal(donUrl, 'https://campusmarket-uidt.com/#dons?id=don-uidt-2026');
+const donText = getDonationShareText(sampleDonation);
+assert.ok(donText.includes('Caisse sociale AES'));
+assert.ok(donText.includes('Amicale des Étudiants en Sciences'));
+assert.ok(donText.includes('100'));
+const donWaUrl = getDonationWhatsAppShareUrl(sampleDonation);
+assert.ok(donWaUrl.startsWith('https://wa.me/?text='));
+assert.ok(donWaUrl.includes(encodeURIComponent(donUrl)));
+assert.equal(getDonationWhatsAppShareUrl(null), '');
+
+console.log('✅ Tous les tests de partage d\'événements et dons ont réussi !');
