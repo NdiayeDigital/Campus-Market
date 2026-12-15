@@ -152,8 +152,9 @@ export function getAmbassadorWhatsAppShareUrl(code = '') {
 
 /**
  * Génère le lien public direct vers un événement campus.
+ * Utilise /evenement/:id afin que les aperçus WhatsApp/réseaux sociaux affichent l'affiche de l'événement.
  * @param {string} eventId - Identifiant UUID de l'événement
- * @returns {string} URL complète avec hash #evenements?id=
+ * @returns {string} URL complète de partage
  */
 export function getEventShareUrl(eventId = '') {
     const cleanId = String(eventId || '').trim();
@@ -161,7 +162,7 @@ export function getEventShareUrl(eventId = '') {
         typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
             ? window.location.origin
             : 'https://campusmarket-uidt.com';
-    return cleanId ? `${origin}/#evenements?id=${encodeURIComponent(cleanId)}` : `${origin}/#evenements`;
+    return cleanId ? `${origin}/evenement/${encodeURIComponent(cleanId)}` : `${origin}/#evenements`;
 }
 
 /**

@@ -157,7 +157,11 @@ export function createCampusDonationsView({
                             ${escapeHTML(d.title)}
                         </h3>
                         <p class="text-xs text-slate-500 font-semibold flex items-center gap-1.5">
-                            <i class="fa-solid fa-graduation-cap text-rose-600"></i>
+                            ${
+                                d.partner?.logo_url
+                                    ? `<img src="${escapeHTML(d.partner.logo_url)}" alt="${escapeHTML(orgName)}" class="w-5 h-5 rounded-full object-cover border border-slate-200 shrink-0">`
+                                    : `<i class="fa-solid fa-graduation-cap text-rose-600"></i>`
+                            }
                             <span>${escapeHTML(orgName)}</span>
                             ${isVerified ? '<i class="fa-solid fa-circle-check text-blue-600" title="Amicale vérifiée"></i>' : ''}
                         </p>

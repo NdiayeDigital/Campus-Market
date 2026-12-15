@@ -145,7 +145,11 @@ export function createAmicalesHousingView({
                             ${escapeHTML(h.title)}
                         </h3>
                         <p class="text-xs text-slate-500 font-semibold mt-0.5 flex items-center gap-1.5">
-                            <i class="fa-solid ${h.partner_id ? 'fa-graduation-cap text-teal-600' : 'fa-user-check text-slate-400'}"></i>
+                            ${
+                                h.partner?.logo_url
+                                    ? `<img src="${escapeHTML(h.partner.logo_url)}" alt="${escapeHTML(orgName)}" class="w-5 h-5 rounded-full object-cover border border-slate-200 shrink-0">`
+                                    : `<i class="fa-solid ${h.partner_id ? 'fa-graduation-cap text-teal-600' : 'fa-user-check text-slate-400'}"></i>`
+                            }
                             <span>${escapeHTML(orgName)}</span>
                             ${isVerified ? '<i class="fa-solid fa-circle-check text-blue-600" title="Amicale vérifiée"></i>' : ''}
                         </p>

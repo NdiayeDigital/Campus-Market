@@ -44,6 +44,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/evenement/:id", "destination": "/api/event-share?id=:id" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

@@ -23,7 +23,7 @@ const sampleEvent = {
 };
 
 const url = getEventShareUrl(sampleEvent.id);
-assert.equal(url, 'https://campusmarket-uidt.com/#evenements?id=evt-uidt-2026');
+assert.equal(url, 'https://campusmarket-uidt.com/evenement/evt-uidt-2026');
 
 const text = getEventShareText(sampleEvent);
 assert.ok(text.includes('Gala d\'intégration AES'), 'Le titre doit apparaître dans le texte de partage');

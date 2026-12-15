@@ -129,24 +129,28 @@ export function createCampusEventsView({
                 <div>
                     ${
                         evt.banner_url
-                            ? `<div class="aspect-video w-full bg-slate-100 overflow-hidden relative">
-                                    <img src="${escapeHTML(evt.banner_url)}" alt="${escapeHTML(evt.title)}" class="w-full h-full object-cover">
-                                    <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow-xs ${
-                                        isPaid ? 'bg-slate-900/85 text-white' : 'bg-emerald-600 text-white'
-                                    }">
-                                        ${isPaid ? `${Number(evt.price_fcfa).toLocaleString('fr-FR')} FCFA` : 'Gratuit'}
-                                    </span>
+                            ? `<div class="w-full bg-slate-100 overflow-hidden relative">
+                                    <img src="${escapeHTML(evt.banner_url)}" alt="${escapeHTML(evt.title)}" class="w-full h-auto max-h-[520px] object-contain mx-auto block">
+                                    ${
+                                        isPaid
+                                            ? `<span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow-xs bg-slate-900/85 text-white">
+                                                    ${Number(evt.price_fcfa).toLocaleString('fr-FR')} FCFA
+                                                </span>`
+                                            : ''
+                                    }
                                 </div>`
                             : `<div class="px-4 pt-4 flex items-center justify-between gap-2">
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${escapeHTML(catCfg.badgeClass)}">
                                         <i class="fa-solid ${escapeHTML(catCfg.icon)}"></i>
                                         <span>${escapeHTML(catCfg.label)}</span>
                                     </span>
-                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
-                                        isPaid ? 'bg-slate-900 text-white' : 'bg-emerald-100 text-emerald-800'
-                                    }">
-                                        ${isPaid ? `${Number(evt.price_fcfa).toLocaleString('fr-FR')} FCFA` : 'Gratuit'}
-                                    </span>
+                                    ${
+                                        isPaid
+                                            ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-900 text-white">
+                                                    ${Number(evt.price_fcfa).toLocaleString('fr-FR')} FCFA
+                                                </span>`
+                                            : ''
+                                    }
                                 </div>`
                     }
 
@@ -170,7 +174,11 @@ export function createCampusEventsView({
                             ${escapeHTML(evt.title)}
                         </h3>
                         <p class="text-xs text-slate-500 font-semibold flex items-center gap-1.5">
-                            <i class="fa-solid fa-graduation-cap text-violet-600"></i>
+                            ${
+                                evt.partner?.logo_url
+                                    ? `<img src="${escapeHTML(evt.partner.logo_url)}" alt="${escapeHTML(orgName)}" class="w-5 h-5 rounded-full object-cover border border-slate-200 shrink-0">`
+                                    : `<i class="fa-solid fa-graduation-cap text-violet-600"></i>`
+                            }
                             <span>${escapeHTML(orgName)}</span>
                             ${isVerified ? '<i class="fa-solid fa-circle-check text-blue-600" title="Amicale vérifiée"></i>' : ''}
                         </p>

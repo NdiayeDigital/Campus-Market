@@ -189,6 +189,14 @@ export function resolveRoute(rawHash = '', search = '') {
         }
     } catch {}
 
+    // 6.b. Route directe /evenement/:id (fallback local hors Vercel rewrites)
+    if (!raw && typeof window !== 'undefined' && window.location?.pathname) {
+        const pathMatch = window.location.pathname.match(/^\/evenement\/([^/?#]+)/i);
+        if (pathMatch && pathMatch[1]) {
+            return { view: 'events', params: { eventId: decodeURIComponent(pathMatch[1]).trim() } };
+        }
+    }
+
     // 7. Catalogue par défaut
     return { view: 'catalog', params: {} };
 }
