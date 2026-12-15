@@ -329,11 +329,10 @@ export async function fetchMyAmicaleContext(partnerId) {
         return { partner: null, housings: [], events: [], registrations: [], donations: [], donationPledges: [] };
     }
 
-    const [partnerRes, housingsRes, eventsRes, donationsRes] = await Promise.all([
+    const [partnerRes, housingsRes, eventsRes] = await Promise.all([
         supabase.from('partners').select('*').eq('id', partnerId).maybeSingle(),
         supabase.from('amicale_housings').select('*').eq('partner_id', partnerId).order('updated_at', { ascending: false }),
         supabase.from('campus_events').select('*').eq('partner_id', partnerId).order('starts_at', { ascending: true }),
-        supabase.from('campus_donations').select('*').eq('partner_id', partnerId).order('created_at', { ascending: false }),
     ]);
 
     const events = eventsRes.data || [];
@@ -348,25 +347,13 @@ export async function fetchMyAmicaleContext(partnerId) {
         registrations = regRows || [];
     }
 
-    const donations = donationsRes.data || [];
-    let donationPledges = [];
-    if (donations.length > 0) {
-        const donationIds = donations.map((d) => d.id);
-        const { data: pledgeRows } = await supabase
-            .from('donation_pledges')
-            .select('*')
-            .in('donation_id', donationIds)
-            .order('created_at', { ascending: false });
-        donationPledges = pledgeRows || [];
-    }
-
     return {
         partner: partnerRes.data || null,
         housings: housingsRes.data || [],
         events,
         registrations,
-        donations,
-        donationPledges,
+        donations: [],
+        donationPledges: [],
     };
 }
 

@@ -72,13 +72,6 @@ export function createAmicaleDashboard({
                     await refreshContext(true);
                 }
             )
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'donation_pledges' },
-                async () => {
-                    await refreshContext(true);
-                }
-            )
             .subscribe();
     }
 
@@ -435,167 +428,20 @@ export function createAmicaleDashboard({
     }
 
     function renderDonationsTab() {
-        const selectedDonation = donations.find((d) => d.id === selectedDonationIdForPledges);
-        const selectedPledges = selectedDonationIdForPledges
-            ? donationPledges.filter((p) => p.donation_id === selectedDonationIdForPledges)
-            : [];
-
-        if (!partner?.is_verified) {
-            return `
-                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-xs text-amber-900 flex flex-col gap-2">
-                    <p class="font-extrabold text-sm">Amicale en attente de vérification</p>
-                    <p>Pour protéger les étudiants, seules les amicales vérifiées par le SuperAdmin peuvent lancer une campagne de dons. Contactez l'administration Campus Market pour activer le badge vérifié.</p>
-                </div>
-            `;
-        }
-
         return `
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <form id="amicale-donation-form" class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex flex-col gap-3 h-fit">
-                    <h2 class="font-heading font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-hand-holding-heart text-rose-600"></i>
-                        <span>Lancer une collecte solidaire</span>
-                    </h2>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Titre de la campagne *</label>
-                        <input type="text" name="title" required placeholder="Ex: Caisse sociale Tabaski / Aide étudiant" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Catégorie</label>
-                            <select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
-                                ${Object.values(DONATION_CATEGORIES)
-                                    .map((c) => `<option value="${escapeHTML(c.id)}">${escapeHTML(c.label)}</option>`)
-                                    .join('')}
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Objectif (FCFA)</label>
-                            <input type="number" name="goal_amount_fcfa" min="0" value="0" placeholder="0 = libre" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Wave officiel</label>
-                            <input type="tel" name="payment_wave_phone" value="${escapeHTML(partner?.wave_phone || '')}" placeholder="77..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Orange Money</label>
-                            <input type="tel" name="payment_om_phone" value="${escapeHTML(partner?.om_phone || '')}" placeholder="77..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-700 mb-1">WhatsApp preuve & contact</label>
-                        <input type="tel" name="contact_whatsapp" value="${escapeHTML(partner?.whatsapp_phone || '')}" placeholder="77..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Description du besoin</label>
-                        <textarea name="description" rows="2" placeholder="Expliquez à quoi serviront les dons..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"></textarea>
-                    </div>
-                    <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs cursor-pointer">
-                        Publier la collecte
-                    </button>
-                </form>
-
-                <div class="lg:col-span-2 flex flex-col gap-4">
-                    <div class="flex flex-col gap-2">
-                        <h2 class="font-heading font-extrabold text-sm text-slate-900">Mes collectes (${donations.length})</h2>
-                        ${
-                            donations.length === 0
-                                ? `<div class="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-xs text-slate-500">Aucune campagne de don publiée.</div>`
-                                : donations
-                                      .map((d) => {
-                                          const st = DONATION_STATUS_META[d.status] || DONATION_STATUS_META.active;
-                                          const dPledges = donationPledges.filter((p) => p.donation_id === d.id);
-                                          const confirmedSum = dPledges
-                                              .filter((p) => p.status === 'confirmed')
-                                              .reduce((acc, p) => acc + (Number(p.amount_fcfa) || 0), 0);
-                                          const pendingCount = dPledges.filter((p) => p.status === 'pending').length;
-                                          const isSelected = d.id === selectedDonationIdForPledges;
-                                          return `
-                                              <div class="bg-white rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isSelected ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200/80'}">
-                                                  <div>
-                                                      <div class="flex flex-wrap items-center gap-2">
-                                                          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${escapeHTML(st.badgeClass)}">${escapeHTML(st.label)}</span>
-                                                          <span class="text-[11px] font-bold text-rose-700">${confirmedSum.toLocaleString('fr-FR')} FCFA confirmés</span>
-                                                          ${pendingCount > 0 ? `<span class="text-[10px] font-bold text-amber-700">${pendingCount} à vérifier</span>` : ''}
-                                                      </div>
-                                                      <h3 class="font-heading font-bold text-sm text-slate-900 mt-1">${escapeHTML(d.title)}</h3>
-                                                  </div>
-                                                  <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-                                                      <button type="button" data-share-don="${escapeHTML(d.id)}" class="amicale-share-don-btn px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
-                                                          <i class="fa-solid fa-share-nodes text-[11px]"></i>
-                                                          <span>Partager</span>
-                                                      </button>
-                                                      <a href="${escapeHTML(getDonationWhatsAppShareUrl({ ...d, partner }))}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1.5 transition-colors">
-                                                          <i class="fa-brands fa-whatsapp text-sm"></i>
-                                                          <span class="hidden sm:inline">WhatsApp</span>
-                                                      </a>
-                                                      <button type="button" data-toggle-don-status="${escapeHTML(d.id)}" data-next-don-status="${d.status === 'active' ? 'paused' : 'active'}" class="toggle-don-status-btn px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold cursor-pointer">
-                                                          ${d.status === 'active' ? 'Pause' : 'Activer'}
-                                                      </button>
-                                                      <button type="button" data-select-don="${escapeHTML(d.id)}" class="select-don-pledges-btn px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold cursor-pointer">
-                                                          Voir les dons
-                                                      </button>
-                                                  </div>
-                                              </div>
-                                          `;
-                                      })
-                                      .join('')
-                        }
-                    </div>
-
-                    ${
-                        selectedDonation
-                            ? `
-                                <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-col gap-3">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <h3 class="font-heading font-extrabold text-sm text-slate-900">
-                                            Dons — ${escapeHTML(selectedDonation.title)} (${selectedPledges.length})
-                                        </h3>
-                                        <button type="button" id="amicale-export-pledges-csv" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
-                                            <i class="fa-solid fa-file-csv"></i>
-                                            <span>Exporter CSV</span>
-                                        </button>
-                                    </div>
-                                    ${
-                                        selectedPledges.length === 0
-                                            ? `<p class="text-xs text-slate-500">Aucun don déclaré pour cette collecte.</p>`
-                                            : `<div class="flex flex-col gap-2 max-h-72 overflow-y-auto">
-                                                    ${selectedPledges
-                                                        .map(
-                                                            (p) => `
-                                                            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
-                                                                <div>
-                                                                    <p class="font-bold text-slate-900">${escapeHTML(p.donor_name)} ${p.is_anonymous ? '<span class="text-[10px] text-slate-400">(Anonyme pub.)</span>' : ''} · <span class="text-rose-700">${Number(p.amount_fcfa).toLocaleString('fr-FR')} F</span></p>
-                                                                    <p class="text-[11px] text-slate-500">${escapeHTML(p.donor_phone)} · ${escapeHTML(p.reference)} (${escapeHTML(p.payment_method)})</p>
-                                                                </div>
-                                                                <div class="flex items-center gap-1.5">
-                                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                                        p.status === 'confirmed'
-                                                                            ? 'bg-emerald-100 text-emerald-800'
-                                                                            : p.status === 'cancelled'
-                                                                                ? 'bg-red-100 text-red-700'
-                                                                                : 'bg-amber-100 text-amber-800'
-                                                                    }">${p.status === 'confirmed' ? 'Confirmé' : p.status === 'cancelled' ? 'Annulé' : 'En attente'}</span>
-                                                                    ${
-                                                                        p.status === 'pending'
-                                                                            ? `<button type="button" data-confirm-pledge="${escapeHTML(p.id)}" class="confirm-pledge-btn px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer">Confirmer</button>
-                                                                               <button type="button" data-cancel-pledge="${escapeHTML(p.id)}" class="cancel-pledge-btn px-2 py-1 rounded-lg bg-red-50 text-red-700 text-[10px] font-bold cursor-pointer">Annuler</button>`
-                                                                            : ''
-                                                                    }
-                                                                </div>
-                                                            </div>
-                                                        `
-                                                        )
-                                                        .join('')}
-                                               </div>`
-                                    }
-                                </div>
-                            `
-                            : ''
-                    }
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 text-center flex flex-col items-center gap-3">
+                <div class="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center text-2xl">
+                    <i class="fa-solid fa-hand-holding-heart"></i>
                 </div>
+                <span class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-slate-800 text-white uppercase tracking-wider">
+                    Bientôt disponible
+                </span>
+                <h2 class="font-heading font-extrabold text-base text-slate-900">
+                    Module Dons & Solidarité Amicale
+                </h2>
+                <p class="text-xs text-slate-600 max-w-md leading-relaxed">
+                    Bientôt, vous pourrez lancer des collectes solidaires (caisse sociale, maison d'amicale, projets) et suivre les dons directement depuis votre Espace Amicale.
+                </p>
             </div>
         `;
     }
@@ -671,9 +517,6 @@ export function createAmicaleDashboard({
                     <button type="button" id="amicale-view-public-events" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer">
                         Événements publics
                     </button>
-                    <button type="button" id="amicale-view-public-donations" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer">
-                        Dons publics
-                    </button>
                     <button type="button" id="amicale-logout-btn" class="px-3 py-2 rounded-xl bg-red-500/80 hover:bg-red-600 text-xs font-bold cursor-pointer">
                         Déconnexion
                     </button>
@@ -693,8 +536,9 @@ export function createAmicaleDashboard({
                             <button type="button" data-amicale-tab="events" class="amicale-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${activeTab === 'events' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">
                                 Événements & Inscrits
                             </button>
-                            <button type="button" data-amicale-tab="donations" class="amicale-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${activeTab === 'donations' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">
-                                Dons & Solidarité
+                            <button type="button" data-amicale-tab="donations" class="amicale-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 inline-flex items-center gap-1.5 ${activeTab === 'donations' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">
+                                <span>Dons & Solidarité</span>
+                                <span class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-slate-800 text-white">Bientôt</span>
                             </button>
                             <button type="button" data-amicale-tab="coords" class="amicale-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${activeTab === 'coords' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">
                                 Coordonnées

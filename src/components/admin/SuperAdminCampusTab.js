@@ -99,11 +99,6 @@ export function renderCampusLifeTab({
                 }">
                     Événements (${events.length})
                 </button>
-                <button type="button" data-campus-subtab="donations" class="campus-subtab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
-                    campusSubTab === 'donations' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'
-                }">
-                    Dons (${cachedAdminDonations.length})
-                </button>
             </div>
 
             ${

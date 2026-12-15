@@ -25,7 +25,6 @@ import { createSellerLeaderboardView } from './components/seller/SellerLeaderboa
 import { createStudentAdView, createStudentAdCtaBanner } from './components/StudentAdView.js';
 import { createAmicalesHousingView } from './components/AmicalesHousingView.js';
 import { createCampusEventsView } from './components/CampusEventsView.js';
-import { createCampusDonationsView } from './components/CampusDonationsView.js';
 import { createAmicaleDashboard } from './components/amicale/AmicaleDashboard.js';
 import { fetchCarouselSlides, fetchPartners } from './services/admin-service.js';
 import { createSellerAuthModal } from './components/seller/SellerAuthModal.js';
@@ -808,14 +807,32 @@ async function initApp() {
                 bottomNavComponent.setActiveTab('catalog');
             }
             setDonationSEO(null);
-            mainContentEl.innerHTML = '';
-            mainContentEl.appendChild(createCampusDonationsView({
-                initialDonationId: params?.donationId || null,
-                currentUser: appState.currentUser,
-                onBackToCatalog: () => navigateToView('catalog'),
-                onOpenAmicaleSpace: () => navigateToView('amicale-dashboard'),
-                onShowToast: showToast,
-            }));
+            mainContentEl.innerHTML = `
+                <section class="w-full max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 text-center flex flex-col items-center gap-4 animate-fade-in">
+                    <div class="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center text-2xl">
+                        <i class="fa-solid fa-hand-holding-heart"></i>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-slate-800 text-white uppercase tracking-wider">
+                        Bientôt disponible
+                    </span>
+                    <h1 class="font-heading font-extrabold text-xl sm:text-2xl text-slate-900">
+                        Dons & Solidarité Campus
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-600 max-w-md leading-relaxed">
+                        Nous finalisons cet espace avec les amicales de l'UIDT pour vous permettre de soutenir leurs caisses sociales et projets solidaires en toute transparence.
+                    </p>
+                    <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                        <button type="button" id="donations-soon-back-btn" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition-colors">
+                            Retour à l'accueil
+                        </button>
+                        <button type="button" id="donations-soon-events-btn" class="px-4 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-extrabold cursor-pointer transition-colors">
+                            Voir les Événements Campus
+                        </button>
+                    </div>
+                </section>
+            `;
+            mainContentEl.querySelector('#donations-soon-back-btn')?.addEventListener('click', () => navigateToView('catalog'));
+            mainContentEl.querySelector('#donations-soon-events-btn')?.addEventListener('click', () => navigateToView('events'));
         } else if (viewName === 'amicale-dashboard') {
             mainContentEl.className = 'flex-1 w-full lg:ml-64 lg:w-[calc(100%-16rem)] px-4 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-5 pb-safe-content sm:pb-8 flex flex-col gap-6 view-transition-enter';
             if (headerComponent.setMode) headerComponent.setMode('catalog');
