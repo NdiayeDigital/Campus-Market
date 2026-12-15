@@ -150,6 +150,88 @@ export function getAmbassadorWhatsAppShareUrl(code = '') {
     return getWhatsAppShareUrl({ text, url: referralUrl });
 }
 
+/**
+ * Génère le lien public direct vers un événement campus.
+ * @param {string} eventId - Identifiant UUID de l'événement
+ * @returns {string} URL complète avec hash #evenements?id=
+ */
+export function getEventShareUrl(eventId = '') {
+    const cleanId = String(eventId || '').trim();
+    const origin =
+        typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+            ? window.location.origin
+            : 'https://campusmarket-uidt.com';
+    return cleanId ? `${origin}/#evenements?id=${encodeURIComponent(cleanId)}` : `${origin}/#evenements`;
+}
+
+/**
+ * Formate un message descriptif prêt à être partagé sur les canaux d'amicale.
+ * @param {Object} event - Objet événement campus
+ * @returns {string} Texte formaté
+ */
+export function getEventShareText(event) {
+    if (!event) return 'Découvrez cet événement sur Campus Market UIDT :';
+    const title = event.title || 'Événement Campus';
+    const orgName = event.partner?.name || event.organizer_name || '';
+    const priceNum = Number(event.price_fcfa) || 0;
+    const priceLabel = priceNum > 0 ? `${priceNum.toLocaleString('fr-FR')} FCFA` : 'Gratuit';
+
+    let dateLabel = '';
+    if (event.starts_at) {
+        try {
+            dateLabel = new Intl.DateTimeFormat('fr-FR', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+            }).format(new Date(event.starts_at));
+        } catch {
+            dateLabel = '';
+        }
+    }
+
+    const details = [
+        dateLabel ? `📅 ${dateLabel}` : '',
+        event.location ? `📍 ${event.location}` : '',
+        `🎟️ ${priceLabel}`,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+
+    const byLine = orgName ? ` organisé par ${orgName}` : '';
+    return `🎉 ${title}${byLine}\n${details}\nInscris-toi sur Campus Market UIDT :`;
+}
+
+/**
+ * Partage un événement campus via Web Share API ou copie dans le presse-papier.
+ * @param {Object} event - Détails de l'événement
+ * @param {Function} [onShowToast] - Callback de notification
+ */
+export async function shareEvent(event, onShowToast = showToast) {
+    if (!event || !event.id) return;
+    const eventUrl = getEventShareUrl(event.id);
+    return shareLink({
+        title: `${event.title || 'Événement'} — Campus Market UIDT`,
+        text: getEventShareText(event),
+        url: eventUrl,
+        onShowToast,
+    });
+}
+
+/**
+ * Génère le lien de partage WhatsApp d'un événement campus.
+ * @param {Object} event - Détails de l'événement
+ * @returns {string} URL WhatsApp wa.me pré-remplie
+ */
+export function getEventWhatsAppShareUrl(event) {
+    if (!event || !event.id) return '';
+    return getWhatsAppShareUrl({
+        text: getEventShareText(event),
+        url: getEventShareUrl(event.id),
+    });
+}
+
 export default {
     shareLink,
     getWhatsAppShareUrl,
@@ -157,4 +239,8 @@ export default {
     getAmbassadorWhatsAppShareUrl,
     shareSellerShop,
     shareProduct,
+    getEventShareUrl,
+    getEventShareText,
+    shareEvent,
+    getEventWhatsAppShareUrl,
 };

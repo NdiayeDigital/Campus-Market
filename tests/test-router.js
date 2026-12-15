@@ -113,7 +113,24 @@ assert.equal(resolveRoute('#logements').view, 'housing');
 assert.equal(resolveRoute('#amicales').view, 'housing');
 assert.equal(resolveRoute('#evenements').view, 'events');
 assert.equal(resolveRoute('#partenaires').view, 'partners');
-console.log('✅ [#logements, #evenements, #partenaires] Résolution des pages Vie de Campus validée !');
+
+// Deep-linking événements (avec préservation de la casse)
+const r12_evt1 = resolveRoute('#evenements?id=Evt-ABC-123');
+assert.equal(r12_evt1.view, 'events');
+assert.equal(r12_evt1.params.eventId, 'Evt-ABC-123');
+
+const r12_evt2 = resolveRoute('#events?id=7c914185-e3ef-4c7f-8931-a660f7885b65');
+assert.equal(r12_evt2.view, 'events');
+assert.equal(r12_evt2.params.eventId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
+
+const r12_evt3 = resolveRoute('#evenements/7c914185-e3ef-4c7f-8931-a660f7885b65');
+assert.equal(r12_evt3.view, 'events');
+assert.equal(r12_evt3.params.eventId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
+
+const r12_evt4 = resolveRoute('', '?event=7c914185-e3ef-4c7f-8931-a660f7885b65');
+assert.equal(r12_evt4.view, 'events');
+assert.equal(r12_evt4.params.eventId, '7c914185-e3ef-4c7f-8931-a660f7885b65');
+console.log('✅ [#logements, #evenements, #partenaires + deep-link] Résolution des pages Vie de Campus validée !');
 
 // Test 13: Catalogue par défaut
 const r10 = resolveRoute('');

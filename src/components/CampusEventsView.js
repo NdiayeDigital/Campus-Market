@@ -7,6 +7,8 @@
  */
 
 import { escapeHTML } from '../utils/security.js';
+import { shareEvent, getEventWhatsAppShareUrl } from '../utils/share.js';
+import { setEventSEO } from '../utils/seo.js';
 import {
     EVENT_CATEGORIES,
     fetchPublishedEvents,
@@ -68,7 +70,12 @@ export function createCampusEventsView({
             events = await fetchPublishedEvents();
             if (initialEventId) {
                 const target = events.find((e) => e.id === initialEventId);
-                if (target) activeModalEvent = target;
+                if (target) {
+                    activeModalEvent = target;
+                    setEventSEO(target);
+                } else {
+                    onShowToast?.('Événement introuvable ou terminé.', 'info');
+                }
             }
         } catch (err) {
             console.warn('[CampusEventsView] Erreur chargement:', err);
@@ -203,12 +210,20 @@ export function createCampusEventsView({
                     <button
                         type="button"
                         data-share-id="${escapeHTML(evt.id)}"
-                        data-share-title="${escapeHTML(evt.title)}"
                         class="share-event-btn w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 flex items-center justify-center cursor-pointer shrink-0"
-                        title="Partager l'événement"
+                        title="Copier ou partager le lien"
                     >
                         <i class="fa-solid fa-share-nodes text-xs"></i>
                     </button>
+                    <a
+                        href="${escapeHTML(getEventWhatsAppShareUrl(evt))}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="w-10 h-10 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                        title="Partager sur WhatsApp"
+                    >
+                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                    </a>
                 </div>
             </article>
         `;
@@ -257,6 +272,16 @@ export function createCampusEventsView({
                                         </a>`
                                     : ''
                             }
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" id="receipt-share-event-btn" class="py-2.5 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-link"></i>
+                                    <span>Copier le lien</span>
+                                </button>
+                                <a href="${escapeHTML(getEventWhatsAppShareUrl(evt))}" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors">
+                                    <i class="fa-brands fa-whatsapp text-sm"></i>
+                                    <span>Inviter sur WhatsApp</span>
+                                </a>
+                            </div>
                             <button type="button" id="close-event-modal-btn" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer">
                                 Fermer
                             </button>
@@ -274,9 +299,17 @@ export function createCampusEventsView({
                             <h3 class="font-heading font-extrabold text-base text-slate-900 truncate">${escapeHTML(evt.title)}</h3>
                             <p class="text-[11px] text-slate-500">${escapeHTML(formatEventDate(evt.starts_at))} · ${escapeHTML(evt.location)}</p>
                         </div>
-                        <button type="button" id="close-event-modal-btn" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer shrink-0">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" id="modal-share-event-btn" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer" title="Copier ou partager le lien">
+                                <i class="fa-solid fa-share-nodes text-xs"></i>
+                            </button>
+                            <a href="${escapeHTML(getEventWhatsAppShareUrl(evt))}" target="_blank" rel="noopener noreferrer" class="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition-colors" title="Partager sur WhatsApp">
+                                <i class="fa-brands fa-whatsapp text-sm"></i>
+                            </a>
+                            <button type="button" id="close-event-modal-btn" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="p-5 overflow-y-auto flex flex-col gap-4">
@@ -459,30 +492,37 @@ export function createCampusEventsView({
                 const id = btn.getAttribute('data-event-id');
                 activeModalEvent = events.find((e) => e.id === id) || null;
                 registrationReceipt = null;
+                setEventSEO(activeModalEvent);
                 render();
             });
         });
 
         container.querySelectorAll('.share-event-btn').forEach((btn) => {
-            btn.addEventListener('click', async () => {
+            btn.addEventListener('click', () => {
                 const id = btn.getAttribute('data-share-id');
-                const title = btn.getAttribute('data-share-title') || 'Événement Campus Market';
-                const url = `${window.location.origin}${window.location.pathname}#evenements?id=${encodeURIComponent(id)}`;
-                try {
-                    if (navigator.share) {
-                        await navigator.share({ title, url });
-                    } else if (navigator.clipboard) {
-                        await navigator.clipboard.writeText(url);
-                        onShowToast?.('Lien de l’événement copié !', 'success');
-                    }
-                } catch {}
+                const evt = events.find((e) => e.id === id);
+                if (evt) shareEvent(evt, onShowToast);
             });
         });
 
-        container.querySelector('#close-event-modal-btn')?.addEventListener('click', () => {
+        const handleModalShare = () => {
+            const targetEvt = registrationReceipt ? registrationReceipt.event : activeModalEvent;
+            if (targetEvt) shareEvent(targetEvt, onShowToast);
+        };
+        container.querySelector('#modal-share-event-btn')?.addEventListener('click', handleModalShare);
+        container.querySelector('#receipt-share-event-btn')?.addEventListener('click', handleModalShare);
+
+        const closeModal = () => {
             activeModalEvent = null;
             registrationReceipt = null;
+            setEventSEO(null);
             render();
+        };
+        container.querySelector('#close-event-modal-btn')?.addEventListener('click', closeModal);
+        container.querySelector('#event-modal-overlay')?.addEventListener('click', (e) => {
+            if (e.target && e.target.id === 'event-modal-overlay') {
+                closeModal();
+            }
         });
 
         container.querySelectorAll('.copy-coord-btn').forEach((btn) => {

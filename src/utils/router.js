@@ -90,15 +90,22 @@ export function resolveRoute(rawHash = '', search = '') {
     ) {
         return { view: 'housing', params: {} };
     }
+    const eventPathMatch = raw.match(/^#(?:evenements|events)\/([^?#]+)/i);
+    if (eventPathMatch && eventPathMatch[1]) {
+        const eventId = eventPathMatch[1].replace(/\/+$/, '').trim();
+        if (eventId) {
+            return { view: 'events', params: { eventId } };
+        }
+    }
     if (
         hash === '#evenements' || hash.startsWith('#evenements?') ||
         hash === '#events' || hash.startsWith('#events?')
     ) {
         let eventId = null;
         try {
-            const qIdx = hash.indexOf('?');
+            const qIdx = raw.indexOf('?');
             if (qIdx !== -1) {
-                const params = new URLSearchParams(hash.slice(qIdx + 1));
+                const params = new URLSearchParams(raw.slice(qIdx + 1));
                 eventId = params.get('id') || null;
             }
         } catch {}
@@ -147,6 +154,10 @@ export function resolveRoute(rawHash = '', search = '') {
             const querySellerId = urlParams.get('shop') || urlParams.get('seller') || urlParams.get('vendeur');
             if (querySellerId && querySellerId.trim()) {
                 return { view: 'shop', params: { sellerId: querySellerId.trim() } };
+            }
+            const queryEventId = urlParams.get('event') || urlParams.get('evenement');
+            if (queryEventId && queryEventId.trim()) {
+                return { view: 'events', params: { eventId: queryEventId.trim() } };
             }
         }
     } catch {}

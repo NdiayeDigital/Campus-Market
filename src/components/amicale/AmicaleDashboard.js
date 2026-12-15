@@ -10,6 +10,7 @@
 import { supabase } from '../../services/supabase.js';
 import { escapeHTML } from '../../utils/security.js';
 import { downloadCSV } from '../../utils/export-csv.js';
+import { shareEvent, getEventWhatsAppShareUrl } from '../../utils/share.js';
 import {
     EVENT_CATEGORIES,
     EVENT_STATUS_META,
@@ -336,9 +337,19 @@ export function createAmicaleDashboard({
                                                       <h3 class="font-heading font-bold text-sm text-slate-900 mt-1">${escapeHTML(evt.title)}</h3>
                                                       <p class="text-[11px] text-slate-500">${escapeHTML(evt.location)} · ${Number(evt.price_fcfa) > 0 ? `${Number(evt.price_fcfa).toLocaleString('fr-FR')} FCFA` : 'Gratuit'}</p>
                                                   </div>
-                                                  <button type="button" data-select-evt="${escapeHTML(evt.id)}" class="select-evt-regs-btn px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-extrabold cursor-pointer shrink-0">
-                                                      Voir les inscrits
-                                                  </button>
+                                                  <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                                                      <button type="button" data-share-evt="${escapeHTML(evt.id)}" class="amicale-share-evt-btn px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer" title="Copier ou partager le lien de l'événement">
+                                                          <i class="fa-solid fa-share-nodes text-[11px]"></i>
+                                                          <span>Partager</span>
+                                                      </button>
+                                                      <a href="${escapeHTML(getEventWhatsAppShareUrl({ ...evt, partner }))}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1.5 transition-colors" title="Partager sur WhatsApp">
+                                                          <i class="fa-brands fa-whatsapp text-sm"></i>
+                                                          <span class="hidden sm:inline">WhatsApp</span>
+                                                      </a>
+                                                      <button type="button" data-select-evt="${escapeHTML(evt.id)}" class="select-evt-regs-btn px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-extrabold cursor-pointer">
+                                                          Voir les inscrits
+                                                      </button>
+                                                  </div>
                                               </div>
                                           `;
                                       })
@@ -593,6 +604,14 @@ export function createAmicaleDashboard({
             btn.addEventListener('click', () => {
                 selectedEventIdForRegs = btn.getAttribute('data-select-evt');
                 render();
+            });
+        });
+
+        container.querySelectorAll('.amicale-share-evt-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const evtId = btn.getAttribute('data-share-evt');
+                const evt = events.find((e) => e.id === evtId);
+                if (evt) shareEvent({ ...evt, partner }, onShowToast);
             });
         });
 

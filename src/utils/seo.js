@@ -192,6 +192,37 @@ export function setSellerSEO() {
 }
 
 /**
+ * Configure le SEO pour un événement campus (page ou modale).
+ * @param {Object|null} event
+ */
+export function setEventSEO(event) {
+    if (!event) {
+        updateSEO({
+            title: 'Événements Campus UIDT — Campus Market',
+            description: 'Tournois, conférences, sorties et soirées organisés par les amicales de l’UIDT Thiès.',
+            url: `${BASE_URL}/#evenements`
+        });
+        return;
+    }
+
+    const priceText = Number(event.price_fcfa) > 0
+        ? ` (${Number(event.price_fcfa).toLocaleString('fr-FR')} FCFA)`
+        : ' (Gratuit)';
+    const orgName = event.partner?.name || event.organizer_name || 'Amicale UIDT';
+    const desc = event.description
+        ? event.description.replace(/\s+/g, ' ').slice(0, 150)
+        : `${event.title} organisé par ${orgName} à ${event.location || 'UIDT Thiès'}. Réservez votre place sur Campus Market.`;
+
+    updateSEO({
+        title: `${event.title}${priceText} — Événement Campus UIDT`,
+        description: desc,
+        image: event.banner_url || DEFAULT_SEO.image,
+        url: `${BASE_URL}/#evenements?id=${encodeURIComponent(event.id)}`,
+        type: 'article'
+    });
+}
+
+/**
  * Réinitialise le SEO aux valeurs par défaut de la page d'accueil.
  */
 export function resetDefaultSEO() {
