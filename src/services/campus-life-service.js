@@ -169,6 +169,26 @@ export async function fetchPublishedEvents() {
 // ============================================================================
 
 /**
+ * Insère une ligne soumise publiquement sans `.select()` post-insertion
+ * (évite le refus RLS SELECT pour les visiteurs anonymes) avec repli si la FK profil échoue.
+ * @param {string} table
+ * @param {Object} row
+ * @param {'user_id'|'submitted_by'} [userField='user_id']
+ * @returns {Promise<{ row: Object, error: Object|null }>}
+ */
+async function insertPublicRow(table, row, userField = 'user_id') {
+    let payload = row;
+    let { error } = await supabase.from(table).insert([payload]);
+
+    if (error?.code === '23503' && payload[userField]) {
+        payload = { ...payload, [userField]: null };
+        ({ error } = await supabase.from(table).insert([payload]));
+    }
+
+    return { row: payload, error };
+}
+
+/**
  * Permet à tout étudiant de proposer une maison d'amicale ou un logement (`status = 'pending'`).
  * @param {Object} payload
  * @returns {Promise<Object>}
@@ -203,16 +223,12 @@ export async function submitStudentHousing(payload) {
         status: 'pending',
     };
 
-    const { data, error } = await supabase
-        .from('amicale_housings')
-        .insert([row])
-        .select()
-        .single();
+    const { row: insertedRow, error } = await insertPublicRow('amicale_housings', row, 'submitted_by');
 
     if (error) {
         throw new Error(`Impossible d'envoyer la proposition : ${error.message}`);
     }
-    return data;
+    return insertedRow;
 }
 
 /**
@@ -246,11 +262,7 @@ export async function registerForCampusEvent({
         status: isPaid ? 'pending_payment' : 'confirmed',
     };
 
-    const { data, error } = await supabase
-        .from('event_registrations')
-        .insert([row])
-        .select()
-        .single();
+    const { row: insertedRow, error } = await insertPublicRow('event_registrations', row, 'user_id');
 
     if (error) {
         if (error.code === '23505') {
@@ -258,7 +270,7 @@ export async function registerForCampusEvent({
         }
         throw new Error(`Impossible de finaliser l'inscription : ${error.message}`);
     }
-    return data;
+    return insertedRow;
 }
 
 // ============================================================================
@@ -808,16 +820,12 @@ export async function submitDonationPledge({
         status: 'pending',
     };
 
-    const { data, error } = await supabase
-        .from('donation_pledges')
-        .insert([row])
-        .select()
-        .single();
+    const { row: insertedRow, error } = await insertPublicRow('donation_pledges', row, 'user_id');
 
     if (error) {
         throw new Error(`Impossible d'enregistrer le don : ${error.message}`);
     }
-    return data;
+    return insertedRow;
 }
 
 /**
