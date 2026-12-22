@@ -1469,20 +1469,20 @@ async function initApp() {
 
             if (promoDeals.length > 0) {
                 const dealsShelfEl = document.createElement('section');
-                dealsShelfEl.className = 'flex flex-col gap-3 bg-gradient-to-br from-amber-50 via-white to-rose-50/70 rounded-3xl border border-amber-200/80 shadow-2xs p-3.5 sm:p-5';
+                dealsShelfEl.className = 'flex flex-col gap-3 bg-amber-50/70 rounded-2xl border border-amber-200/80 p-3.5 sm:p-4';
                 dealsShelfEl.setAttribute('data-category-shelf', 'promos');
                 dealsShelfEl.innerHTML = `
                     <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 text-white flex items-center justify-center text-sm shadow-xs shrink-0">
-                                <i class="fa-solid fa-fire"></i>
-                            </div>
+                            <span class="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center text-xs shrink-0">
+                                <i class="fa-solid fa-tag"></i>
+                            </span>
                             <div class="min-w-0">
-                                <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900 truncate leading-tight">
-                                    Promos &amp; Bons plans
+                                <h3 class="font-heading font-extrabold text-base text-slate-900 truncate leading-tight tracking-tight">
+                                    Promos &amp; bons plans
                                 </h3>
-                                <span class="text-[11px] text-amber-800 font-semibold">
-                                    ${promoDeals.length} offre${promoDeals.length > 1 ? 's' : ''} en vedette
+                                <span class="text-xs text-amber-900/80 font-medium">
+                                    ${promoDeals.length} offre${promoDeals.length > 1 ? 's' : ''} en vedette sur le campus
                                 </span>
                             </div>
                         </div>
@@ -1503,29 +1503,25 @@ async function initApp() {
 
             categorySections.forEach((section, idx) => {
                 const shelfEl = document.createElement('section');
-                shelfEl.className = 'flex flex-col gap-3 bg-white rounded-3xl border border-slate-200/70 shadow-2xs p-3.5 sm:p-5';
+                shelfEl.className = `flex flex-col gap-3 ${idx > 0 ? 'pt-5 border-t border-slate-200/70' : 'pt-1'}`;
                 shelfEl.setAttribute('data-category-shelf', section.id);
 
                 const extraCount = Math.max(0, section.products.length - MAX_SHELF_ITEMS);
                 shelfEl.innerHTML = `
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-sm shrink-0">
-                                <i class="fa-solid ${escapeHTML(section.icon || 'fa-box')}"></i>
-                            </div>
-                            <div class="min-w-0">
-                                <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900 truncate leading-tight">
-                                    ${escapeHTML(section.label)}
-                                </h3>
-                                <span class="text-[11px] text-slate-500 font-medium">
-                                    ${section.products.length} article${section.products.length > 1 ? 's' : ''}
-                                </span>
-                            </div>
+                    <div class="flex items-baseline justify-between gap-3">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid ${escapeHTML(section.icon || 'fa-box')} text-primary text-sm shrink-0"></i>
+                            <h3 class="font-heading font-extrabold text-base sm:text-lg text-slate-900 truncate tracking-tight">
+                                ${escapeHTML(section.label)}
+                            </h3>
+                            <span class="text-xs text-slate-500 font-medium shrink-0">
+                                ${section.products.length}
+                            </span>
                         </div>
                         <button
                             type="button"
                             data-see-all-category="${escapeHTML(section.id)}"
-                            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/5 hover:bg-primary text-primary hover:text-white text-xs font-bold transition-all cursor-pointer active:scale-95 min-h-[36px]"
+                            class="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline cursor-pointer min-h-[36px]"
                         >
                             <span>${extraCount > 0 ? `Voir tout (${section.products.length})` : 'Voir tout'}</span>
                             <i class="fa-solid fa-chevron-right text-[10px]"></i>

@@ -21,7 +21,7 @@ import { favoritesStore } from '../services/favorites-store.js';
 export function createProductCard({ product, onAddToCart, onClickCard, onOpenSeller } = {}) {
     const cardEl = document.createElement('article');
     cardEl.dataset.productId = product.id;
-    cardEl.className = 'group relative flex flex-col bg-white rounded-3xl border border-slate-200/70 shadow-card hover:shadow-card-hover transition-all duration-300 hover:-translate-y-1 overflow-hidden';
+    cardEl.className = 'group relative flex flex-col bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 hover:shadow-card transition-all duration-200 overflow-hidden';
 
     const isSuspended = product.seller 
         ? (product.seller.is_suspended === true || product.seller.role === 'vendeur_desactive' || product.seller.role === 'suspendu') 
@@ -42,10 +42,10 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
     const hasDiscount = Boolean(product.old_price && Number(product.old_price) > Number(product.price));
     const discountPercent = hasDiscount ? Math.round(((Number(product.old_price) - Number(product.price)) / Number(product.old_price)) * 100) : 0;
 
-    // Badge de réduction / Sale tag avec pourcentage
+    // Badge de réduction net et lisible (sans clignotement parasite)
     const saleTagBadge = hasDiscount && discountPercent > 0
-        ? `<span class="bg-gradient-to-r from-rose-500 via-rose-600 to-amber-500 text-white font-heading font-black text-[11px] px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 animate-pulse">
-            <i class="fa-solid fa-tag text-[10px]"></i> -${discountPercent}%
+        ? `<span class="bg-rose-700 text-white font-heading font-bold text-[11px] px-2 py-0.5 rounded-md shadow-xs tabular-nums">
+            -${discountPercent}%
            </span>`
         : '';
 
@@ -174,10 +174,10 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
             <!-- Prix et Bouton d'action -->
             <div class="relative flex items-center justify-between gap-2 pt-2 border-t border-slate-100 mt-auto">
                 <div class="flex flex-col">
-                    <span class="font-heading font-extrabold text-slate-900 text-base leading-none">
+                    <span class="font-heading font-extrabold text-slate-900 text-base leading-none tabular-nums">
                         ${Number(product.price).toLocaleString('fr-FR')} <span class="text-xs font-semibold text-slate-500">FCFA</span>
                     </span>
-                    ${hasDiscount ? `<span class="text-[11px] text-slate-500 line-through mt-0.5">${Number(product.old_price).toLocaleString('fr-FR')} F</span>` : ''}
+                    ${hasDiscount ? `<span class="text-[11px] text-slate-500 line-through mt-0.5 tabular-nums">${Number(product.old_price).toLocaleString('fr-FR')} F</span>` : ''}
                 </div>
 
                 <!-- Bouton tactile min 44x44px avec feedback haptique visuel -->

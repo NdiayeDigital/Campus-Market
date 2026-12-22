@@ -506,7 +506,7 @@ export function createSellerDashboard({
                             <span class="font-extrabold ${ordersText} tabular-nums">${ordersCurrent} / ${ordersMaxLabel}</span>
                         </div>
                         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                            <div class="${ordersColor} h-full rounded-full transition-all duration-500" style="width: ${isOrdersUnlimited ? 100 : ordersPercent}%"></div>
+                            <div class="${ordersColor} h-full rounded-full transition-all duration-500" style="width: ${isOrdersUnlimited ? 0 : ordersPercent}%"></div>
                         </div>
                         <div class="flex items-center justify-between text-[10px] ${!isOrdersUnlimited && ordersCurrent >= ordersMax ? 'text-rose-600 font-bold' : (!isOrdersUnlimited && ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'text-amber-600 font-bold' : 'text-slate-500')}">
                             <span>${isOrdersUnlimited ? 'Commandes illimitées' : (ordersCurrent >= ordersMax ? 'Plafond atteint' : (ordersCurrent >= Math.floor(ordersMax * 0.8) ? 'Bientôt à la limite' : `Jusqu'à ${ordersMax} commandes/mois`))}</span>
@@ -524,7 +524,7 @@ export function createSellerDashboard({
                             <span class="font-extrabold ${salesText} tabular-nums">${salesCurrent} / ${salesMaxLabel}</span>
                         </div>
                         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                            <div class="${salesColor} h-full rounded-full transition-all duration-500" style="width: ${isSalesUnlimited ? 100 : salesPercent}%"></div>
+                            <div class="${salesColor} h-full rounded-full transition-all duration-500" style="width: ${isSalesUnlimited ? 0 : salesPercent}%"></div>
                         </div>
                         <div class="flex items-center justify-between text-[10px] ${!isSalesUnlimited && salesCurrent >= salesMax ? 'text-rose-600 font-bold' : (!isSalesUnlimited && salesCurrent >= Math.floor(salesMax * 0.8) ? 'text-amber-600 font-bold' : 'text-slate-500')}">
                             <span>${isSalesUnlimited ? 'Ventes illimitées' : (salesCurrent >= salesMax ? 'Limite de ventes atteinte' : (salesCurrent >= Math.floor(salesMax * 0.8) ? 'Plus qu\'1 vente disponible' : `Jusqu'à ${salesMax} ventes/mois`))}</span>

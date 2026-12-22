@@ -102,7 +102,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose, g
         const hasDiscount = Boolean(p.old_price && Number(p.old_price) > Number(p.price));
         const pct = hasDiscount ? Math.round(((Number(p.old_price) - Number(p.price)) / Number(p.old_price)) * 100) : 0;
         const discountBadge = hasDiscount && pct > 0
-            ? `<span class="bg-gradient-to-r from-rose-500 via-rose-600 to-amber-500 text-white font-heading font-black text-xs px-2.5 py-1 rounded-full shadow-md flex items-center gap-1 animate-pulse"><i class="fa-solid fa-tag text-[10px]"></i> -${pct}%</span>`
+            ? `<span class="bg-rose-700 text-white font-heading font-bold text-xs px-2.5 py-1 rounded-md shadow-xs tabular-nums">-${pct}%</span>`
             : '';
 
         // Galerie multi-photos (jusqu'à 3 images)
@@ -253,10 +253,10 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose, g
 
                     <!-- Prix -->
                     <div class="flex items-baseline gap-3">
-                        <span class="font-heading font-extrabold text-2xl text-slate-900">
+                        <span class="font-heading font-extrabold text-2xl text-slate-900 tabular-nums">
                             ${Number(p.price).toLocaleString('fr-FR')} <span class="text-sm font-semibold text-slate-500">FCFA</span>
                         </span>
-                        ${hasDiscount ? `<span class="text-sm text-slate-400 line-through">${Number(p.old_price).toLocaleString('fr-FR')} FCFA</span>` : ''}
+                        ${hasDiscount ? `<span class="text-sm text-slate-400 line-through tabular-nums">${Number(p.old_price).toLocaleString('fr-FR')} FCFA</span>` : ''}
                     </div>
 
                     <!-- Garanties livraison & paiement campus -->

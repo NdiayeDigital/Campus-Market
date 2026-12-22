@@ -69,7 +69,7 @@ console.log('✅ [groupProductsByCategory] Regroupement par rayons façon Amazon
 
 // 4. Vérifications statiques ciblées des garde-fous UI
 const detailCode = fs.readFileSync('src/components/ProductDetailModal.js', 'utf8');
-assert.ok(detailCode.includes('hasDiscount ? `<span class="text-sm text-slate-400 line-through">'), 'ProductDetailModal doit masquer old_price si <= price');
+assert.ok(detailCode.includes('hasDiscount ? `<span class="text-sm text-slate-400 line-through'), 'ProductDetailModal doit masquer old_price si <= price');
 assert.ok(detailCode.includes('getCategoryLabel(p.category)'), 'ProductDetailModal doit afficher le libellé catégorie');
 
 const cardCode = fs.readFileSync('src/components/ProductCard.js', 'utf8');

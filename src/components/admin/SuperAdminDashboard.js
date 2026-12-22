@@ -74,7 +74,13 @@ import { CAROUSEL_TYPES } from '../../config/announcements.js';
 import { PARTNER_CATEGORIES } from '../../config/partners.js';
 import { computeSubscriptionStatus, getPlanDetails, SUBSCRIPTION_PLANS, FEATURE_FLAGS } from '../../config/subscription.js';
 import { getSellerTier } from '../../services/seller-ranking-service.js';
+import { getCategoryLabel } from '../../services/catalog-service.js';
 import { supabase } from '../../services/supabase.js';
+
+function formatCleanAddress(addr) {
+    if (!addr) return 'Non spécifié';
+    return String(addr).replace(/\bChambre\s+Chambre\b/gi, 'Chambre').trim() || 'Non spécifié';
+}
 import { escapeHTML, formatSenegalPhone } from '../../utils/security.js';
 import { showToast, showConfirm } from '../../utils/notifications.js';
 import { exportOrdersToCSV, exportSellersToCSV, exportAccountsToCSV, exportLeaderboardToCSV } from '../../utils/export-csv.js';
@@ -778,35 +784,35 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
             </nav>
 
             <!-- 5. CONTENU PRINCIPAL PLEIN ÉCRAN (w-full lg:ml-64 lg:w-[calc(100%-16rem)]) -->
-            <main class="w-full lg:ml-64 lg:w-[calc(100%-16rem)] min-h-[100dvh] bg-[#F8FAFC] flex flex-col flex-1 pb-safe-content sm:pb-8">
+            <main class="w-full lg:ml-64 lg:w-[calc(100%-16rem)] min-h-[100dvh] bg-[#F8FAFC] flex flex-col flex-1 min-w-0 pb-safe-content sm:pb-8">
                 <!-- TOP HEADER SUPERADMIN DESKTOP (hidden lg:flex, sticky top-0, z-30) -->
-                <header class="hidden lg:flex sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 w-full px-8 py-3.5 items-center justify-between select-none shadow-xs">
+                <header class="hidden lg:flex sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 w-full px-5 xl:px-8 py-3 items-center justify-between gap-3 select-none shadow-xs">
                     <!-- Gauche : Fil d'Ariane & Titre de section -->
-                    <div class="flex items-center gap-3">
-                        <img src="${logoUrl}" alt="Campus Market" class="h-7.5 w-auto max-w-[140px] object-contain shrink-0" onerror="this.src='/assets/logo.webp'">
-                        <div class="flex items-center gap-2 text-xs text-slate-400 font-semibold">
-                            <span class="hover:text-slate-600 transition-colors">Supervision UIDT</span>
-                            <i class="fa-solid fa-chevron-right text-[10px] text-slate-300"></i>
-                            <span class="text-primary font-bold">${(navTabs.find(t => t.id === activeTab) || navTabs[0]).label}</span>
+                    <div class="flex items-center gap-2.5 min-w-0 shrink">
+                        <img src="${logoUrl}" alt="Campus Market" class="h-7 w-auto max-w-[125px] object-contain shrink-0" onerror="this.src='/assets/logo.webp'">
+                        <div class="flex items-center gap-1.5 text-xs text-slate-400 font-semibold min-w-0 whitespace-nowrap">
+                            <span class="hidden xl:inline hover:text-slate-600 transition-colors">Supervision UIDT</span>
+                            <i class="hidden xl:inline fa-solid fa-chevron-right text-[10px] text-slate-300"></i>
+                            <span class="text-primary font-bold truncate">${(navTabs.find(t => t.id === activeTab) || navTabs[0]).label}</span>
                         </div>
                     </div>
 
                     <!-- Droite : Statut Opérationnel + Actions Rapides + Profil -->
-                    <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2 shrink-0">
                         <!-- Statut Système -->
-                        <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-xs font-bold shadow-2xs">
+                        <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-bold shadow-2xs whitespace-nowrap">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                             <span>Système Opérationnel</span>
                         </div>
 
-                        <div class="h-4 w-px bg-slate-200"></div>
+                        <div class="hidden xl:block h-4 w-px bg-slate-200"></div>
 
                         <!-- Bouton Actualiser Top -->
                         <button 
                             type="button" 
                             id="top-hdr-btn-refresh-admin" 
                             title="Actualiser les données"
-                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer min-h-[36px]"
+                            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer min-h-[36px] whitespace-nowrap"
                         >
                             <i class="fa-solid fa-arrows-rotate text-xs"></i>
                             <span>Actualiser</span>
@@ -817,7 +823,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             type="button" 
                             id="top-hdr-btn-admin-view-site" 
                             title="Voir la marketplace publique"
-                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 active:scale-95 transition-all cursor-pointer min-h-[36px]"
+                            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 active:scale-95 transition-all cursor-pointer min-h-[36px] whitespace-nowrap"
                         >
                             <i class="fa-solid fa-store text-xs"></i>
                             <span>Boutique</span>
@@ -828,20 +834,20 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             type="button" 
                             id="top-hdr-btn-switch-to-seller" 
                             title="Accéder à mon espace marchand et gérer mes articles"
-                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 active:scale-95 transition-all cursor-pointer min-h-[36px]"
+                            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 active:scale-95 transition-all cursor-pointer min-h-[36px] whitespace-nowrap"
                         >
                             <i class="fa-solid fa-shop text-xs text-emerald-600"></i>
-                            <span>Mon Profil Vendeur</span>
+                            <span>Espace Vendeur</span>
                         </button>
 
                         <div class="h-4 w-px bg-slate-200"></div>
 
                         <!-- Profil Superviseur & Bouton Quitter -->
-                        <div class="flex items-center gap-2.5 pl-1">
-                            <div class="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center font-extrabold text-xs shadow-xs">
+                        <div class="flex items-center gap-2 pl-0.5 whitespace-nowrap">
+                            <div class="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center font-extrabold text-xs shadow-xs shrink-0">
                                 ${escapeHTML(((currentAdmin?.prenom?.[0] || '') + (currentAdmin?.nom?.[0] || 'A')).toUpperCase())}
                             </div>
-                            <div class="flex flex-col text-left">
+                            <div class="hidden xl:flex flex-col text-left">
                                 <span class="text-xs font-extrabold text-slate-900 leading-tight truncate max-w-[120px]">${escapeHTML(currentAdmin?.prenom || '')} ${escapeHTML(currentAdmin?.nom || 'Admin')}</span>
                                 <span class="text-[10px] text-slate-400 font-bold uppercase leading-none">SuperAdmin</span>
                             </div>
@@ -849,7 +855,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                 type="button" 
                                 id="top-hdr-btn-exit-admin" 
                                 title="Quitter la session d'administration"
-                                class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center text-xs active:scale-95 transition-all cursor-pointer ml-1"
+                                class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center text-xs active:scale-95 transition-all cursor-pointer shrink-0"
                             >
                                 <i class="fa-solid fa-arrow-right-from-bracket"></i>
                             </button>
@@ -857,8 +863,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     </div>
                 </header>
 
-                <div class="p-4 sm:p-6 lg:p-8 xl:p-10 flex-1">
-                    <div id="admin-tab-content" class="w-full">
+                <div class="p-4 sm:p-6 lg:p-6 xl:p-8 flex-1 min-w-0 max-w-full overflow-x-hidden">
+                    <div id="admin-tab-content" class="w-full min-w-0">
                         ${activeTab === 'overview' ? renderOverviewTab() : ''}
                         ${activeTab === 'classement' ? renderClassementTab() : ''}
                         ${activeTab === 'annonces' ? renderAnnoncesTab() : ''}
@@ -1053,7 +1059,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         // Calcul de la répartition des commandes par Pavillon / Zone
         const locationCounts = {};
         allOrders.forEach((o) => {
-            const loc = (o.delivery_address || 'Non spécifié').trim();
+            const loc = formatCleanAddress(o.delivery_address);
             locationCounts[loc] = (locationCounts[loc] || 0) + 1;
         });
         const sortedLocations = Object.entries(locationCounts).sort((a, b) => b[1] - a[1]);
@@ -1132,14 +1138,14 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
                     </div>
 
-                    <!-- Chiffre d'Affaires Réel (Livrées + Annulées) -->
+                    <!-- Volume Brut (Livrées + Annulées) — distinct du CA livré réel -->
                     <div 
                         data-stat-target="orders-all" 
-                        title="Chiffre d'affaires réel de la plateforme (commandes livrées + commandes annulées)"
+                        title="Volume cumulé des commandes livrées et annulées (voir la carte Commandes Livrées pour le CA encaissé réel)"
                         class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between cursor-pointer group hover:border-emerald-400 hover:shadow-md transition-all active:scale-[0.99]"
                     >
                         <div class="flex items-center justify-between text-slate-500 mb-1.5">
-                            <span class="text-xs font-semibold text-slate-600 truncate group-hover:text-emerald-700 transition-colors">Chiffre d'Affaires Réel</span>
+                            <span class="text-xs font-semibold text-slate-600 truncate group-hover:text-emerald-700 transition-colors">Volume Brut (Livr. + Annul.)</span>
                             <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs shrink-0 group-hover:bg-emerald-100 transition-colors">
                                 <i class="fa-solid fa-coins"></i>
                             </div>
@@ -1147,8 +1153,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         <span class="font-heading font-extrabold text-xl sm:text-2xl text-emerald-600 tracking-tight tabular-nums">
                             ${Number(deliveredOrdersRevenue + cancelledOrdersRevenue).toLocaleString('fr-FR')} <span class="text-xs font-bold text-slate-500">FCFA</span>
                         </span>
-                        <div class="flex items-center justify-between text-[11px] font-medium text-emerald-700 mt-1">
-                            <span>${Number(deliveredOrdersRevenue).toLocaleString('fr-FR')} F livrées • ${Number(cancelledOrdersRevenue).toLocaleString('fr-FR')} F annulées</span>
+                        <div class="flex items-center justify-between text-[11px] font-medium text-slate-600 mt-1">
+                            <span><strong class="text-emerald-700">${Number(deliveredOrdersRevenue).toLocaleString('fr-FR')} F</strong> livrées • <span class="text-rose-600">${Number(cancelledOrdersRevenue).toLocaleString('fr-FR')} F</span> annulées</span>
                             <span class="text-[10px] font-bold text-slate-400 group-hover:text-emerald-600 flex items-center gap-0.5 transition-colors">Détail <i class="fa-solid fa-chevron-right text-[8px]"></i></span>
                         </div>
                     </div>
@@ -2402,7 +2408,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                 <span class="font-extrabold text-sm text-emerald-600 tabular-nums">
                                                     ${Number(stat.realRevenue !== undefined ? stat.realRevenue : (stat.deliveredAmount || 0) + (stat.cancelledAmount || 0)).toLocaleString('fr-FR')} <span class="text-[10px] text-slate-500 font-bold">FCFA</span>
                                                 </span>
-                                                <span class="text-[10px] text-slate-400 font-medium">CA réel</span>
+                                                <span class="text-[10px] text-slate-400 font-medium">Livr. + Annul.</span>
                                             </div>
                                             <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
                                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200/60" title="Commandes livrées avec succès (${Number(stat.deliveredAmount || 0).toLocaleString('fr-FR')} FCFA)">
@@ -2641,7 +2647,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                             <!-- Bloc Chiffre d'Affaires & Ventes du Vendeur -->
                             <div class="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200/70 flex flex-col gap-1.5">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-[11px] font-semibold text-slate-500">Chiffre d'Affaires Réel :</span>
+                                    <span class="text-[11px] font-semibold text-slate-500">Volume (Livr. + Annul.) :</span>
                                     <span class="font-extrabold text-sm text-emerald-600 tabular-nums">
                                         ${Number(stat.realRevenue !== undefined ? stat.realRevenue : (stat.deliveredAmount || 0) + (stat.cancelledAmount || 0)).toLocaleString('fr-FR')} FCFA
                                     </span>
@@ -2855,7 +2861,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                         <div>
                                             <h4 class="font-heading font-bold text-xs sm:text-sm text-slate-900 truncate">${escapeHTML(prod.title)}</h4>
                                             <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                                                ${escapeHTML(prod.category || 'Général')}
+                                                ${escapeHTML(getCategoryLabel(prod.category))}
                                             </span>
                                         </div>
                                         <div class="mt-1.5 flex flex-col gap-0.5">
@@ -2907,7 +2913,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                             <i class="fa-solid ${escapeHTML(prod.icon || 'fa-box')} text-3xl text-slate-400"></i>
                                         `}
                                         <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-xl text-[10px] font-bold bg-white/95 text-slate-700 backdrop-blur-md shadow-xs border border-slate-200/60">
-                                            ${escapeHTML(prod.category || 'Général')}
+                                            ${escapeHTML(getCategoryLabel(prod.category))}
                                         </span>
                                     </div>
 
@@ -3243,7 +3249,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                                 <a href="tel:${escapeHTML(ord.buyer_phone || '')}" class="text-[11px] text-slate-500 hover:text-primary">${escapeHTML(ord.buyer_phone || '')}</a>
                                             </td>
                                             <td class="py-3 px-4 text-slate-600">
-                                                ${escapeHTML(ord.delivery_address || 'Non spécifié')}
+                                                ${escapeHTML(formatCleanAddress(ord.delivery_address))}
                                             </td>
                                             <td class="py-3 px-4">
                                                 <span class="font-medium text-slate-800">${escapeHTML(ord.product?.title || 'Article')}</span>
@@ -3322,7 +3328,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                         </div>
                                         <div>
                                             <span class="text-[10px] text-slate-400 font-bold uppercase block">Lieu Livraison</span>
-                                            <span class="text-slate-700 block truncate">${escapeHTML(ord.delivery_address || 'Non spécifié')}</span>
+                                            <span class="text-slate-700 block truncate">${escapeHTML(formatCleanAddress(ord.delivery_address))}</span>
                                         </div>
                                     </div>
 
@@ -5275,6 +5281,9 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 isMobileMenuOpen = false;
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
+                    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                        window.scrollTo({ top: 0, behavior: 'auto' });
+                    }
                     render();
                     if (targetTab === 'broadcast') {
                         refreshPushBroadcastsState().then(() => {
@@ -5309,6 +5318,9 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                 const targetTab = btn.getAttribute('data-jump-tab');
                 if (targetTab && activeTab !== targetTab) {
                     activeTab = targetTab;
+                    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                        window.scrollTo({ top: 0, behavior: 'auto' });
+                    }
                     render();
                     if (targetTab === 'broadcast') {
                         refreshPushBroadcastsState().then(() => {
@@ -5939,7 +5951,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                                     <span class="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">Lieu de livraison & Pavillon</span>
                                     <div class="flex items-start gap-2 text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200/70">
                                         <i class="fa-solid fa-location-dot text-rose-500 mt-0.5 shrink-0"></i>
-                                        <span class="font-medium">${escapeHTML(ord.delivery_address || 'Non spécifié')}</span>
+                                        <span class="font-medium">${escapeHTML(formatCleanAddress(ord.delivery_address))}</span>
                                     </div>
                                 </div>
                             </div>

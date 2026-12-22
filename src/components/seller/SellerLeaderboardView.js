@@ -148,7 +148,7 @@ export function createSellerLeaderboardView({ currentSellerId, onBack, onOpenSub
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <h4 class="font-heading font-extrabold text-xs uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
                         <i class="fa-solid fa-calculator text-primary"></i>
-                        <span>Barème Officiel des Points (Entre 5 et 10 points)</span>
+                        <span>Barème Officiel des Points (-5 à +10 points)</span>
                     </h4>
                     <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">Calcul automatique et équitable</span>
                 </div>
