@@ -42,7 +42,9 @@ export function isUniversityEmail(email) {
  */
 export function isValidSenegalPhone(phone) {
     if (!phone || typeof phone !== 'string') return false;
-    let clean = phone.replace(/[^0-9]/g, '');
+    const trimmed = phone.trim();
+    if (!/^[0-9+\s\-().]+$/.test(trimmed)) return false;
+    let clean = trimmed.replace(/[^0-9]/g, '');
     if (clean.startsWith('00221') && clean.length === 14) {
         clean = clean.slice(5);
     } else if (clean.startsWith('221') && clean.length === 12) {

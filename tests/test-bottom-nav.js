@@ -224,4 +224,95 @@ const { createBottomNav } = await import('../src/components/BottomNav.js');
     console.log('✅ [BottomNav] Onglet Services, retour en haut & visibilité des pages Vie de Campus validés !');
 }
 
+// Test 5 : Bouton central « + » et menu de publication (annonce produit / logement)
+{
+    let productTriggered = 0;
+    let housingTriggered = 0;
+    const appendedNodes = [];
+    const keyListeners = {};
+
+    const origBody = global.document.body;
+    const origGetById = global.document.getElementById;
+    const origAddEvt = global.document.addEventListener;
+    const origRemoveEvt = global.document.removeEventListener;
+
+    global.document.body = {
+        appendChild: (node) => {
+            node.remove = () => {
+                const idx = appendedNodes.indexOf(node);
+                if (idx >= 0) appendedNodes.splice(idx, 1);
+            };
+            appendedNodes.push(node);
+        },
+    };
+    global.document.getElementById = (id) => appendedNodes.find((n) => n.id === id) || null;
+    global.document.addEventListener = (evt, fn) => {
+        if (!keyListeners[evt]) keyListeners[evt] = [];
+        keyListeners[evt].push(fn);
+    };
+    global.document.removeEventListener = (evt, fn) => {
+        if (!keyListeners[evt]) return;
+        keyListeners[evt] = keyListeners[evt].filter((cb) => cb !== fn);
+    };
+
+    try {
+        const nav = createBottomNav({
+            activeTab: 'catalog',
+            seller: null,
+            onPublishProduct: () => {
+                productTriggered += 1;
+            },
+            onPublishHousing: () => {
+                housingTriggered += 1;
+            },
+        });
+
+        assert.ok(nav.innerHTML.includes('id="bnav-tab-publish"'), 'Le bouton central « + » (#bnav-tab-publish) doit être présent');
+        assert.ok(!nav.innerHTML.includes('id="bnav-tab-cart"'), 'Le bouton Panier mobile central doit être remplacé par le bouton « + »');
+        assert.ok(nav.innerHTML.includes('id="sidebar-tab-cart"'), 'Le Panier desktop dans la sidebar doit rester présent');
+
+        // Ouverture du menu
+        nav.querySelector('#bnav-tab-publish').click();
+        const overlay = nav.getPublishMenuOverlay();
+        assert.ok(overlay, 'Le menu de publication doit être créé au clic sur « + »');
+        assert.strictEqual(appendedNodes.length, 1, 'Le menu doit être monté dans document.body');
+        assert.ok(overlay.innerHTML.includes('Publier une annonce'), 'Option 1 « Publier une annonce » requise');
+        assert.ok(overlay.innerHTML.includes('fa-tag'), 'Icône représentative pour Publier une annonce requise');
+        assert.ok(overlay.innerHTML.includes('Publier un logement'), 'Option 2 « Publier un logement » requise');
+        assert.ok(overlay.innerHTML.includes('fa-house-chimney'), 'Icône représentative pour Publier un logement requise');
+        assert.ok(overlay.innerHTML.includes('chambre, un appartement, un studio ou une colocation'), 'Description logement requise');
+
+        // Sélection option 1 : Publier une annonce
+        overlay.querySelector('#publish-option-product').click();
+        assert.strictEqual(productTriggered, 1, 'Le clic sur Publier une annonce doit appeler onPublishProduct');
+        assert.strictEqual(nav.getPublishMenuOverlay(), null, 'Le menu doit se fermer après sélection');
+
+        // Réouverture et sélection option 2 : Publier un logement
+        nav.querySelector('#bnav-tab-publish').click();
+        const overlay2 = nav.getPublishMenuOverlay();
+        assert.ok(overlay2, 'Le menu doit pouvoir se rouvrir');
+        overlay2.querySelector('#publish-option-housing').click();
+        assert.strictEqual(housingTriggered, 1, 'Le clic sur Publier un logement doit appeler onPublishHousing');
+        assert.strictEqual(nav.getPublishMenuOverlay(), null, 'Le menu doit se fermer après sélection du logement');
+
+        // Réouverture et fermeture via Échap
+        nav.querySelector('#bnav-tab-publish').click();
+        assert.ok(nav.getPublishMenuOverlay(), 'Menu ouvert avant Escape');
+        (keyListeners.keydown || []).forEach((fn) => fn({ key: 'Escape' }));
+        assert.strictEqual(nav.getPublishMenuOverlay(), null, 'La touche Escape doit fermer le menu');
+
+        // Réouverture et fermeture via bouton fermer
+        nav.querySelector('#bnav-tab-publish').click();
+        nav.getPublishMenuOverlay().querySelector('#publish-menu-close').click();
+        assert.strictEqual(nav.getPublishMenuOverlay(), null, 'Le bouton fermer doit fermer le menu');
+
+        console.log('✅ [BottomNav] Bouton central « + » et menu de publication validés !');
+    } finally {
+        global.document.body = origBody;
+        global.document.getElementById = origGetById;
+        global.document.addEventListener = origAddEvt;
+        global.document.removeEventListener = origRemoveEvt;
+    }
+}
+
 console.log('🎉 TOUS LES TESTS UNITAIRES DU COMPOSANT BOTTOMNAV SONT PASSÉS AVEC SUCCÈS !');

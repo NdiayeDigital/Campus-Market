@@ -13,8 +13,8 @@ export function resolveRoute(rawHash = '', search = '') {
     const raw = (rawHash || '').trim();
     const hash = raw.toLowerCase();
 
-    // 1. Sous-onglets réservés de l'Espace Vendeur (#seller/orders, #seller/products, #seller/add, #seller/profile, #seller/dashboard)
-    const sellerSubTabMatch = raw.match(/^#seller\/(orders|products|add|dashboard|profile)(?:[/?#]|$)/i);
+    // 1. Sous-onglets réservés de l'Espace Vendeur (#seller/orders, #seller/products, #seller/add, #seller/add-product, #seller/profile, #seller/dashboard)
+    const sellerSubTabMatch = raw.match(/^#seller\/(orders|products|add-product|add|dashboard|profile)(?:[/?#]|$)/i);
     if (sellerSubTabMatch) {
         const sub = sellerSubTabMatch[1].toLowerCase();
         const subTab = sub === 'add' ? 'add-product' : sub;
@@ -82,13 +82,25 @@ export function resolveRoute(rawHash = '', search = '') {
         return { view: 'student-ad', params: {} };
     }
 
-    // 5.d. Pages Vie de Campus actuelles et à venir (#logements, #evenements, #partenaires)
+    // 5.d. Pages Vie de Campus actuelles et à venir (#logements, #logements/publier, #evenements, #partenaires)
+    const housingPublishPathMatch = raw.match(/^#(?:logements|housing|amicales)\/publier(?:[/?#]|$)/i);
+    if (housingPublishPathMatch) {
+        return { view: 'housing', params: { openSubmit: true } };
+    }
     if (
         hash === '#logements' || hash.startsWith('#logements?') ||
         hash === '#housing' || hash.startsWith('#housing?') ||
         hash === '#amicales' || hash.startsWith('#amicales?')
     ) {
-        return { view: 'housing', params: {} };
+        let openSubmit = false;
+        try {
+            const qIdx = raw.indexOf('?');
+            if (qIdx !== -1) {
+                const params = new URLSearchParams(raw.slice(qIdx + 1));
+                openSubmit = params.get('publish') === '1' || params.get('action') === 'publish';
+            }
+        } catch {}
+        return { view: 'housing', params: openSubmit ? { openSubmit: true } : {} };
     }
     const eventPathMatch = raw.match(/^#(?:evenements|events)\/([^?#]+)/i);
     if (eventPathMatch && eventPathMatch[1]) {
