@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { supabase } from '../src/services/supabase.js';
+import { isValidSenegalPhone } from '../src/utils/security.js';
 import {
     registerForCampusEvent,
     submitStudentHousing,
@@ -128,9 +129,27 @@ try {
         neighborhood: 'VCN',
         contact_phone: '77 111 22 33',
         housing_type: 'chambre',
+        description: 'Ne doit pas être transmis',
     });
     assert.equal(housing.status, 'pending');
     assert.equal(housing.title, 'Chambre VCN');
+    assert.equal('description' in housing, false, 'submitStudentHousing ne doit plus transmettre le champ description');
+
+    // Validation stricte du numéro de téléphone (pas de lettres)
+    assert.equal(isValidSenegalPhone('77 111 22 33'), true);
+    assert.equal(isValidSenegalPhone('+221 78 123 45 67'), true);
+    assert.equal(isValidSenegalPhone('77 111 22 ab'), false, 'isValidSenegalPhone doit rejeter les lettres');
+    assert.equal(isValidSenegalPhone('77a1112233'), false, 'isValidSenegalPhone doit rejeter les lettres intégrées');
+    assert.equal(isValidSenegalPhone('abcdefghi'), false, 'isValidSenegalPhone doit rejeter une chaîne alphabétique');
+    await assert.rejects(
+        () => submitStudentHousing({
+            title: 'Chambre VCN',
+            neighborhood: 'VCN',
+            contact_phone: '77 111 22 ab',
+            housing_type: 'chambre',
+        }),
+        /chiffres|lettres/,
+    );
 
     const pledge = await submitDonationPledge({
         donationId: 'don-123',

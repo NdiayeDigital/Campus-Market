@@ -240,6 +240,8 @@ async function initApp() {
         },
     });
 
+    let pendingSellerSubTab = null;
+
     const sellerAuthModalController = createSellerAuthModal({
         onAuthenticated: ({ profile, mustChangePassword }) => {
             appState.currentSeller = profile;
@@ -254,8 +256,10 @@ async function initApp() {
                 return;
             }
 
+            const targetSubTab = pendingSellerSubTab || 'dashboard';
+            pendingSellerSubTab = null;
             showToast(`Bienvenue dans votre Espace Vendeur, ${profile.prenom} !`, 'success');
-            navigateToView('seller');
+            navigateToView('seller', { subTab: targetSubTab });
         },
     });
 
@@ -510,6 +514,12 @@ async function initApp() {
         onSelectService: (service) => {
             handleServiceNavigation(service);
         },
+        onPublishProduct: () => {
+            openSellerFlow('add-product');
+        },
+        onPublishHousing: () => {
+            navigateToView('housing', { openSubmit: true });
+        },
     });
     // Ancrage direct au body (évite le piège du containing block sur Safari iOS et garantit un bottom: 0 universel)
     const existingNav = document.getElementById('app-navigation-container');
@@ -598,17 +608,19 @@ async function initApp() {
         });
     }
 
-    async function openSellerFlow() {
+    async function openSellerFlow(targetSubTab = 'dashboard') {
+        const safeSubTab = targetSubTab || 'dashboard';
         if (appState.currentUser?.role === 'amicale') {
             navigateToView('amicale-dashboard');
             return;
         }
         if (appState.currentSeller) {
             if (appState.currentSeller.must_change_password) {
+                pendingSellerSubTab = safeSubTab;
                 forcePasswordChangeModalController.open(appState.currentSeller);
                 return;
             }
-            navigateToView('seller');
+            navigateToView('seller', { subTab: safeSubTab });
             return;
         }
         const sellerSession = await getCurrentSeller();
@@ -618,14 +630,19 @@ async function initApp() {
                 localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(sellerSession.profile));
             } catch {}
             if (sellerSession.profile.must_change_password) {
+                pendingSellerSubTab = safeSubTab;
                 forcePasswordChangeModalController.open(sellerSession.profile);
                 return;
             }
-            navigateToView('seller');
+            navigateToView('seller', { subTab: safeSubTab });
         } else {
+            pendingSellerSubTab = safeSubTab;
             const userSession = await getCurrentUserSession();
             if (userSession?.profile) {
                 appState.currentUser = userSession.profile;
+                if (safeSubTab === 'add-product') {
+                    showToast('Connectez ou activez votre compte vendeur pour publier un produit.', 'info');
+                }
                 navigateToView('profile');
             } else {
                 promptBuyerAccountBeforeSellerLogin();
@@ -638,6 +655,10 @@ async function initApp() {
         if ((viewName === 'profile' || viewName === 'seller') && appState.currentUser?.role === 'amicale') {
             navigateToView('amicale-dashboard');
             return;
+        }
+        if (appState.currentView === 'housing' && viewName !== 'housing') {
+            mainContentEl.querySelector('#amicales-housing-view')?.cleanup?.();
+            document.getElementById('student-housing-modal')?.remove();
         }
         // Nettoyage du canal Realtime si on quitte l'espace vendeur ou admin
         if ((appState.currentView === 'seller' || appState.currentView === 'admin') && viewName !== appState.currentView && activeDashboardEl?.cleanup) {
@@ -667,7 +688,9 @@ async function initApp() {
             targetHash = `#shop/${params.sellerId}`;
         } else if (viewName === 'seller') {
             const sub = params.subTab || 'dashboard';
-            targetHash = sub === 'dashboard' ? '#seller' : `#seller/${sub}`;
+            targetHash = sub === 'dashboard' ? '#seller' : `#seller/${sub === 'add-product' ? 'add' : sub}`;
+        } else if (viewName === 'housing') {
+            targetHash = '#logements';
         }
         if (window.location.hash !== targetHash) {
             history.replaceState(null, '', targetHash || window.location.pathname);
@@ -769,9 +792,11 @@ async function initApp() {
                 title: 'Logements & Amicales UIDT — Campus Market',
                 description: 'Maisons d’amicales, chambres et colocations près de l’UIDT Thiès.',
             });
+            mainContentEl.querySelector('#amicales-housing-view')?.cleanup?.();
             mainContentEl.innerHTML = '';
             mainContentEl.appendChild(createAmicalesHousingView({
                 currentUser: appState.currentUser,
+                openSubmitModal: Boolean(params?.openSubmit),
                 onBackToCatalog: () => navigateToView('catalog'),
                 onOpenAmicaleSpace: () => navigateToView('amicale-dashboard'),
                 onShowToast: showToast,

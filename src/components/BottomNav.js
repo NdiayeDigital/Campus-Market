@@ -19,6 +19,8 @@ import logoUrl from '../assets/logo.webp';
  * @param {Function} [props.onFocusSearch] - Callback pour focaliser la recherche
  * @param {Function} [props.onOpenServices] - Callback d'ouverture du hub Services (façon MyExpresso)
  * @param {Function} [props.onSelectService] - Callback lors du clic sur un service de la sidebar
+ * @param {Function} [props.onPublishProduct] - Callback lors du choix « Publier une annonce » (produit)
+ * @param {Function} [props.onPublishHousing] - Callback lors du choix « Publier un logement »
  * @returns {HTMLElement}
  */
 export function createBottomNav({
@@ -29,6 +31,8 @@ export function createBottomNav({
     onFocusSearch,
     onOpenServices,
     onSelectService,
+    onPublishProduct,
+    onPublishHousing,
 } = {}) {
     const navContainer = document.createElement('div');
     navContainer.id = 'app-navigation-container';
@@ -36,6 +40,169 @@ export function createBottomNav({
     let currentTab = activeTab;
     let latestCartCount = 0;
     let cachedSeller = seller;
+    let isPublishMenuOpen = false;
+    let publishMenuOverlay = null;
+
+    function handlePublishEscape(e) {
+        if (e.key === 'Escape' && isPublishMenuOpen) {
+            closePublishMenu();
+        }
+    }
+
+    function syncPublishButtonState() {
+        const triggerBtn = navContainer.querySelector('#bnav-tab-publish');
+        const plusIcon = navContainer.querySelector('#bnav-publish-icon');
+        if (triggerBtn) {
+            triggerBtn.setAttribute('aria-expanded', isPublishMenuOpen ? 'true' : 'false');
+        }
+        if (plusIcon) {
+            plusIcon.classList.toggle('rotate-45', isPublishMenuOpen);
+        }
+    }
+
+    function closePublishMenu() {
+        isPublishMenuOpen = false;
+        if (publishMenuOverlay) {
+            if (typeof publishMenuOverlay.remove === 'function') {
+                publishMenuOverlay.remove();
+            }
+            publishMenuOverlay = null;
+        }
+        if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('keydown', handlePublishEscape);
+        }
+        syncPublishButtonState();
+    }
+
+    function openPublishMenu() {
+        if (isPublishMenuOpen) {
+            closePublishMenu();
+            return;
+        }
+
+        if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+            const existing = document.getElementById('publish-menu-overlay');
+            if (existing && typeof existing.remove === 'function') existing.remove();
+        }
+
+        isPublishMenuOpen = true;
+        syncPublishButtonState();
+
+        publishMenuOverlay = document.createElement('div');
+        publishMenuOverlay.id = 'publish-menu-overlay';
+        publishMenuOverlay.className = 'fixed inset-0 z-[70] bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in';
+        publishMenuOverlay.innerHTML = `
+            <div
+                id="publish-menu-panel"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="publish-menu-title"
+                class="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden pb-safe"
+            >
+                <div class="px-5 pt-3 pb-4 border-b border-slate-100 flex flex-col gap-2">
+                    <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto sm:hidden"></div>
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-plus text-base"></i>
+                            </div>
+                            <div>
+                                <h2 id="publish-menu-title" class="font-heading font-extrabold text-base text-slate-900">
+                                    Que souhaitez-vous publier ?
+                                </h2>
+                                <p class="text-[11px] text-slate-500">
+                                    Choisissez le type de publication sur Campus Market
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            id="publish-menu-close"
+                            aria-label="Fermer le menu de publication"
+                            class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                        >
+                            <i class="fa-solid fa-xmark text-sm"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-4 sm:p-5 flex flex-col gap-3">
+                    <!-- Option 1 : Publier une annonce (produit / article) -->
+                    <button
+                        type="button"
+                        id="publish-option-product"
+                        class="w-full flex items-center gap-3.5 p-4 rounded-2xl border border-slate-200/90 hover:border-primary/50 hover:bg-primary-light/50 text-left transition-all active:scale-[0.99] cursor-pointer group min-h-[72px]"
+                    >
+                        <div class="w-12 h-12 rounded-2xl bg-primary-light text-primary border border-primary/20 flex items-center justify-center text-lg shrink-0 transition-transform duration-150 group-hover:scale-105">
+                            <i class="fa-solid fa-tag"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="font-heading font-extrabold text-sm text-slate-900 group-hover:text-primary transition-colors">
+                                Publier une annonce
+                            </div>
+                            <p class="text-xs text-slate-500 leading-snug mt-0.5">
+                                Proposez un produit ou un article à vendre sur Campus Market.
+                            </p>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-400 group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0"></i>
+                    </button>
+
+                    <!-- Option 2 : Publier un logement -->
+                    <button
+                        type="button"
+                        id="publish-option-housing"
+                        class="w-full flex items-center gap-3.5 p-4 rounded-2xl border border-slate-200/90 hover:border-teal-400/70 hover:bg-teal-50/60 text-left transition-all active:scale-[0.99] cursor-pointer group min-h-[72px]"
+                    >
+                        <div class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 border border-teal-200/80 flex items-center justify-center text-lg shrink-0 transition-transform duration-150 group-hover:scale-105">
+                            <i class="fa-solid fa-house-chimney"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="font-heading font-extrabold text-sm text-slate-900 group-hover:text-teal-700 transition-colors">
+                                Publier un logement
+                            </div>
+                            <p class="text-xs text-slate-500 leading-snug mt-0.5">
+                                Proposez une chambre, un appartement, un studio ou une colocation pour étudiants.
+                            </p>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all shrink-0"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        publishMenuOverlay.addEventListener('click', (e) => {
+            if (e.target === publishMenuOverlay) closePublishMenu();
+        });
+
+        publishMenuOverlay.querySelector('#publish-menu-close')?.addEventListener('click', () => {
+            closePublishMenu();
+        });
+
+        publishMenuOverlay.querySelector('#publish-option-product')?.addEventListener('click', () => {
+            closePublishMenu();
+            if (typeof onPublishProduct === 'function') {
+                onPublishProduct();
+            } else if (typeof onNavigate === 'function') {
+                onNavigate('seller', { subTab: 'add-product' });
+            }
+        });
+
+        publishMenuOverlay.querySelector('#publish-option-housing')?.addEventListener('click', () => {
+            closePublishMenu();
+            if (typeof onPublishHousing === 'function') {
+                onPublishHousing();
+            } else if (typeof onNavigate === 'function') {
+                onNavigate('housing', { openSubmit: true });
+            }
+        });
+
+        if (typeof document !== 'undefined' && document.body && typeof document.body.appendChild === 'function') {
+            document.body.appendChild(publishMenuOverlay);
+        }
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('keydown', handlePublishEscape);
+        }
+    }
 
     function isSellerLoggedIn() {
         return Boolean(cachedSeller && (cachedSeller.id || cachedSeller.role));
@@ -87,19 +254,19 @@ export function createBottomNav({
                         <span class="text-[10px] leading-tight">Services</span>
                     </button>
 
-                    <!-- Onglet 3 : Panier tactile central avec badge dynamique -->
+                    <!-- Onglet 3 : Bouton central « + » de publication (annonce produit ou logement) -->
                     <button 
                         type="button" 
-                        id="bnav-tab-cart" 
-                        class="relative flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-700 hover:text-primary transition-all duration-200 min-h-[48px] min-w-[56px] active:scale-95 cursor-pointer"
+                        id="bnav-tab-publish" 
+                        aria-label="Publier une annonce ou un logement"
+                        aria-haspopup="dialog"
+                        aria-expanded="${isPublishMenuOpen ? 'true' : 'false'}"
+                        class="relative flex flex-col items-center justify-center py-0.5 px-2 min-h-[48px] min-w-[56px] active:scale-95 cursor-pointer group"
                     >
-                        <div class="relative">
-                            <i class="fa-solid fa-bag-shopping text-xl mb-0.5"></i>
-                            <span id="bnav-cart-badge" class="${latestCartCount > 0 ? '' : 'hidden'} absolute -top-1.5 -right-2.5 bg-accent text-slate-900 font-extrabold text-[10px] px-1.5 py-0.2 rounded-full border-2 border-white shadow-sm min-w-[18px] text-center transform scale-100 transition-transform">
-                                ${latestCartCount > 99 ? '99+' : latestCartCount}
-                            </span>
-                        </div>
-                        <span class="text-[10px] font-bold leading-tight">Panier</span>
+                        <span class="w-12 h-12 -mt-4 rounded-full bg-primary hover:bg-primary-hover text-white flex items-center justify-center shadow-lg shadow-primary/30 ring-4 ring-white transition-all duration-200 group-hover:shadow-xl">
+                            <i id="bnav-publish-icon" class="fa-solid fa-plus text-lg transition-transform duration-200 ${isPublishMenuOpen ? 'rotate-45' : ''}"></i>
+                        </span>
+                        <span class="text-[10px] font-bold leading-tight text-primary mt-0.5">Publier</span>
                     </button>
 
                     <!-- Onglet 4 : Mes Commandes -->
@@ -311,12 +478,14 @@ export function createBottomNav({
 
         // Clics Mobile
         navContainer.querySelector('#bnav-tab-catalog')?.addEventListener('click', () => {
+            closePublishMenu();
             currentTab = 'catalog';
             render();
             if (typeof onNavigate === 'function') onNavigate('catalog');
         });
 
         navContainer.querySelector('#bnav-tab-services')?.addEventListener('click', () => {
+            closePublishMenu();
             if (typeof onOpenServices === 'function') {
                 onOpenServices();
             } else if (typeof onFocusSearch === 'function') {
@@ -324,17 +493,19 @@ export function createBottomNav({
             }
         });
 
-        navContainer.querySelector('#bnav-tab-cart')?.addEventListener('click', () => {
-            if (typeof onOpenCart === 'function') onOpenCart();
+        navContainer.querySelector('#bnav-tab-publish')?.addEventListener('click', () => {
+            openPublishMenu();
         });
 
         navContainer.querySelector('#bnav-tab-orders')?.addEventListener('click', () => {
+            closePublishMenu();
             currentTab = 'orders';
             render();
             if (typeof onNavigate === 'function') onNavigate('orders');
         });
 
         navContainer.querySelector('#bnav-tab-seller')?.addEventListener('click', () => {
+            closePublishMenu();
             currentTab = 'profile';
             render();
             if (typeof onNavigate === 'function') {
@@ -441,8 +612,13 @@ export function createBottomNav({
     };
 
     navContainer.setHidden = (hidden) => {
+        if (hidden) closePublishMenu();
         navContainer.classList.toggle('hidden', hidden);
     };
+
+    navContainer.openPublishMenu = openPublishMenu;
+    navContainer.closePublishMenu = closePublishMenu;
+    navContainer.getPublishMenuOverlay = () => publishMenuOverlay;
 
     return navContainer;
 }

@@ -10,6 +10,7 @@
 import { supabase } from './supabase.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
 import { adminCreateAccount } from './admin-service.js';
+import { isValidSenegalPhone } from '../utils/security.js';
 
 export const HOUSING_TYPES = {
     maison_amicale: { id: 'maison_amicale', label: "Maison d'Amicale", icon: 'fa-house-chimney-user' },
@@ -202,6 +203,10 @@ export async function submitStudentHousing(payload) {
         throw new Error('Veuillez renseigner le titre, le quartier et le numéro de contact.');
     }
 
+    if (!isValidSenegalPhone(contactPhone)) {
+        throw new Error('Numéro de téléphone invalide : utilisez uniquement des chiffres, sans lettres (ex : 77 123 45 67).');
+    }
+
     if (payload.housing_type === 'maison_amicale') {
         throw new Error("Seule une amicale officielle connectée peut publier une Maison d'Amicale.");
     }
@@ -217,7 +222,6 @@ export async function submitStudentHousing(payload) {
         housing_type: STUDENT_HOUSING_TYPES[payload.housing_type] ? payload.housing_type : 'chambre',
         price_fcfa: Math.max(0, parseInt(payload.price_fcfa, 10) || 0),
         available_spots: Math.max(0, parseInt(payload.available_spots, 10) || 1),
-        description: payload.description?.trim() || '',
         contact_name: payload.contact_name?.trim() || '',
         contact_phone: contactPhone,
         status: 'pending',
@@ -412,6 +416,9 @@ export async function saveAmicaleHousing(partnerId, housingData) {
     const contactPhone = housingData.contact_phone?.trim();
     if (!title || !neighborhood || !contactPhone) {
         throw new Error('Titre, quartier et numéro de contact sont obligatoires.');
+    }
+    if (!isValidSenegalPhone(contactPhone)) {
+        throw new Error('Numéro de téléphone invalide : utilisez uniquement des chiffres, sans lettres (ex : 77 123 45 67).');
     }
 
     const allowedStatuses = new Set(['available', 'full', 'paused']);
