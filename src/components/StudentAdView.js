@@ -13,6 +13,7 @@
 
 import { supabase } from '../services/supabase.js';
 import { STUDENT_AD_CONFIG } from '../config/announcements.js';
+import { SUPPORT_CONFIG } from '../config/support.js';
 import { compressImageToBlob } from '../utils/image-compressor.js';
 import { uploadMediaFile } from '../services/storage-service.js';
 import { escapeHTML, isValidSenegalPhone } from '../utils/security.js';
@@ -44,6 +45,7 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
     let createdAdId = null;
     let isSubmitting = false;
     let errorMessage = '';
+    let popupBlocked = false;
 
     // Pré-remplissage depuis le cache utilisateur si connecté
     try {
@@ -129,9 +131,14 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
 
                 <!-- Message d'erreur s'il y a lieu -->
                 ${errorMessage ? `
-                    <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2.5">
-                        <i class="fa-solid fa-circle-exclamation text-rose-600 shrink-0"></i>
-                        <span>${escapeHTML(errorMessage)}</span>
+                    <div id="student-ad-error-banner" role="alert" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-col gap-2">
+                        <div class="flex items-start gap-2.5">
+                            <i class="fa-solid fa-circle-exclamation text-rose-600 shrink-0 mt-0.5"></i>
+                            <span>${escapeHTML(errorMessage)}</span>
+                        </div>
+                        <a href="${SUPPORT_CONFIG.whatsappUrl}" target="_blank" rel="noopener noreferrer" class="self-start inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:underline">
+                            <i class="fa-brands fa-whatsapp"></i> Besoin d'aide ? Contacter le support
+                        </a>
                     </div>
                 ` : ''}
 
@@ -144,6 +151,8 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
     }
 
     function renderPaymentConfirmStep() {
+        const shortRef = createdAdId ? String(createdAdId).slice(0, 8).toUpperCase() : '';
+        const supportMsg = encodeURIComponent(`Bonjour Campus Market ! J'ai besoin d'aide pour payer mon annonce (réf: ${shortRef || 'en cours'}, 250 FCFA).`);
         return `
             <div class="flex flex-col gap-5 py-2">
                 <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
@@ -152,14 +161,29 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                     </div>
                     <div class="text-xs text-amber-950 leading-relaxed">
                         <strong class="block text-sm font-extrabold mb-0.5">Étape 2 : Finalisez et confirmez votre paiement (250 FCFA)</strong>
-                        Si la page SasPay ne s'est pas ouverte automatiquement, cliquez ci-dessous pour régler <strong>250 FCFA</strong>, puis confirmez votre paiement pour transmettre immédiatement votre annonce à l'administrateur.
+                        ${popupBlocked
+                            ? 'Votre navigateur a bloqué l’ouverture automatique de SasPay. <strong>Appuyez sur le bouton ci-dessous</strong> pour payer <strong>250 FCFA</strong>, puis revenez confirmer ici.'
+                            : 'Si la page SasPay ne s’est pas ouverte automatiquement, appuyez ci-dessous pour régler <strong>250 FCFA</strong>, puis confirmez votre paiement pour transmettre immédiatement votre annonce à l’administrateur.'}
+                        ${shortRef ? `<span class="block mt-1 font-bold text-amber-900">Référence annonce : #${escapeHTML(shortRef)}</span>` : ''}
                     </div>
                 </div>
 
-                <a href="${STUDENT_AD_CONFIG.paymentLink}" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors">
-                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                    <span>Ouvrir la page de paiement SasPay (250 FCFA)</span>
-                </a>
+                <div class="flex flex-col gap-2">
+                    <a href="${STUDENT_AD_CONFIG.paymentLink}" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-heading font-black text-sm flex items-center justify-center gap-2 transition-colors shadow-sm">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        <span>Payer 250 FCFA sur SasPay</span>
+                    </a>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" id="btn-copy-saspay-link" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Copier le lien de paiement</span>
+                        </button>
+                        <a href="https://wa.me/${SUPPORT_CONFIG.phoneRaw}?text=${supportMsg}" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 font-bold text-xs flex items-center justify-center gap-2 transition-colors">
+                            <i class="fa-brands fa-whatsapp text-sm"></i>
+                            <span>Aide paiement WhatsApp</span>
+                        </a>
+                    </div>
+                </div>
 
                 <form id="student-ad-payment-confirm-form" class="flex flex-col gap-3.5 pt-3 border-t border-slate-100">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -466,8 +490,20 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
         // Soumission du formulaire initial
         containerEl.querySelector('#btn-submit-student-ad')?.addEventListener('click', handleSubmit);
 
-        // Confirmation post-paiement
+        // Confirmation post-paiement & copie du lien SasPay
         containerEl.querySelector('#student-ad-payment-confirm-form')?.addEventListener('submit', handlePaymentConfirm);
+        containerEl.querySelector('#btn-copy-saspay-link')?.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(STUDENT_AD_CONFIG.paymentLink);
+                if (typeof onShowToast === 'function') {
+                    onShowToast('Lien de paiement SasPay copié !', 'success');
+                }
+            } catch {
+                if (typeof onShowToast === 'function') {
+                    onShowToast(STUDENT_AD_CONFIG.paymentLink, 'info');
+                }
+            }
+        });
 
         // Retour catalogue après soumission complète
         containerEl.querySelector('#btn-ad-done-catalog')?.addEventListener('click', () => {
@@ -544,8 +580,17 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
             return;
         }
 
+        // Pré-ouverture synchrone dans le geste utilisateur (contourne le blocage anti-popup après await)
+        let paymentWindow = null;
+        try {
+            paymentWindow = window.open('about:blank', '_blank');
+        } catch {
+            paymentWindow = null;
+        }
+
         isSubmitting = true;
         errorMessage = '';
+        popupBlocked = false;
         render();
 
         try {
@@ -611,7 +656,14 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                 .from('student_announcements')
                 .insert([adPayload]);
 
-            if (insErr && (insErr.message?.includes('telephone') || insErr.message?.includes('payment_status'))) {
+            const isMissingColErr = insErr && (
+                insErr.code === '42703' ||
+                insErr.message?.includes('telephone') ||
+                insErr.message?.includes('payment_status') ||
+                insErr.message?.includes('schema cache') ||
+                insErr.message?.includes('column')
+            );
+            if (isMissingColErr) {
                 // Repli si les nouvelles colonnes SQL ne sont pas encore migrées
                 const legacyPayload = {
                     id: insertedId,
@@ -637,22 +689,45 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
             createdAdId = insertedId;
             isSubmitting = false;
             step = 'payment_confirm';
-            render();
 
-            if (typeof onShowToast === 'function') {
-                onShowToast('Ouverture du paiement SasPay (250 FCFA). Confirmez ensuite votre transaction ci-dessous.', 'info');
+            // 4. Redirection de l'onglet pré-ouvert vers SasPay officiel (anti-blocage popup mobile/iOS)
+            if (paymentWindow && !paymentWindow.closed) {
+                try {
+                    paymentWindow.opener = null;
+                    paymentWindow.location.href = STUDENT_AD_CONFIG.paymentLink;
+                    popupBlocked = false;
+                } catch {
+                    popupBlocked = true;
+                }
+            } else {
+                popupBlocked = true;
             }
 
-            // 4. Ouverture du lien SasPay officiel dans un nouvel onglet pour garder l'écran de confirmation visible
-            try {
-                window.open(STUDENT_AD_CONFIG.paymentLink, '_blank', 'noopener,noreferrer');
-            } catch {}
+            render();
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            if (typeof onShowToast === 'function') {
+                onShowToast(
+                    popupBlocked
+                        ? 'Appuyez sur « Payer 250 FCFA sur SasPay » pour finaliser le règlement.'
+                        : 'Ouverture du paiement SasPay (250 FCFA). Confirmez ensuite votre transaction ci-dessous.',
+                    popupBlocked ? 'warning' : 'info'
+                );
+            }
 
         } catch (err) {
+            if (paymentWindow && !paymentWindow.closed) {
+                try { paymentWindow.close(); } catch {}
+            }
             console.error('[StudentAdView] Erreur soumission annonce:', err);
             isSubmitting = false;
             errorMessage = `Une erreur est survenue : ${err.message || 'Impossible d enregistrer votre annonce pour le moment.'}`;
             render();
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
             if (typeof onShowToast === 'function') {
                 onShowToast(errorMessage, 'error');
             }
@@ -670,8 +745,17 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
         const operator = containerEl.querySelector('#ad-pay-operator')?.value || 'Wave';
         const txnRef = containerEl.querySelector('#ad-pay-ref')?.value?.trim() || '';
 
+        // Pré-ouverture synchrone dans le geste utilisateur (contourne le blocage anti-popup après await)
+        let paymentWindow = null;
+        try {
+            paymentWindow = window.open('about:blank', '_blank');
+        } catch {
+            paymentWindow = null;
+        }
+
         isSubmitting = true;
         errorMessage = '';
+        popupBlocked = false;
         render();
 
         try {
@@ -707,8 +791,11 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
         } catch (err) {
             console.error('[StudentAdView] Erreur confirmation paiement:', err);
             isSubmitting = false;
-            errorMessage = err.message || 'Impossible de confirmer le paiement pour le moment.';
+            errorMessage = `Confirmation automatique indisponible (${err.message || 'erreur réseau/droits'}). Envoyez la référence #${String(createdAdId).slice(0, 8).toUpperCase()} au support WhatsApp ci-dessous.`;
             render();
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
         }
     }
 
