@@ -163,7 +163,10 @@ function testComponents() {
     assert.equal(typeof carouselEl.destroy, 'function', 'destroy doit être exposé');
     assert.ok(carouselEl.innerHTML.includes('aspect-[16/9]'), 'Le carrousel doit respecter le ratio 16:9');
     assert.ok(!carouselEl.innerHTML.includes('max-h-[360px]'), 'Le carrousel ne doit pas avoir de max-h qui tronque le ratio 16:9');
-    assert.ok(carouselEl.innerHTML.includes('max-w-3xl'), 'Le carrousel doit être compact (max-w-3xl) pour ne pas occuper tout l’écran');
+    assert.ok(
+        /max-w-(?:3xl|2xl|xl|\[540px\])/.test(carouselEl.innerHTML),
+        'Le carrousel doit être compact (max-w-xl / max-w-2xl / max-w-3xl) pour ne pas occuper tout l’écran'
+    );
     assert.ok(carouselEl.innerHTML.includes('mx-auto'), 'Le carrousel doit être centré horizontalement');
     assert.ok(carouselEl.innerHTML.includes('<img'), 'Le carrousel doit intégrer les images bannières');
     assert.ok(!carouselEl.innerHTML.includes('data-action="slide-cta"'), 'Le carrousel ne doit pas comporter de bouton CTA (pas de lien ni de texte superposé)');

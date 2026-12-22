@@ -54,6 +54,21 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
                     <span id="checkout-auth-banner-text"><strong>Achat rapide sans compte :</strong> indiquez vos coordonnées et votre lieu de livraison pavillon-à-pavillon !</span>
                 </div>
 
+                <!-- Récapitulatif compact montant & délai -->
+                <div id="checkout-order-summary" class="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 flex items-center justify-between gap-3">
+                    <div class="flex flex-col min-w-0">
+                        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Récapitulatif</span>
+                        <span id="checkout-summary-meta" class="text-xs text-slate-700 font-medium mt-0.5">0 article • Livraison campus gratuite</span>
+                        <span class="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                            <i class="fa-regular fa-clock text-[10px]"></i> Estimation : aujourd'hui selon disponibilité vendeur
+                        </span>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <span class="text-[10px] text-slate-500 block">Total à payer</span>
+                        <span id="checkout-summary-total" class="font-heading font-extrabold text-lg text-primary leading-none">0 FCFA</span>
+                    </div>
+                </div>
+
                 <!-- SECTION 1 : Coordonnées -->
                 <div class="flex flex-col gap-3">
                     <h3 class="font-heading font-bold text-sm text-slate-800 uppercase tracking-wider flex items-center gap-2">
@@ -213,6 +228,11 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
                         <span id="payment-notice-text">Règlement Wave direct au vendeur ou lors de la remise en main propre en chambre.</span>
                     </div>
 
+                    <div class="bg-emerald-50/80 border border-emerald-200/70 rounded-xl p-2.5 text-[11px] text-emerald-900 flex items-start gap-2">
+                        <i class="fa-solid fa-shield-halved text-emerald-600 text-xs mt-0.5"></i>
+                        <span><strong>Conseil sécurité :</strong> vérifiez votre article lors de la remise en chambre avant tout règlement direct (espèces, Wave ou Orange Money).</span>
+                    </div>
+
                     <!-- Origine et localisation du vendeur -->
                     <div id="checkout-seller-origin" class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 flex items-start gap-2.5">
                         <i class="fa-solid fa-store text-primary text-sm mt-0.5"></i>
@@ -308,6 +328,16 @@ export function createCheckoutModal({ onOrderSuccess } = {}) {
         }
         refreshLocations();
         const currentItems = cartStore.getCart();
+        const summaryTotalEl = modalEl.querySelector('#checkout-summary-total');
+        const summaryMetaEl = modalEl.querySelector('#checkout-summary-meta');
+        const cartTotal = cartStore.getCartTotal();
+        const cartCount = cartStore.getCartCount();
+        if (summaryTotalEl) {
+            summaryTotalEl.textContent = `${Number(cartTotal).toLocaleString('fr-FR')} FCFA`;
+        }
+        if (summaryMetaEl) {
+            summaryMetaEl.textContent = `${cartCount} article${cartCount > 1 ? 's' : ''} • Livraison campus gratuite`;
+        }
         const uniqueSellers = new Set(currentItems.map((i) => i.seller_id).filter(Boolean));
         const multiVendorEl = modalEl.querySelector('#multi-vendor-notice');
         if (multiVendorEl) {

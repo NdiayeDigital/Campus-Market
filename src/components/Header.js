@@ -22,10 +22,10 @@ export function createHeader({ onSearch, onOpenCart, onOpenOrders, onOpenSeller,
     headerEl.className = 'fixed-gpu-top left-0 right-0 z-30 bg-white border-b border-slate-200/70 shadow-xs lg:left-64 lg:w-[calc(100%-16rem)] w-full pt-safe';
 
     headerEl.innerHTML = `
-        <div class="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 sm:py-3 flex flex-col gap-2.5">
-            <!-- Ligne supérieure : Logo & Actions rapides -->
-            <div class="flex items-center justify-between gap-4">
-                <div class="flex items-center gap-2.5 sm:gap-3 cursor-pointer group" id="header-logo-btn">
+        <div class="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 sm:py-3 flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-4">
+            <!-- Ligne supérieure : Logo (mobile/tablette) & Actions rapides -->
+            <div class="flex items-center justify-between lg:justify-end gap-4 lg:order-2 lg:shrink-0">
+                <div class="flex lg:hidden items-center gap-2.5 sm:gap-3 cursor-pointer group" id="header-logo-btn">
                     <img src="${logoUrl}" alt="Campus Market — Marketplace des Étudiants de l'UIDT Thiès" class="h-9 sm:h-10.5 w-auto max-w-[170px] sm:max-w-[210px] object-contain transition-transform group-hover:scale-105" onerror="this.src='/assets/logo.webp'">
                     <span class="hidden md:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">UIDT Thiès</span>
                 </div>
@@ -61,16 +61,16 @@ export function createHeader({ onSearch, onOpenCart, onOpenOrders, onOpenSeller,
                 </div>
             </div>
 
-            <!-- Ligne inférieure : Champ de recherche avec icône loupe (Plein écran fluide) -->
-            <div id="header-search-row" class="relative w-full">
+            <!-- Ligne inférieure (inline sur desktop) : Champ de recherche avec icône loupe -->
+            <div id="header-search-row" class="relative w-full lg:flex-1 lg:order-1">
                 <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <i class="fa-solid fa-magnifying-glass text-sm"></i>
                 </div>
                 <input 
                     type="text" 
                     id="header-search-input" 
-                    placeholder="Rechercher un plat, vêtement, cours, article..." 
-                    class="w-full pl-10 pr-10 py-2.5 sm:py-2.5 min-h-[44px] bg-slate-100/80 border border-slate-200/80 rounded-full text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent focus:bg-white transition-all shadow-inner"
+                    placeholder="Rechercher un plat, vêtement, article..." 
+                    class="w-full pl-10 pr-10 py-2.5 min-h-[44px] bg-slate-100/80 border border-slate-200/80 rounded-full text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent focus:bg-white transition-all shadow-inner"
                 >
                 <button id="header-search-clear" aria-label="Effacer la recherche" class="hidden absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] justify-center">
                     <i class="fa-solid fa-circle-xmark text-sm"></i>

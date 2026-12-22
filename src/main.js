@@ -38,12 +38,15 @@ import { getCurrentUserSession, LOCAL_USER_CACHE_KEY } from './services/buyer-se
 import { normalizeAmbassadorCode } from './services/ambassador-service.js';
 import { supabase } from './services/supabase.js';
 import { cartStore } from './services/cart-store.js';
+import { favoritesStore } from './services/favorites-store.js';
 import {
     clearProductsCache,
     fetchActiveProducts,
     fetchProductById,
     searchProducts,
     fetchTopShops,
+    isProductUnavailable,
+    groupProductsByCategory,
 } from './services/catalog-service.js';
 import { escapeHTML } from './utils/security.js';
 import { showToast } from './utils/notifications.js';
@@ -87,6 +90,10 @@ const appState = {
     products: [],
     allProducts: [],
     topShops: [],
+    sortBy: 'default', // 'default' | 'price-asc' | 'price-desc'
+    inStockOnly: false,
+    favoritesOnly: false,
+    catalogLayout: 'grouped', // 'grouped' (rayons par catégorie façon Amazon) | 'grid' (tout en vrac)
     isLoading: true,
 };
 
@@ -260,6 +267,7 @@ async function initApp() {
     });
 
     const productDetailModalController = createProductDetailModal({
+        getCatalogProducts: () => (appState.allProducts.length > 0 ? appState.allProducts : appState.products),
         onAddToCart: (product, qty = 1) => {
             cartStore.addToCart(product, qty);
             showToast(`Ajouté au panier : ${product.title} (x${qty})`, 'success');
@@ -274,6 +282,16 @@ async function initApp() {
                 history.replaceState(null, '', window.location.pathname + window.location.search);
             }
         },
+    });
+
+    // Synchronise le compteur en direct du bouton Favoris sans re-rendre toute la grille
+    favoritesStore.subscribe(({ count }) => {
+        const favFilterBtn = document.getElementById('btn-filter-favorites');
+        if (!favFilterBtn) return;
+        const labelSpan = favFilterBtn.querySelector('span');
+        if (labelSpan) {
+            labelSpan.textContent = count > 0 ? `Favoris (${count})` : 'Favoris';
+        }
     });
 
     document.body.appendChild(cartModalController.element);
@@ -1173,7 +1191,7 @@ async function initApp() {
                         const displayName = shop.shop_name || `${shop.prenom || ''} ${shop.nom || ''}`.trim() || 'Boutique UIDT';
                         const sellerFullName = `${shop.prenom || ''} ${shop.nom || ''}`.trim();
                         const initial = ((shop.shop_name?.[0] || shop.prenom?.[0] || 'V') + (shop.nom?.[0] || '')).toUpperCase();
-                        const ratingDisplay = shop.avgRating > 0 ? shop.avgRating.toFixed(1) : '5.0';
+                        const ratingDisplay = shop.reviewCount > 0 && shop.avgRating > 0 ? shop.avgRating.toFixed(1) : '—';
                         const reviewsDisplay = shop.reviewCount > 0 ? `${shop.reviewCount} avis` : 'Nouveau';
 
                         return `
@@ -1226,19 +1244,132 @@ async function initApp() {
             });
         }
 
-        // 3. Section Titre des offres
+        // Filtrage & tri côté client (En stock, Favoris, Tri prix)
+        const baseProducts = Array.isArray(appState.products) ? appState.products : [];
+        const favCount = favoritesStore.getCount();
+
+        const displayedProducts = baseProducts
+            .filter((p) => {
+                if (appState.inStockOnly && isProductUnavailable(p)) return false;
+                if (appState.favoritesOnly && !favoritesStore.isFavorite(p.id)) return false;
+                return true;
+            })
+            .slice();
+
+        if (appState.sortBy === 'price-asc') {
+            displayedProducts.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+        } else if (appState.sortBy === 'price-desc') {
+            displayedProducts.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+        }
+
+        const canGroupByCategory = !appState.searchQuery && appState.currentCategory === 'all' && appState.sortBy === 'default' && !appState.favoritesOnly;
+        const showGroupedView = canGroupByCategory && appState.catalogLayout === 'grouped';
+
+        // 3. Section Titre des offres + contrôles rapides (Rayons/Grille, En stock, Favoris, Tri)
         const productsHeaderSection = document.createElement('div');
-        productsHeaderSection.className = 'flex items-center justify-between pt-1';
+        productsHeaderSection.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5';
         productsHeaderSection.innerHTML = `
             <div>
                 <h2 class="font-heading font-extrabold text-xl sm:text-2xl text-slate-900">
-                    ${appState.searchQuery ? `Résultats pour "${escapeHTML(appState.searchQuery)}"` : 'Offres disponibles'}
+                    ${appState.favoritesOnly ? 'Mes favoris' : (appState.searchQuery ? `Résultats pour "${escapeHTML(appState.searchQuery)}"` : (showGroupedView ? 'Explorer par catégorie' : 'Offres disponibles'))}
                 </h2>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    ${appState.isLoading ? 'Recherche des offres...' : `${appState.products.length} article${appState.products.length > 1 ? 's' : ''} disponible${appState.products.length > 1 ? 's' : ''}`}
+                    ${appState.isLoading ? 'Recherche des offres...' : `${displayedProducts.length} article${displayedProducts.length > 1 ? 's' : ''} affiché${displayedProducts.length > 1 ? 's' : ''}`}
                 </p>
             </div>
+            ${!appState.isLoading && baseProducts.length > 0 ? `
+                <div class="flex items-center gap-2 flex-wrap">
+                    ${canGroupByCategory ? `
+                        <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-full border border-slate-200/80" role="group" aria-label="Mode d'affichage du catalogue">
+                            <button
+                                type="button"
+                                id="btn-layout-grouped"
+                                aria-pressed="${showGroupedView ? 'true' : 'false'}"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer min-h-[30px] ${
+                                    showGroupedView
+                                        ? 'bg-white text-primary shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }"
+                            >
+                                <i class="fa-solid fa-layer-group text-[10px]"></i>
+                                <span>Rayons</span>
+                            </button>
+                            <button
+                                type="button"
+                                id="btn-layout-grid"
+                                aria-pressed="${!showGroupedView ? 'true' : 'false'}"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer min-h-[30px] ${
+                                    !showGroupedView
+                                        ? 'bg-white text-primary shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }"
+                            >
+                                <i class="fa-solid fa-grip text-[10px]"></i>
+                                <span>Grille</span>
+                            </button>
+                        </div>
+                    ` : ''}
+                    <button
+                        type="button"
+                        id="btn-filter-favorites"
+                        aria-pressed="${appState.favoritesOnly ? 'true' : 'false'}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 min-h-[36px] ${
+                            appState.favoritesOnly
+                                ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                                : 'bg-white text-slate-700 border-slate-200/80 hover:border-rose-300 hover:text-rose-600'
+                        }"
+                    >
+                        <i class="${appState.favoritesOnly ? 'fa-solid' : 'fa-regular'} fa-heart text-[11px]"></i>
+                        <span>Favoris${favCount > 0 ? ` (${favCount})` : ''}</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="btn-filter-in-stock"
+                        aria-pressed="${appState.inStockOnly ? 'true' : 'false'}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 min-h-[36px] ${
+                            appState.inStockOnly
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-white text-slate-700 border-slate-200/80 hover:border-emerald-300 hover:text-emerald-700'
+                        }"
+                    >
+                        <i class="fa-solid ${appState.inStockOnly ? 'fa-circle-check' : 'fa-boxes-stacked'} text-[11px]"></i>
+                        <span>En stock</span>
+                    </button>
+                    <label class="inline-flex items-center gap-1.5 bg-white border border-slate-200/80 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-700 min-h-[36px]">
+                        <i class="fa-solid fa-arrow-up-wide-short text-slate-400 text-[11px]"></i>
+                        <select id="catalog-sort-select" aria-label="Trier les offres" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1">
+                            <option value="default" ${appState.sortBy === 'default' ? 'selected' : ''}>Pertinence</option>
+                            <option value="price-asc" ${appState.sortBy === 'price-asc' ? 'selected' : ''}>Prix croissant</option>
+                            <option value="price-desc" ${appState.sortBy === 'price-desc' ? 'selected' : ''}>Prix décroissant</option>
+                        </select>
+                    </label>
+                </div>
+            ` : ''}
         `;
+        productsHeaderSection.querySelector('#btn-layout-grouped')?.addEventListener('click', () => {
+            if (appState.catalogLayout !== 'grouped') {
+                appState.catalogLayout = 'grouped';
+                renderCatalogView();
+            }
+        });
+        productsHeaderSection.querySelector('#btn-layout-grid')?.addEventListener('click', () => {
+            if (appState.catalogLayout !== 'grid') {
+                appState.catalogLayout = 'grid';
+                renderCatalogView();
+            }
+        });
+        productsHeaderSection.querySelector('#btn-filter-favorites')?.addEventListener('click', () => {
+            appState.favoritesOnly = !appState.favoritesOnly;
+            renderCatalogView();
+        });
+        productsHeaderSection.querySelector('#btn-filter-in-stock')?.addEventListener('click', () => {
+            appState.inStockOnly = !appState.inStockOnly;
+            renderCatalogView();
+        });
+        productsHeaderSection.querySelector('#catalog-sort-select')?.addEventListener('change', (e) => {
+            appState.sortBy = e.target.value || 'default';
+            renderCatalogView();
+        });
         mainContentEl.appendChild(productsHeaderSection);
 
         // État de chargement (Squelettes Shimmer modernes)
@@ -1258,28 +1389,39 @@ async function initApp() {
         }
 
         // Empty state si aucun produit
-        if (!appState.products || appState.products.length === 0) {
+        if (displayedProducts.length === 0) {
             const emptyEl = document.createElement('div');
             emptyEl.className = 'flex flex-col items-center justify-center text-center py-16 px-4 bg-white rounded-2xl border border-dashed border-slate-300 my-4';
             emptyEl.innerHTML = `
                 <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center text-2xl mb-3">
-                    <i class="fa-solid ${appState.searchQuery ? 'fa-magnifying-glass' : 'fa-wifi'}"></i>
+                    <i class="fa-solid ${appState.favoritesOnly ? 'fa-heart' : (appState.searchQuery || appState.inStockOnly ? 'fa-magnifying-glass' : 'fa-wifi')}"></i>
                 </div>
                 <h3 class="font-heading font-bold text-slate-800 text-lg mb-1">
-                    ${appState.searchQuery ? 'Aucun produit trouvé' : 'Aucun produit disponible pour le moment (mode hors-ligne)'}
+                    ${appState.favoritesOnly && baseProducts.length > 0
+                        ? 'Aucun article en favori pour le moment'
+                        : appState.inStockOnly && baseProducts.length > 0
+                        ? 'Aucun article en stock dans cette sélection'
+                        : appState.searchQuery ? 'Aucun produit trouvé' : 'Aucun produit disponible pour le moment (mode hors-ligne)'}
                 </h3>
                 <p class="text-sm text-slate-500 max-w-sm mb-5">
-                    ${appState.searchQuery 
-                        ? `Aucun article ne correspond à votre recherche "${escapeHTML(appState.searchQuery)}". Essayez un autre mot-clé ou changez de catégorie.`
-                        : `Aucune offre n'a pu être chargée depuis le réseau et le cache local est vide. Vérifiez votre connexion internet.`}
+                    ${appState.favoritesOnly && baseProducts.length > 0
+                        ? 'Cliquez sur le cœur d’un article pour le retrouver rapidement ici.'
+                        : appState.inStockOnly && baseProducts.length > 0
+                        ? 'Désactivez le filtre "En stock" pour voir toutes les offres (y compris boutiques temporairement fermées ou en rupture).'
+                        : appState.searchQuery 
+                            ? `Aucun article ne correspond à votre recherche "${escapeHTML(appState.searchQuery)}". Essayez un autre mot-clé ou changez de catégorie.`
+                            : `Aucune offre n'a pu être chargée depuis le réseau et le cache local est vide. Vérifiez votre connexion internet.`}
                 </p>
                 <button id="btn-reset-filters" class="px-5 py-2.5 bg-primary text-white hover:bg-primary-dark font-semibold text-xs rounded-full transition-all min-h-[44px]">
-                    ${appState.searchQuery || appState.currentCategory !== 'all' ? 'Afficher toutes les offres' : 'Rafraîchir les offres'}
+                    ${appState.favoritesOnly || appState.inStockOnly || appState.searchQuery || appState.currentCategory !== 'all' ? 'Afficher toutes les offres' : 'Rafraîchir les offres'}
                 </button>
             `;
             emptyEl.querySelector('#btn-reset-filters')?.addEventListener('click', async () => {
                 appState.searchQuery = '';
                 appState.currentCategory = 'all';
+                appState.inStockOnly = false;
+                appState.favoritesOnly = false;
+                appState.sortBy = 'default';
                 if (categoryChipsComponent?.setActiveCategory) {
                     categoryChipsComponent.setActiveCategory('all');
                 }
@@ -1311,15 +1453,123 @@ async function initApp() {
             },
         });
 
-        // 4. Insertion de la bande défilante des Partenaires après quelques lignes de produits (ex: 6 produits)
+        // 4. Affichage par rayons / catégories (façon Amazon & Jumia) ou grille classique
         const shouldShowPartners = !appState.searchQuery && appState.currentCategory === 'all';
-        const INLINE_PARTNERS_INDEX = 6; // Après 6 produits (3 rangées mobile, 2 sur tablette, 1 complète sur desktop)
+        const INLINE_PARTNERS_INDEX = 6; // Après 6 produits en mode grille
 
-        if (shouldShowPartners && appState.products.length > INLINE_PARTNERS_INDEX) {
+        if (showGroupedView) {
+            // Rayon vedette « Promos & Bons plans » en tête (produits promus ou en réduction, disponibles)
+            const nowMs = Date.now();
+            const promoDeals = displayedProducts.filter((p) => {
+                if (isProductUnavailable(p)) return false;
+                const isPromoted = Boolean(p.is_promoted && (!p.promoted_until || new Date(p.promoted_until).getTime() > nowMs));
+                const hasDiscount = Boolean(p.old_price && Number(p.old_price) > Number(p.price));
+                return isPromoted || hasDiscount;
+            });
+
+            if (promoDeals.length > 0) {
+                const dealsShelfEl = document.createElement('section');
+                dealsShelfEl.className = 'flex flex-col gap-3 bg-gradient-to-br from-amber-50 via-white to-rose-50/70 rounded-3xl border border-amber-200/80 shadow-2xs p-3.5 sm:p-5';
+                dealsShelfEl.setAttribute('data-category-shelf', 'promos');
+                dealsShelfEl.innerHTML = `
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 text-white flex items-center justify-center text-sm shadow-xs shrink-0">
+                                <i class="fa-solid fa-fire"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900 truncate leading-tight">
+                                    Promos &amp; Bons plans
+                                </h3>
+                                <span class="text-[11px] text-amber-800 font-semibold">
+                                    ${promoDeals.length} offre${promoDeals.length > 1 ? 's' : ''} en vedette
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="shelf-track flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory lg:grid lg:grid-cols-5 xl:grid-cols-6 lg:gap-3.5 lg:overflow-visible" style="scrollbar-width: none; -ms-overflow-style: none;"></div>
+                `;
+                const dealsTrackEl = dealsShelfEl.querySelector('.shelf-track');
+                promoDeals.slice(0, 6).forEach((product) => {
+                    const card = buildProductCard(product);
+                    card.classList.add('w-[170px]', 'sm:w-[190px]', 'shrink-0', 'snap-start', 'lg:w-auto', 'lg:shrink');
+                    dealsTrackEl.appendChild(card);
+                });
+                mainContentEl.appendChild(dealsShelfEl);
+            }
+
+            const categorySections = groupProductsByCategory(displayedProducts);
+            const MAX_SHELF_ITEMS = 6;
+
+            categorySections.forEach((section, idx) => {
+                const shelfEl = document.createElement('section');
+                shelfEl.className = 'flex flex-col gap-3 bg-white rounded-3xl border border-slate-200/70 shadow-2xs p-3.5 sm:p-5';
+                shelfEl.setAttribute('data-category-shelf', section.id);
+
+                const extraCount = Math.max(0, section.products.length - MAX_SHELF_ITEMS);
+                shelfEl.innerHTML = `
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-sm shrink-0">
+                                <i class="fa-solid ${escapeHTML(section.icon || 'fa-box')}"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900 truncate leading-tight">
+                                    ${escapeHTML(section.label)}
+                                </h3>
+                                <span class="text-[11px] text-slate-500 font-medium">
+                                    ${section.products.length} article${section.products.length > 1 ? 's' : ''}
+                                </span>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            data-see-all-category="${escapeHTML(section.id)}"
+                            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/5 hover:bg-primary text-primary hover:text-white text-xs font-bold transition-all cursor-pointer active:scale-95 min-h-[36px]"
+                        >
+                            <span>${extraCount > 0 ? `Voir tout (${section.products.length})` : 'Voir tout'}</span>
+                            <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                        </button>
+                    </div>
+                    <div class="shelf-track flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory lg:grid lg:grid-cols-5 xl:grid-cols-6 lg:gap-3.5 lg:overflow-visible" style="scrollbar-width: none; -ms-overflow-style: none;"></div>
+                `;
+
+                const trackEl = shelfEl.querySelector('.shelf-track');
+                section.products.slice(0, MAX_SHELF_ITEMS).forEach((product) => {
+                    const card = buildProductCard(product);
+                    card.classList.add('w-[170px]', 'sm:w-[190px]', 'shrink-0', 'snap-start', 'lg:w-auto', 'lg:shrink');
+                    trackEl.appendChild(card);
+                });
+
+                shelfEl.querySelector('[data-see-all-category]')?.addEventListener('click', async () => {
+                    appState.currentCategory = section.id;
+                    if (categoryChipsComponent?.setActiveCategory) {
+                        categoryChipsComponent.setActiveCategory(section.id);
+                    }
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    await reloadProducts();
+                });
+
+                mainContentEl.appendChild(shelfEl);
+
+                // Insère partenaires défilants + Top Shops après les 2 premiers rayons
+                if (idx === 1 || (categorySections.length === 1 && idx === 0)) {
+                    mainContentEl.appendChild(partnersTickerComponent);
+                    if (topShopsSection) {
+                        mainContentEl.appendChild(topShopsSection);
+                    }
+                }
+            });
+
+            if (categorySections.length === 0 && topShopsSection) {
+                mainContentEl.appendChild(topShopsSection);
+            }
+            mainContentEl.appendChild(partnersSectionComponent);
+        } else if (shouldShowPartners && displayedProducts.length > INLINE_PARTNERS_INDEX) {
             // 1ère grille : Les premières rangées de produits
             const firstGridEl = document.createElement('div');
             firstGridEl.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 w-full';
-            appState.products.slice(0, INLINE_PARTNERS_INDEX).forEach((product) => {
+            displayedProducts.slice(0, INLINE_PARTNERS_INDEX).forEach((product) => {
                 firstGridEl.appendChild(buildProductCard(product));
             });
             mainContentEl.appendChild(firstGridEl);
@@ -1333,7 +1583,7 @@ async function initApp() {
             // 2ème grille : Reste des produits du catalogue
             const secondGridEl = document.createElement('div');
             secondGridEl.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 w-full';
-            appState.products.slice(INLINE_PARTNERS_INDEX).forEach((product) => {
+            displayedProducts.slice(INLINE_PARTNERS_INDEX).forEach((product) => {
                 secondGridEl.appendChild(buildProductCard(product));
             });
             mainContentEl.appendChild(secondGridEl);
@@ -1344,7 +1594,7 @@ async function initApp() {
             // Grille standard (en cas de recherche, de catégorie filtrée ou de catalogue court <= 6 articles)
             const gridEl = document.createElement('div');
             gridEl.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 w-full';
-            appState.products.forEach((product) => {
+            displayedProducts.forEach((product) => {
                 gridEl.appendChild(buildProductCard(product));
             });
             mainContentEl.appendChild(gridEl);

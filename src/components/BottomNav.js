@@ -221,18 +221,18 @@ export function createBottomNav({
                                 <button
                                     type="button"
                                     data-sidebar-service-id="${escapeHTML(service.id)}"
-                                    class="sidebar-service-btn flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all min-h-[40px] cursor-pointer group ${
+                                    class="sidebar-service-btn flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-2xl text-[11.5px] font-semibold transition-all min-h-[40px] cursor-pointer group ${
                                         isActive
                                             ? 'bg-primary text-white shadow-md shadow-primary/20 font-bold'
                                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                                     }"
                                 >
-                                    <div class="flex items-center gap-3 min-w-0">
-                                        <i class="fa-solid ${escapeHTML(service.icon)} text-sm ${isActive ? 'text-accent' : 'text-slate-400 group-hover:text-slate-700'}"></i>
-                                        <span class="truncate">${escapeHTML(service.label)}</span>
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <i class="fa-solid ${escapeHTML(service.icon)} text-xs shrink-0 w-4 text-center ${isActive ? 'text-accent' : 'text-slate-400 group-hover:text-slate-700'}"></i>
+                                        <span class="whitespace-nowrap">${escapeHTML(service.label)}</span>
                                     </div>
                                     ${service.badge ? `
-                                        <span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${escapeHTML(service.badgeClass || 'bg-primary/10 text-primary')}">
+                                        <span class="shrink-0 px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold leading-none ${escapeHTML(service.badgeClass || 'bg-primary/10 text-primary')}">
                                             ${escapeHTML(service.badge)}
                                         </span>
                                     ` : ''}

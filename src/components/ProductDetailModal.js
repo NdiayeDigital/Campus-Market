@@ -10,7 +10,48 @@ import { showToast } from '../utils/notifications.js';
 import { setProductSEO, resetDefaultSEO } from '../utils/seo.js';
 import { resolveMediaUrl } from '../utils/image-compressor.js';
 import { FEATURE_FLAGS } from '../config/subscription.js';
-import { fetchAuthenticatedSellerContact } from '../services/catalog-service.js';
+import { fetchAuthenticatedSellerContact, getCategoryLabel, isProductUnavailable } from '../services/catalog-service.js';
+import { favoritesStore } from '../services/favorites-store.js';
+
+/**
+ * Calcule les recommandations cross-sell pour une fiche produit :
+ * - sameSeller : autres articles du même vendeur (disponibles en priorité)
+ * - similar : articles de la même catégorie d'autres boutiques (disponibles en priorité)
+ * @param {Object} product
+ * @param {Array<Object>} catalogProducts
+ * @param {number} [limit=4]
+ * @returns {{ sameSeller: Array<Object>, similar: Array<Object> }}
+ */
+export function getCrossSellProducts(product, catalogProducts = [], limit = 4) {
+    if (!product || !Array.isArray(catalogProducts) || catalogProducts.length === 0) {
+        return { sameSeller: [], similar: [] };
+    }
+    const targetId = String(product.id);
+    const targetSellerId = product.seller_id || product.seller?.id || null;
+    const targetCatLabel = getCategoryLabel(product.category).toLowerCase();
+
+    const candidates = catalogProducts.filter((item) => item && String(item.id) !== targetId);
+    const sortAvailableFirst = (list) => [
+        ...list.filter((p) => !isProductUnavailable(p)),
+        ...list.filter((p) => isProductUnavailable(p)),
+    ];
+
+    const sameSeller = targetSellerId
+        ? sortAvailableFirst(
+            candidates.filter((item) => (item.seller_id || item.seller?.id) === targetSellerId)
+        ).slice(0, limit)
+        : [];
+    const sameSellerIds = new Set(sameSeller.map((item) => String(item.id)));
+
+    const similar = sortAvailableFirst(
+        candidates.filter((item) => {
+            if (sameSellerIds.has(String(item.id))) return false;
+            return getCategoryLabel(item.category).toLowerCase() === targetCatLabel;
+        })
+    ).slice(0, limit);
+
+    return { sameSeller, similar };
+}
 
 /**
  * Crée le modal de détails d'un produit.
@@ -20,7 +61,7 @@ import { fetchAuthenticatedSellerContact } from '../services/catalog-service.js'
  * @param {Function} [props.onClose] - Callback fermeture du modal
  * @returns {Object} Contrôleur du modal ({ element, open, close })
  */
-export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } = {}) {
+export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose, getCatalogProducts } = {}) {
     const modalEl = document.createElement('div');
     modalEl.id = 'product-detail-modal-overlay';
     modalEl.className = 'fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 opacity-0 pointer-events-none transition-opacity duration-300';
@@ -77,6 +118,31 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         const hasMultipleImages = productImages.length > 1;
         const safeActiveImage = productImages[activeImageIndex] || productImages[0] || null;
         const rawActiveImage = rawImages[activeImageIndex] || rawImages[0] || '';
+        const isFav = favoritesStore.isFavorite(p.id);
+        const catalogList = typeof getCatalogProducts === 'function' ? (getCatalogProducts() || []) : [];
+        const { sameSeller, similar } = getCrossSellProducts(p, catalogList, 4);
+
+        const renderMiniCard = (item) => {
+            const thumb = resolveMediaUrl(
+                (Array.isArray(item.images) && item.images[0]) || item.image_url || ''
+            );
+            return `
+                <button
+                    type="button"
+                    data-cross-sell-id="${escapeHTML(String(item.id))}"
+                    class="cross-sell-card w-[132px] shrink-0 text-left bg-slate-50 hover:bg-white border border-slate-200/80 hover:border-primary/40 rounded-2xl p-2 flex flex-col gap-1.5 transition-all cursor-pointer active:scale-95"
+                >
+                    <div class="w-full aspect-square rounded-xl bg-slate-200/60 overflow-hidden flex items-center justify-center">
+                        ${thumb
+                            ? `<img src="${escapeHTML(thumb)}" alt="${escapeHTML(item.title)}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null; this.src='/assets/placeholder.webp';">`
+                            : `<i class="fa-solid ${escapeHTML(item.icon || 'fa-box')} text-slate-400 text-lg"></i>`
+                        }
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-800 line-clamp-2 leading-tight">${escapeHTML(item.title)}</span>
+                    <span class="text-xs font-extrabold text-primary mt-auto">${Number(item.price).toLocaleString('fr-FR')} F</span>
+                </button>
+            `;
+        };
 
         modalEl.innerHTML = `
             <div class="relative w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
@@ -85,8 +151,11 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                     <div class="w-12 h-1.5 bg-slate-300 rounded-full"></div>
                 </div>
 
-                <!-- Boutons flottants Partager & Fermer (toujours accessibles) -->
+                <!-- Boutons flottants Favori, Partager & Fermer (toujours accessibles) -->
                 <div class="absolute top-3 right-3 flex items-center gap-2 z-30">
+                    <button id="btn-detail-favorite" aria-pressed="${isFav ? 'true' : 'false'}" title="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" aria-label="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" class="w-10 h-10 rounded-full ${isFav ? 'bg-rose-500 text-white' : 'bg-slate-900/65 hover:bg-slate-900/85 text-white'} backdrop-blur-md flex items-center justify-center transition-all shadow-md min-h-[44px] min-w-[44px] cursor-pointer active:scale-95">
+                        <i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-heart text-sm"></i>
+                    </button>
                     <button id="btn-share-detail" title="Partager ce produit (Lien & WhatsApp)" aria-label="Partager ce produit" class="w-10 h-10 rounded-full bg-slate-900/65 hover:bg-slate-900/85 backdrop-blur-md text-white flex items-center justify-center transition-all shadow-md min-h-[44px] min-w-[44px] cursor-pointer active:scale-95">
                         <i class="fa-solid fa-share-nodes text-sm"></i>
                     </button>
@@ -96,7 +165,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                 </div>
 
                 <!-- Corps défilable fluide unifié (Galerie + Détails) -->
-                <div class="overflow-y-auto overscroll-contain flex-1 min-h-0 flex flex-col" style="-webkit-overflow-scrolling: touch;">
+                <div id="detail-scroll-body" class="overflow-y-auto overscroll-contain flex-1 min-h-0 flex flex-col" style="-webkit-overflow-scrolling: touch;">
                     <!-- En-tête / Image principale non coupée (object-contain) -->
                     <div class="relative w-full h-72 sm:h-80 max-h-[46vh] bg-slate-100/90 overflow-hidden shrink-0 group flex items-center justify-center">
                         ${safeActiveImage 
@@ -164,7 +233,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                                     data-photo-index="${idx}"
                                     title="Voir photo ${idx + 1}"
                                 >
-                                    <img src="${escapeHTML(img)}" alt="Miniature ${idx + 1}" class="w-full h-full object-cover" onerror="if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.src = '/assets/placeholder.webp'; }">
+                                    <img src="${escapeHTML(img)}" ${rawImages[idx] && rawImages[idx] !== img ? `data-fallback-url="${escapeHTML(rawImages[idx])}"` : ''} alt="Miniature ${idx + 1}" class="w-full h-full object-cover" loading="eager" onerror="if (this.dataset.fallbackUrl && this.src !== this.dataset.fallbackUrl) { this.src = this.dataset.fallbackUrl; } else if (this.dataset.fallbackTried !== 'true' && this.src.includes('pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev')) { this.dataset.fallbackTried = 'true'; this.src = this.src.replace('https://pub-2f882764059641cba8e6c2a55d1bdefe.r2.dev/', 'https://fqulqgdjusfzhcjpvyay.supabase.co/storage/v1/object/public/'); } else { this.onerror = null; this.src = '/assets/placeholder.webp'; }">
                                 </button>
                             `).join('')}
                         </div>
@@ -175,7 +244,7 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                     <!-- Catégorie & Titre -->
                     <div>
                         <span class="text-xs font-bold uppercase tracking-wider text-primary">
-                            ${escapeHTML(p.category || 'Article')}
+                            ${escapeHTML(getCategoryLabel(p.category))}
                         </span>
                         <h2 class="font-heading font-extrabold text-xl sm:text-2xl text-slate-900 mt-1 leading-tight">
                             ${escapeHTML(p.title)}
@@ -187,7 +256,17 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                         <span class="font-heading font-extrabold text-2xl text-slate-900">
                             ${Number(p.price).toLocaleString('fr-FR')} <span class="text-sm font-semibold text-slate-500">FCFA</span>
                         </span>
-                        ${p.old_price ? `<span class="text-sm text-slate-400 line-through">${Number(p.old_price).toLocaleString('fr-FR')} FCFA</span>` : ''}
+                        ${hasDiscount ? `<span class="text-sm text-slate-400 line-through">${Number(p.old_price).toLocaleString('fr-FR')} FCFA</span>` : ''}
+                    </div>
+
+                    <!-- Garanties livraison & paiement campus -->
+                    <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                            <i class="fa-solid fa-truck-fast text-[10px]"></i> Livraison gratuite sur le campus
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-primary border border-blue-200/70">
+                            <i class="fa-solid fa-shield-halved text-[10px]"></i> Paiement à la remise
+                        </span>
                     </div>
 
                     <!-- Description -->
@@ -196,7 +275,9 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                             <i class="fa-solid fa-align-left text-primary"></i> Description
                         </h4>
                         <p class="whitespace-pre-line">
-                            ${p.description ? escapeHTML(p.description) : "Article disponible à la livraison pavillon-à-pavillon sur le campus de l'UIDT."}
+                            ${p.description && String(p.description).trim()
+                                ? escapeHTML(String(p.description).trim())
+                                : "Le vendeur n'a pas encore ajouté de description détaillée. Contactez-le via WhatsApp pour confirmer l'état, la taille ou la disponibilité."}
                         </p>
                     </div>
 
@@ -255,6 +336,31 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
                             ` : ''}
                         </div>
                     </div>
+
+                    ${sameSeller.length > 0 ? `
+                        <div class="pt-2 border-t border-slate-100 flex flex-col gap-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <h4 class="font-heading font-extrabold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-store text-primary text-[11px]"></i> Du même vendeur
+                                </h4>
+                                ${p.seller ? `<button type="button" id="btn-cross-sell-view-shop" class="text-[11px] font-bold text-primary hover:underline cursor-pointer">Voir la boutique →</button>` : ''}
+                            </div>
+                            <div class="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1" style="scrollbar-width: none;">
+                                ${sameSeller.map(renderMiniCard).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    ${similar.length > 0 ? `
+                        <div class="pt-2 border-t border-slate-100 flex flex-col gap-2.5">
+                            <h4 class="font-heading font-extrabold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                                <i class="fa-solid fa-wand-magic-sparkles text-amber-500 text-[11px]"></i> Articles similaires
+                            </h4>
+                            <div class="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1" style="scrollbar-width: none;">
+                                ${similar.map(renderMiniCard).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
                 </div>
                 </div>
 
@@ -396,7 +502,15 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
             }
         });
 
-        // Actions de partage du produit
+        // Actions de favori & partage du produit
+        modalEl.querySelector('#btn-detail-favorite')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!currentProduct) return;
+            const added = favoritesStore.toggleFavorite(currentProduct.id);
+            showToast(added ? `Ajouté aux favoris : ${currentProduct.title}` : 'Retiré des favoris', added ? 'success' : 'info', 2000);
+            render();
+        });
+
         const shareAction = () => {
             if (currentProduct) {
                 shareProduct(currentProduct, showToast);
@@ -404,6 +518,27 @@ export function createProductDetailModal({ onAddToCart, onOpenSeller, onClose } 
         };
         modalEl.querySelector('#btn-share-detail')?.addEventListener('click', shareAction);
         modalEl.querySelector('#btn-detail-share-product')?.addEventListener('click', shareAction);
+
+        // Navigation cross-sell vers un autre article dans la modale
+        modalEl.querySelector('#btn-cross-sell-view-shop')?.addEventListener('click', () => {
+            const seller = currentProduct?.seller;
+            close();
+            if (seller && typeof onOpenSeller === 'function') {
+                onOpenSeller(seller);
+            }
+        });
+        modalEl.querySelectorAll('.cross-sell-card').forEach((card) => {
+            card.addEventListener('click', () => {
+                const nextId = card.getAttribute('data-cross-sell-id');
+                const catalogList = typeof getCatalogProducts === 'function' ? (getCatalogProducts() || []) : [];
+                const nextProduct = catalogList.find((item) => item && String(item.id) === String(nextId));
+                if (nextProduct) {
+                    open(nextProduct);
+                    const scrollBody = modalEl.querySelector('#detail-scroll-body');
+                    if (scrollBody) scrollBody.scrollTop = 0;
+                }
+            });
+        });
 
         const qtyDisplay = modalEl.querySelector('#detail-qty-display');
         modalEl.querySelector('#btn-detail-qty-minus')?.addEventListener('click', () => {

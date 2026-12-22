@@ -7,6 +7,7 @@ import { escapeHTML } from '../utils/security.js';
 import { shareProduct } from '../utils/share.js';
 import { showToast } from '../utils/notifications.js';
 import { resolveMediaUrl } from '../utils/image-compressor.js';
+import { favoritesStore } from '../services/favorites-store.js';
 
 /**
  * Crée une carte de produit.
@@ -96,6 +97,7 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
         : (product.seller_shop_name || product.seller_name || 'Vendeur UIDT');
     const rawSellerAvatar = product.seller?.avatar_url || '';
     const sellerAvatar = resolveMediaUrl(rawSellerAvatar);
+    const isFav = favoritesStore.isFavorite(product.id);
 
     cardEl.innerHTML = `
         <!-- Image Container -->
@@ -113,16 +115,28 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
                     <span>${photoCount}</span>
                 </span>
             ` : ''}
-            <!-- Bouton Partager Rapide (Cible tactile ergonomique min 44x44px) -->
-            <button 
-                type="button" 
-                id="btn-card-share" 
-                title="Partager cet article (Lien & WhatsApp)" 
-                aria-label="Partager cet article" 
-                class="absolute top-2 right-2 w-9 h-9 min-h-[44px] min-w-[44px] rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-emerald-700 shadow-xs flex items-center justify-center transition-all opacity-90 hover:opacity-100 active:scale-90 z-10 cursor-pointer"
-            >
-                <i class="fa-solid fa-share-nodes text-xs"></i>
-            </button>
+            <!-- Boutons flottants Favori & Partager (cibles tactiles ergonomiques) -->
+            <div class="absolute top-2 right-2 z-10 flex flex-col gap-1.5">
+                <button 
+                    type="button" 
+                    id="btn-card-favorite" 
+                    aria-pressed="${isFav ? 'true' : 'false'}"
+                    title="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" 
+                    aria-label="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" 
+                    class="w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow-xs flex items-center justify-center transition-all opacity-95 hover:opacity-100 active:scale-90 cursor-pointer ${isFav ? 'text-rose-500' : 'text-slate-600 hover:text-rose-500'}"
+                >
+                    <i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-heart text-xs"></i>
+                </button>
+                <button 
+                    type="button" 
+                    id="btn-card-share" 
+                    title="Partager cet article (Lien & WhatsApp)" 
+                    aria-label="Partager cet article" 
+                    class="w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-emerald-700 shadow-xs flex items-center justify-center transition-all opacity-90 hover:opacity-100 active:scale-90 cursor-pointer"
+                >
+                    <i class="fa-solid fa-share-nodes text-xs"></i>
+                </button>
+            </div>
             <!-- Overlay doux au survol -->
             <div class="absolute inset-0 bg-gradient-to-t from-slate-900/30 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"></div>
         </div>
@@ -163,7 +177,7 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
                     <span class="font-heading font-extrabold text-slate-900 text-base leading-none">
                         ${Number(product.price).toLocaleString('fr-FR')} <span class="text-xs font-semibold text-slate-500">FCFA</span>
                     </span>
-                    ${product.old_price ? `<span class="text-[11px] text-slate-500 line-through mt-0.5">${Number(product.old_price).toLocaleString('fr-FR')} F</span>` : ''}
+                    ${hasDiscount ? `<span class="text-[11px] text-slate-500 line-through mt-0.5">${Number(product.old_price).toLocaleString('fr-FR')} F</span>` : ''}
                 </div>
 
                 <!-- Bouton tactile min 44x44px avec feedback haptique visuel -->
@@ -186,6 +200,21 @@ export function createProductCard({ product, onAddToCart, onClickCard, onOpenSel
     `;
 
     // Attachement des événements
+    const favBtn = cardEl.querySelector('#btn-card-favorite');
+    favBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const added = favoritesStore.toggleFavorite(product.id);
+        favBtn.setAttribute('aria-pressed', added ? 'true' : 'false');
+        favBtn.title = added ? 'Retirer des favoris' : 'Ajouter aux favoris';
+        favBtn.setAttribute('aria-label', favBtn.title);
+        favBtn.className = `w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow-xs flex items-center justify-center transition-all opacity-95 hover:opacity-100 active:scale-90 cursor-pointer ${added ? 'text-rose-500' : 'text-slate-600 hover:text-rose-500'}`;
+        const icon = favBtn.querySelector('i');
+        if (icon) {
+            icon.className = `${added ? 'fa-solid' : 'fa-regular'} fa-heart text-xs`;
+        }
+        showToast(added ? `Ajouté aux favoris : ${product.title}` : 'Retiré des favoris', added ? 'success' : 'info', 2000);
+    });
+
     const shareBtn = cardEl.querySelector('#btn-card-share');
     shareBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
