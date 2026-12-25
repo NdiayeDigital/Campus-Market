@@ -1,0 +1,261 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-XSS-Protection",
+          "value": "1; mode=block"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob: https:; font-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.saspay.me https://*.r2.dev https://*.r2.cloudflarestorage.com https://vitals.vercel-insights.com;"
+        }
+      ],
+      "regex": "^(?:/(.*))(?:/)?$"
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ],
+      "regex": "^/sw\\.js(?:/)?$"
+    },
+    {
+      "source": "/manifest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ],
+      "regex": "^/manifest\\.json(?:/)?$"
+    }
+  ],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/evenement/[id]",
+      "regex": "^/evenement/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/evenement/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/product/[id]",
+      "regex": "^/product/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/product/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/shop/[id]",
+      "regex": "^/shop/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/shop/(?<nxtPid>[^/]+?)(?:/)?$"
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/admin",
+      "regex": "^/admin(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin(?:/)?$"
+    },
+    {
+      "page": "/amicale",
+      "regex": "^/amicale(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/amicale(?:/)?$"
+    },
+    {
+      "page": "/api/admin-broadcast-push",
+      "regex": "^/api/admin\\-broadcast\\-push(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin\\-broadcast\\-push(?:/)?$"
+    },
+    {
+      "page": "/api/admin-create-account",
+      "regex": "^/api/admin\\-create\\-account(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin\\-create\\-account(?:/)?$"
+    },
+    {
+      "page": "/api/admin-reset-password",
+      "regex": "^/api/admin\\-reset\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin\\-reset\\-password(?:/)?$"
+    },
+    {
+      "page": "/api/create-subscription-checkout",
+      "regex": "^/api/create\\-subscription\\-checkout(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/create\\-subscription\\-checkout(?:/)?$"
+    },
+    {
+      "page": "/api/event-share",
+      "regex": "^/api/event\\-share(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/event\\-share(?:/)?$"
+    },
+    {
+      "page": "/api/get-r2-upload-url",
+      "regex": "^/api/get\\-r2\\-upload\\-url(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/get\\-r2\\-upload\\-url(?:/)?$"
+    },
+    {
+      "page": "/api/send-order-push",
+      "regex": "^/api/send\\-order\\-push(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/send\\-order\\-push(?:/)?$"
+    },
+    {
+      "page": "/api/verify-payment",
+      "regex": "^/api/verify\\-payment(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/verify\\-payment(?:/)?$"
+    },
+    {
+      "page": "/api/webhook-saspay",
+      "regex": "^/api/webhook\\-saspay(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/webhook\\-saspay(?:/)?$"
+    },
+    {
+      "page": "/donations",
+      "regex": "^/donations(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/donations(?:/)?$"
+    },
+    {
+      "page": "/events",
+      "regex": "^/events(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/events(?:/)?$"
+    },
+    {
+      "page": "/housing",
+      "regex": "^/housing(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/housing(?:/)?$"
+    },
+    {
+      "page": "/legal",
+      "regex": "^/legal(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/legal(?:/)?$"
+    },
+    {
+      "page": "/orders",
+      "regex": "^/orders(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/orders(?:/)?$"
+    },
+    {
+      "page": "/profile",
+      "regex": "^/profile(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/profile(?:/)?$"
+    },
+    {
+      "page": "/seller",
+      "regex": "^/seller(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/seller(?:/)?$"
+    },
+    {
+      "page": "/student-ad",
+      "regex": "^/student\\-ad(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/student\\-ad(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}

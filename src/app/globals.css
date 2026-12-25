@@ -1,0 +1,155 @@
+/* ==========================================================================
+   Campus Market — Stylesheet principale (Tailwind CSS + Design System)
+   ========================================================================== */
+
+/* Import des polices Google Fonts officielles (Outfit & Inter) */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-slate-900 font-sans antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading font-bold tracking-tight;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #1D4ED8;
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Support de l'encoche, Dynamic Island et barre de gestes (iOS WebKit / Safari / Android) */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .mt-safe {
+    margin-top: env(safe-area-inset-top, 0px);
+  }
+
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .mb-safe {
+    margin-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Dégagement du contenu principal pour ne jamais être masqué par la navigation inférieure */
+  .pb-safe-content {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Verrouillage strict au bas de l'écran (iOS WebKit / Safari / Android) */
+  .fixed-gpu-bottom {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    margin: 0;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+
+  /* Verrouillage strict en haut de l'écran (iOS WebKit / Safari / Android) */
+  .fixed-gpu-top {
+    position: fixed;
+    top: 0;
+    margin: 0;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+
+  /* Stabilisation du header en haut de l'écran (Safari WebKit & Chrome) */
+  .sticky-gpu-top {
+    position: sticky;
+    top: 0;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+
+  /* Panneau en verre dépoli (Glassmorphism) */
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(226, 232, 240, 0.8);
+  }
+
+  /* Défilement fluide sans barre visuelle disgracieuse */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Effet de brillance squelette (Shimmer) */
+  .shimmer-placeholder {
+    background: linear-gradient(90deg, #f1f5f9 0%, #e2e8f0 50%, #f1f5f9 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.8s infinite linear;
+  }
+
+  /* Animation de transition d'écran douce sans altération spatiale (stabilise l'ancrage fixe sur Safari iOS & Android) */
+  .view-transition-enter {
+    animation: viewEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  /* Bande défilante fluide des partenaires (Marquee) */
+  .animate-marquee {
+    display: flex;
+    width: max-content;
+    animation: marquee 30s linear infinite;
+    will-change: transform;
+  }
+
+  .animate-marquee:hover {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Accessibilité : respect strict du mode mouvement réduit */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

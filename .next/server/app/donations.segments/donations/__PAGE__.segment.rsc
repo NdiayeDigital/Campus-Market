@@ -1,0 +1,42 @@
+1:"$Sreact.fragment"
+2:"/_next/static/chunks/2cw3owd3puq6t.js"
+3:"/_next/static/chunks/20ddomws5q90s.js"
+4:"/_next/static/chunks/0ahndfgjgq4v5.js"
+5:"/_next/static/chunks/256uz5_q2nb_5.js"
+6:"/_next/static/chunks/1eoejzupc_z90.js"
+7:"HashRedirectGuard"
+8:I[32209,["$2","$3","$4","$5","$6"],"$7"]
+9:I[10400,["$2","$3","$4","$5","$6"],"AppShell"]
+a:I[39756,["$2","$3","$4","$5","$6"],"default"]
+b:I[37457,["$2","$3","$4","$5","$6"],"default"]
+c:I[43880,["$2","$3","$4","$5","$6"],"Analytics"]
+13:I[5014,["$2","$3","$4","$5","$6"],"default"]
+14:I[22016,["$2","$3","$4","$5","$6"],""]
+15:I[97367,["$2","$3","$4","$5","$6"],"OutletBoundary"]
+16:"$Sreact.suspense"
+19:"ViewportBoundary"
+1a:I[97367,["$2","$3","$4","$5","$6"],"$19"]
+1b:"MetadataBoundary"
+1c:I[97367,["$2","$3","$4","$5","$6"],"$1b"]
+:HL["/_next/static/chunks/1h2ky5u353jqp.css","style"]
+:HL["https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css","style"]
+e:X
+11:X
+11:C
+12:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","div",null,{"className":"max-w-2xl mx-auto px-4 py-12 text-center space-y-4","children":[["$","div",null,{"className":"w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto","children":["$","$L13",null,{"icon":{"name":"heart-handshake","size":24,"node":[["path",{"d":"M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762","key":"17lmqv"}]]},"className":"w-8 h-8"}]}],["$","span",null,{"className":"inline-block px-3 py-1 rounded-full bg-slate-800 text-white text-xs font-bold","children":"Bientôt disponible"}],["$","h1",null,{"className":"font-heading font-extrabold text-2xl text-slate-900","children":"Dons & Solidarité Amicales"}],["$","p",null,{"className":"text-sm text-slate-600","children":"Le module de collecte solidaire pour les caisses sociales des amicales de l’UIDT est en cours de finalisation."}],["$","$L14",null,{"href":"/","className":"inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-semibold","children":[["$","$L13",null,{"icon":{"name":"arrow-left","size":24,"node":[["path",{"d":"m12 19-7-7 7-7","key":"1l729n"}],["path",{"d":"M19 12H5","key":"x3x0zl"}]]},"className":"w-4 h-4"}],["$","span",null,{"children":"Retour au catalogue"}]]}]]}],null,["$","$L15",null,{"children":["$","$16",null,{"name":"Next.MetadataOutlet","children":"$@17"}]}]]}],"p":"$@18","v":null,"s":"$e"}}]]
+f:[["children",{"s":"donations","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$La",null,{"parallelRouterKey":"children","template":["$","$Lb",null,{}]}]]}],"p":"$@10","v":"$11","s":"$e"},"c":"$Q12"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/1h2ky5u353jqp.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/2cw3owd3puq6t.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/20ddomws5q90s.js","async":true}],["$","script","script-2",{"src":"/_next/static/chunks/0ahndfgjgq4v5.js","async":true}],["$","script","script-3",{"src":"/_next/static/chunks/256uz5_q2nb_5.js","async":true}],["$","script","script-4",{"src":"/_next/static/chunks/1eoejzupc_z90.js","async":true}]],["$","html",null,{"lang":"fr","className":"h-full bg-background","children":[["$","head",null,{"children":["$","link",null,{"rel":"stylesheet","href":"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"}]}],["$","body",null,{"className":"min-h-full bg-background text-slate-900 font-sans antialiased","children":[["$","$L8",null,{}],["$","$L9",null,{"children":["$","$La",null,{"parallelRouterKey":"children","template":["$","$Lb",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}],["$","$Lc",null,{}]]}]]}]]}],"p":"$@d","v":null,"s":"$e"},"c":"$Qf"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1a",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#1D4ED8"}]]}],["$","$L1c",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$16",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Campus Market — Marketplace Étudiante UIDT Thiès | Livraison en Chambre"}],["$","meta","1",{"name":"description","content":"Campus Market : La 1ère marketplace des étudiants de l'UIDT Thiès. Commandez repas chauds, vêtements, fournitures et accessoires livrés directement dans votre chambre ou pavillon !"}],["$","meta","2",{"name":"author","content":"Campus Market - Université Iba Der Thiam de Thiès"}],["$","link","3",{"rel":"manifest","href":"/manifest.json"}],["$","meta","4",{"name":"keywords","content":"Campus Market,Campus Market UIDT,Marketplace UIDT,Université Iba Der Thiam,Thiès,livraison chambre campus Thiès,e-commerce étudiant UIDT"}],["$","meta","5",{"property":"og:title","content":"Campus Market — Marketplace Étudiante UIDT Thiès | Livraison en Chambre"}],["$","meta","6",{"property":"og:description","content":"Commandez vos plats chauds, friperie, fournitures et accessoires livrés directement dans votre chambre à l'Université Iba Der Thiam de Thiès."}],["$","meta","7",{"property":"og:url","content":"https://campusmarket-uidt.com"}],["$","meta","8",{"property":"og:site_name","content":"Campus Market UIDT"}],["$","meta","9",{"property":"og:locale","content":"fr_SN"}],["$","meta","10",{"property":"og:image","content":"https://campusmarket-uidt.com/assets/logo-512x512.png"}],["$","meta","11",{"property":"og:image:width","content":"512"}],["$","meta","12",{"property":"og:image:height","content":"512"}],["$","meta","13",{"property":"og:image:alt","content":"Logo officiel de Campus Market UIDT"}],["$","meta","14",{"property":"og:type","content":"website"}],["$","meta","15",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","16",{"name":"twitter:title","content":"Campus Market — Marketplace Étudiante UIDT Thiès"}],"$L1d","$L1e","$L1f","$L20","$L21"]}]}],null]}],null]}],"p":"$@22","v":null,"s":"$e"}},"u":"$@23","b":"CzI6_S_XNcy3_agce1SCL"}
+24:I[27201,["$2","$3","$4","$5","$6"],"IconMark"]
+17:null
+1d:["$","meta","17",{"name":"twitter:description","content":"Commandez repas chauds, friperie, fournitures et accessoires livrés directement dans votre chambre à l'UIDT Thiès."}]
+1e:["$","meta","18",{"name":"twitter:image","content":"https://campusmarket-uidt.com/assets/logo-512x512.png"}]
+1f:["$","link","19",{"rel":"icon","href":"/assets/logo.webp"}]
+20:["$","link","20",{"rel":"apple-touch-icon","href":"/assets/logo-192x192.png"}]
+21:["$","$L24","21",{}]
+e:300
+23:true
+e:C
+10:"$undefined"
+d:"$undefined"
+22:"$undefined"
+18:"$undefined"

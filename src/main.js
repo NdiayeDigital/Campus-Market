@@ -670,6 +670,10 @@ async function initApp() {
 
     // Navigation de vue
     function navigateToView(viewName, params = {}) {
+        // Ferme toute modale ouverte (panier, checkout, fiche produit) lors d'un changement de vue
+        cartModalController?.close?.();
+        checkoutModalController?.close?.();
+        productDetailModalController?.close?.();
         if ((viewName === 'profile' || viewName === 'seller') && appState.currentUser?.role === 'amicale') {
             navigateToView('amicale-dashboard');
             return;

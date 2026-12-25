@@ -1,0 +1,33 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/student-ad/layout,_N_T_/student-ad/page,_N_T_/student-ad"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/student-ad/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/e892e47169d56ba8089afd1d63a0e55170f354d455b3e0a9edc56cc91b0172d9/$/student-ad",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/student-ad/page"
+    },
+    "isFallback": false
+  }
+}

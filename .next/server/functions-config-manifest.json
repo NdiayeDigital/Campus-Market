@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/admin-broadcast-push": {},
+    "/api/admin-create-account": {},
+    "/api/admin-reset-password": {},
+    "/api/create-subscription-checkout": {},
+    "/api/event-share": {},
+    "/api/get-r2-upload-url": {},
+    "/api/send-order-push": {},
+    "/api/verify-payment": {},
+    "/api/webhook-saspay": {}
+  }
+}
