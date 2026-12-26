@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ShoppingBag, Heart, Search, User, X } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { ThemeToggleButton } from '@/components/theme/ThemeToggle';
 
 export function Header() {
   const pathname = usePathname();
@@ -32,18 +33,18 @@ export function Header() {
   return (
     <header className="sticky-gpu-top z-40 glass-panel border-b border-slate-200/80 pt-safe">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
-        <Link href="/" className="flex items-center gap-2.5 shrink-0">
+        <Link href="/" className="flex items-center gap-2 shrink-0 py-1">
           <img
             src="/assets/logo.webp"
-            alt="Campus Market UIDT"
-            className="w-9 h-9 rounded-xl object-cover shadow-sm"
+            alt="Campus Market UIDT Thiès"
+            className="h-9 sm:h-10 w-auto max-w-[138px] sm:max-w-[175px] object-contain block dark:hidden"
           />
-          <div className="hidden sm:block leading-tight">
-            <span className="font-heading font-extrabold text-base text-slate-900 block">
-              Campus Market
-            </span>
-            <span className="text-[11px] font-medium text-primary">UIDT Thiès</span>
-          </div>
+          <img
+            src="/assets/logo-dark.webp"
+            alt="Campus Market UIDT Thiès"
+            className="h-9 sm:h-10 w-auto max-w-[138px] sm:max-w-[175px] object-contain hidden dark:block"
+          />
+          <span className="sr-only">Campus Market UIDT Thiès</span>
         </Link>
 
         <div className="flex-1 max-w-md relative">
@@ -69,6 +70,8 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <ThemeToggleButton />
+
           <Link
             href="/?favorites=1"
             className="relative p-2 rounded-full text-slate-600 hover:bg-slate-100 transition-colors"

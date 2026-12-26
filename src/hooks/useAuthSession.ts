@@ -67,11 +67,50 @@ export function useAuthSession() {
     };
   }, [refreshProfile]);
 
+  const signOut = useCallback(async () => {
+    // 1. Nettoyage immédiat côté UI et caches locaux (déconnexion garantie même hors-ligne)
+    setUser(null);
+    setProfile(null);
+
+    if (typeof window !== 'undefined') {
+      const cacheKeys = [
+        'campus_market_cached_user',
+        'campus_market_cached_seller',
+        'campus_market_last_buyer',
+      ];
+      try {
+        cacheKeys.forEach((k) => window.localStorage.removeItem(k));
+        Object.keys(window.localStorage).forEach((k) => {
+          if (k.startsWith('sb-') && k.includes('auth-token')) {
+            window.localStorage.removeItem(k);
+          }
+        });
+        Object.keys(window.sessionStorage).forEach((k) => {
+          if (k.startsWith('sb-') && k.includes('auth-token')) {
+            window.sessionStorage.removeItem(k);
+          }
+        });
+      } catch {
+        // Ignorer les erreurs de stockage privé
+      }
+    }
+
+    // 2. Déconnexion locale Supabase immédiate (ne bloque jamais sur le réseau)
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // Ignorer si la session était déjà expirée
+    }
+
+    // 3. Révocation distante best-effort (sans bloquer l'interface)
+    void supabase.auth.signOut({ scope: 'global' }).catch(() => {});
+  }, []);
+
   return {
     user,
     profile,
     loading,
     refreshProfile: () => refreshProfile(user?.id),
-    signOut: () => supabase.auth.signOut(),
+    signOut,
   };
 }

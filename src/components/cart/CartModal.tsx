@@ -1,6 +1,15 @@
 'use client';
 
-import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
+import {
+  X,
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingBag,
+  ArrowRight,
+  Clock,
+  Store,
+} from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 
 export function CartModal() {
@@ -14,8 +23,17 @@ export function CartModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs">
-      <div className="w-full max-w-md bg-white h-full flex flex-col shadow-2xl animate-pop-in">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs"
+      onClick={() => setCartOpen(false)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mon panier"
+        className="w-full max-w-md bg-white h-full flex flex-col shadow-2xl animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-primary" />
@@ -45,61 +63,88 @@ export function CartModal() {
               </p>
             </div>
           ) : (
-            cart.cart.map((item) => (
-              <div
-                key={item.id}
-                className="flex gap-3 p-3 rounded-2xl border border-slate-100 bg-slate-50/50"
-              >
-                <img
-                  src={item.image_url || '/assets/placeholder.webp'}
-                  alt={item.title}
-                  className="w-16 h-16 rounded-xl object-cover shrink-0 bg-white"
-                />
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-sm text-slate-900 truncate">{item.title}</h3>
-                  <p className="text-xs font-bold text-primary mt-0.5">
-                    {Number(item.price || 0).toLocaleString('fr-FR')} FCFA
-                  </p>
-                  <div className="mt-2 flex items-center justify-between">
-                    <div className="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-1.5 py-0.5">
+            cart.cart.map((item) => {
+              const vendorLabel = item.seller_shop_name || item.seller_name || '';
+              return (
+                <div
+                  key={item.id}
+                  className="flex gap-3 p-3 rounded-2xl border border-slate-200/80 bg-white"
+                >
+                  <img
+                    src={item.image_url || '/assets/placeholder.webp'}
+                    alt={item.title}
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (!target.dataset.fb) {
+                        target.dataset.fb = '1';
+                        target.src = '/assets/placeholder.webp';
+                      }
+                    }}
+                    className="w-16 h-16 rounded-xl object-cover shrink-0 bg-slate-100"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-sm text-slate-900 line-clamp-2 leading-snug">
+                      {item.title}
+                    </h3>
+                    {vendorLabel && (
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                        <Store className="w-3 h-3 shrink-0 text-slate-400" />
+                        <span className="truncate">{vendorLabel}</span>
+                      </p>
+                    )}
+                    <p className="text-xs font-extrabold text-primary mt-0.5 tabular-nums">
+                      {Number(item.price || 0).toLocaleString('fr-FR')} FCFA
+                    </p>
+                    <div className="mt-2 flex items-center justify-between">
+                      <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                        <button
+                          type="button"
+                          onClick={() => cart.updateQuantity(item.id, item.quantity - 1)}
+                          className="p-1 text-slate-600 hover:text-primary"
+                          aria-label="Diminuer la quantité"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-xs font-bold w-5 text-center tabular-nums">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => cart.updateQuantity(item.id, item.quantity + 1)}
+                          className="p-1 text-slate-600 hover:text-primary"
+                          aria-label="Augmenter la quantité"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => cart.updateQuantity(item.id, item.quantity - 1)}
-                        className="p-1 text-slate-600 hover:text-primary"
-                        aria-label="Diminuer la quantité"
+                        onClick={() => cart.removeItem(item.id)}
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                        aria-label="Supprimer"
                       >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="text-xs font-bold w-5 text-center">{item.quantity}</span>
-                      <button
-                        type="button"
-                        onClick={() => cart.updateQuantity(item.id, item.quantity + 1)}
-                        className="p-1 text-slate-600 hover:text-primary"
-                        aria-label="Augmenter la quantité"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => cart.removeItem(item.id)}
-                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                      aria-label="Supprimer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
         {cart.cart.length > 0 && (
-          <div className="p-4 border-t border-slate-100 bg-white space-y-3 pb-safe">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-600">Total estimé</span>
-              <span className="font-heading font-extrabold text-lg text-slate-900">
+          <div className="p-4 border-t border-slate-200/80 bg-slate-50/80 space-y-2.5 pb-safe">
+            <div className="flex items-center justify-between text-xs text-slate-600">
+              <span className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-primary" />
+                Livraison campus gratuite
+              </span>
+              <span className="font-semibold text-emerald-700">Aujourd’hui</span>
+            </div>
+            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70">
+              <span className="text-sm font-semibold text-slate-700">Total à payer</span>
+              <span className="font-heading font-extrabold text-lg text-slate-900 tabular-nums">
                 {cart.total.toLocaleString('fr-FR')} FCFA
               </span>
             </div>

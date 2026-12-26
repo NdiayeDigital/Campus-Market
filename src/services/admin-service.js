@@ -1005,6 +1005,29 @@ export async function deleteProductAdmin(productId) {
 }
 
 /**
+ * Met à jour la catégorie d'un produit depuis la modération SuperAdmin.
+ * @param {string} productId
+ * @param {string} category
+ * @returns {Promise<Object>}
+ */
+export async function updateProductCategoryAdmin(productId, category) {
+    if (!productId || !category) throw new Error('Produit et catégorie requis.');
+
+    const { data, error } = await supabase
+        .from('products')
+        .update({ category: String(category).trim() })
+        .eq('id', productId)
+        .select('id, category')
+        .single();
+
+    if (error) {
+        throw new Error(`Échec de mise à jour de la catégorie: ${error.message}`);
+    }
+
+    return data;
+}
+
+/**
  * Récupère l'intégralité des produits du catalogue pour modération SuperAdmin.
  * @returns {Promise<Array>}
  */

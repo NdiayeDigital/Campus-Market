@@ -13,7 +13,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <AppProvider>
       <div className="min-h-screen flex flex-col bg-background">
         <Header />
-        <main className="flex-1 pb-safe-content sm:pb-12">{children}</main>
+        <main className="flex-1 min-w-0 overflow-x-clip pb-safe-content sm:pb-12">{children}</main>
         <BottomNav />
         <CartModal />
         <CheckoutModal />

@@ -638,6 +638,7 @@ export async function fetchLiveOrderStatus({ orderId, reference, phone } = {}) {
      * @param {string} [reviewData.orderId] - UUID de la commande
      * @param {number} reviewData.rating - Note de 1 à 5
      * @param {string} [reviewData.comment] - Commentaire libre
+     * @param {string} [reviewData.buyerName] - Nom de l'acheteur
      * @returns {Promise<Object>}
      */
     export async function submitOrderReview({ sellerId, orderId = null, rating, comment = '', buyerName = '' }) {

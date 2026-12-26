@@ -95,6 +95,17 @@ export function createVerifyPaymentHandler(deps = {}) {
                 .maybeSingle();
 
             if (existingPayment && existingPayment.status === 'success') {
+                // Vérification d'appartenance (anti-IDOR)
+                if (
+                    existingPayment.seller_id &&
+                    existingPayment.seller_id !== targetSellerId &&
+                    authRes.role !== 'superadmin'
+                ) {
+                    return res.status(403).json({
+                        error: 'Accès refusé : ce paiement ne correspond pas à votre boutique.',
+                    });
+                }
+
                 if (isAdPayment) {
                     let finalAdId = targetAdId;
                     if (!finalAdId && targetSellerId) {
@@ -135,28 +146,53 @@ export function createVerifyPaymentHandler(deps = {}) {
                     });
                 }
 
-                await supabase
+                // Utiliser la formule et le montant enregistrés côté serveur (jamais body.plan / body.amount)
+                const confirmedPlanKey = resolvePlanKey(existingPayment.plan, existingPayment.amount);
+                const confirmedPlan = PLAN_QUOTAS[confirmedPlanKey] ? confirmedPlanKey : 'starter';
+                const confirmedDetails = PLAN_QUOTAS[confirmedPlan] || PLAN_QUOTAS.starter;
+
+                // Idempotence stricte : ne JAMAIS prolonger subscription_expires_at si le paiement est déjà confirmé
+                const { data: sellerProf } = await supabase
                     .from('profiles')
-                    .update({
-                        subscription_status: 'active',
-                        subscription_plan: validPlan,
-                        max_products: maxProducts,
-                        subscription_expires_at: expiresAt,
-                        last_payment_date: nowIso,
-                        last_payment_id: sessionId,
-                        is_open: true,
-                    })
-                    .eq('id', targetSellerId);
+                    .select('subscription_expires_at, subscription_status, pack_actuel')
+                    .eq('id', targetSellerId)
+                    .maybeSingle();
+
+                const shouldSyncProfile =
+                    !sellerProf?.subscription_expires_at ||
+                    new Date(sellerProf.subscription_expires_at).getTime() <= Date.now() ||
+                    sellerProf?.pack_actuel !== confirmedPlan;
+
+                const finalExpiry = shouldSyncProfile
+                    ? expiresAt
+                    : sellerProf.subscription_expires_at;
+
+                if (shouldSyncProfile) {
+                    await supabase
+                        .from('profiles')
+                        .update({
+                            subscription_status: 'active',
+                            subscription_plan: confirmedPlan,
+                            pack_actuel: confirmedPlan,
+                            max_products: confirmedDetails.maxProducts,
+                            subscription_expires_at: finalExpiry,
+                            last_payment_date: nowIso,
+                            last_payment_id: sessionId,
+                            is_open: true,
+                        })
+                        .eq('id', targetSellerId);
+                }
 
                 return res.status(200).json({
                     success: true,
                     verified: true,
                     mode: 'database_confirmed',
                     sessionId,
-                    plan: validPlan,
-                    operator,
-                    maxProducts,
-                    durationDays,
+                    plan: confirmedPlan,
+                    operator: existingPayment.operator || operator,
+                    maxProducts: confirmedDetails.maxProducts,
+                    durationDays: confirmedDetails.durationDays,
+                    expiresAt: finalExpiry,
                     subscriptionStatus: 'active',
                     message: 'Paiement confirmé avec succès.',
                 });

@@ -1,6 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { fetchProductById } from '@/services/catalog-service';
+import {
+  fetchActiveProducts,
+  fetchProductById,
+  fetchSellerProducts,
+  getCategoryLabel,
+  isProductUnavailable,
+} from '@/services/catalog-service';
 import { ProductDetailClient } from '@/components/catalog/ProductDetailClient';
 import type { ProductItem } from '@/context/AppContext';
 
@@ -45,5 +51,38 @@ export default async function ProductPage({
     notFound();
   }
 
-  return <ProductDetailClient product={product} />;
+  const [sellerItems, allItems] = await Promise.all([
+    product.seller_id
+      ? (fetchSellerProducts(product.seller_id).catch(() => []) as Promise<ProductItem[]>)
+      : Promise.resolve([] as ProductItem[]),
+    fetchActiveProducts({ category: 'all' }).catch(() => []) as Promise<ProductItem[]>,
+  ]);
+
+  const sortAvailFirst = (items: ProductItem[]) => [
+    ...items.filter((p) => !isProductUnavailable(p)),
+    ...items.filter((p) => isProductUnavailable(p)),
+  ];
+
+  const sameSeller = sortAvailFirst(
+    (Array.isArray(sellerItems) ? sellerItems : []).filter((item) => item.id !== product.id),
+  ).slice(0, 4);
+  const sameSellerIds = new Set(sameSeller.map((item) => item.id));
+  const targetCat = getCategoryLabel(product.category || '').toLowerCase();
+
+  const similarProducts = sortAvailFirst(
+    (Array.isArray(allItems) ? allItems : []).filter(
+      (item) =>
+        item.id !== product.id &&
+        !sameSellerIds.has(item.id) &&
+        getCategoryLabel(item.category || '').toLowerCase() === targetCat,
+    ),
+  ).slice(0, 4);
+
+  return (
+    <ProductDetailClient
+      product={product}
+      sameSeller={sameSeller}
+      similarProducts={similarProducts}
+    />
+  );
 }

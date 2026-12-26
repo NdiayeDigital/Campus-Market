@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Megaphone } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CAROUSEL_TYPES, DEFAULT_CAROUSEL_SLIDES } from '@/config/announcements';
-import { resolveMediaUrl } from '@/utils/image-compressor';
+import { getFallbackStorageUrl, resolveMediaUrl } from '@/utils/image-compressor';
 
 export interface CarouselSlide {
   id: string;
@@ -91,7 +91,7 @@ export function AnnouncementCarousel({
   return (
     <section
       aria-label="Panneau d’annonces, publicités et partenaires"
-      className="w-full relative rounded-3xl overflow-hidden shadow-glass border border-slate-200/70 bg-slate-900"
+      className="w-full relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 bg-slate-900"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0]?.clientX || 0;
       }}
@@ -120,58 +120,73 @@ export function AnnouncementCarousel({
           return (
             <div
               key={slide.id}
-              className={`w-full shrink-0 relative aspect-[16/9] sm:aspect-[21/9] bg-gradient-to-br ${typeCfg.gradient} flex items-end`}
+              role={slide.link_url ? 'button' : undefined}
+              tabIndex={slide.link_url ? 0 : undefined}
+              aria-label={slide.link_url ? slide.title || 'Voir la diapositive' : undefined}
+              onClick={slide.link_url ? () => handleActionClick(slide) : undefined}
+              onKeyDown={
+                slide.link_url
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleActionClick(slide);
+                      }
+                    }
+                  : undefined
+              }
+              className={`w-full shrink-0 relative aspect-[16/9] bg-gradient-to-br ${typeCfg.gradient} flex items-end ${
+                slide.link_url ? 'cursor-pointer' : ''
+              }`}
             >
-              {imgSrc && (
+              {imgSrc ? (
                 <img
                   src={imgSrc}
-                  alt={slide.title}
-                  className="absolute inset-0 w-full h-full object-cover opacity-55"
+                  alt={slide.title || 'Annonce Campus Market'}
+                  loading="eager"
+                  decoding="sync"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    if (!target.dataset.fb) {
+                      target.dataset.fb = '1';
+                      const fallback = getFallbackStorageUrl(imgSrc);
+                      if (fallback && fallback !== imgSrc) {
+                        target.src = fallback;
+                      }
+                    }
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover opacity-100"
                 />
+              ) : (
+                <>
+                  <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+                  <div className="relative z-10 p-4 sm:p-6 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+                    <div className="space-y-1 max-w-xl">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-xs ${typeCfg.badgeColor}`}
+                      >
+                        {slide.badge || typeCfg.defaultBadge}
+                      </span>
+                      <h2 className="font-heading font-extrabold text-sm sm:text-xl text-white leading-snug line-clamp-2 drop-shadow-xs">
+                        {slide.title}
+                      </h2>
+                      {slide.subtitle && (
+                        <p className="hidden sm:block text-xs sm:text-sm text-slate-100 line-clamp-1 drop-shadow-xs">
+                          {slide.subtitle}
+                        </p>
+                      )}
+                    </div>
+                    {slide.link_url && (
+                      <span className="shrink-0 self-start sm:self-end px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow-sm">
+                        {slide.link_text || 'Découvrir'}
+                      </span>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
-
-              <div className="relative z-10 p-4 sm:p-7 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div className="space-y-1.5 max-w-xl">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${typeCfg.badgeColor}`}
-                  >
-                    {slide.badge || typeCfg.defaultBadge}
-                  </span>
-                  <h2 className="font-heading font-extrabold text-base sm:text-2xl text-white leading-snug line-clamp-2">
-                    {slide.title}
-                  </h2>
-                  {slide.subtitle && (
-                    <p className="text-xs sm:text-sm text-slate-200 line-clamp-2">
-                      {slide.subtitle}
-                    </p>
-                  )}
-                </div>
-
-                {slide.link_url && (
-                  <button
-                    type="button"
-                    onClick={() => handleActionClick(slide)}
-                    className="shrink-0 self-start sm:self-end px-4 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold hover:bg-amber-300 transition-colors shadow-sm"
-                  >
-                    {slide.link_text || 'Découvrir'}
-                  </button>
-                )}
-              </div>
             </div>
           );
         })}
       </div>
-
-      {/* Bouton Passer une annonce rapide */}
-      <button
-        type="button"
-        onClick={() => router.push('/student-ad')}
-        className="hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-amber-400/95 text-slate-950 text-[11px] font-bold hover:bg-amber-300 shadow-sm"
-      >
-        <Megaphone className="w-3.5 h-3.5" />
-        <span>Annonce 250 F</span>
-      </button>
 
       {finalSlides.length > 1 && (
         <>

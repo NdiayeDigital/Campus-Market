@@ -4,7 +4,9 @@ node_modules/
 # Fichiers de build / dist
 dist/
 build/
+.next/
 .cache/
+*.tsbuildinfo
 
 # Variables d'environnement (bloquer tout .env* sauf le modèle)
 .env

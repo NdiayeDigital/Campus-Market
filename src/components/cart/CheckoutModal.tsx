@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, CheckCircle2, Loader2 } from 'lucide-react';
+import { X, CheckCircle2, Clock, Loader2, ShieldCheck } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { createOrder } from '@/services/order-service';
 
@@ -60,8 +60,14 @@ export function CheckoutModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden animate-pop-in">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+      onClick={handleClose}
+    >
+      <div
+        className="w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 className="font-heading font-bold text-lg text-slate-900">
             Finaliser la commande
@@ -101,7 +107,23 @@ export function CheckoutModal() {
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+          <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+            {/* Récapitulatif compact montant & délai */}
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-700">
+                  {cart.count} article{cart.count > 1 ? 's' : ''} • Livraison campus gratuite
+                </p>
+                <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-0.5">
+                  <Clock className="w-3 h-3" />
+                  Estimation : aujourd’hui selon vendeur
+                </p>
+              </div>
+              <span className="font-heading font-extrabold text-lg text-primary tabular-nums shrink-0">
+                {cart.total.toLocaleString('fr-FR')} F
+              </span>
+            </div>
+
             {error && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                 {error}
@@ -196,10 +218,11 @@ export function CheckoutModal() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-sm">
-              <span className="text-slate-600">Total à payer</span>
-              <span className="font-heading font-extrabold text-base text-slate-900">
-                {cart.total.toLocaleString('fr-FR')} FCFA
+            <div className="rounded-xl bg-emerald-50/80 border border-emerald-200/70 p-2.5 text-[11px] text-emerald-900 flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>
+                Vérifiez votre article lors de la remise en chambre avant tout paiement direct
+                (espèces, Wave ou Orange Money).
               </span>
             </div>
 

@@ -10,8 +10,11 @@ export interface ProductItem {
   id: string;
   title: string;
   price: number;
+  old_price?: number | null;
   original_price?: number | null;
   promo_price?: number | null;
+  is_promoted?: boolean;
+  promoted_until?: string | null;
   category?: string;
   description?: string;
   image_url?: string | null;
