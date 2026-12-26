@@ -10,6 +10,7 @@ import {
   Building2,
   Check,
   CreditCard,
+  Eye,
   Handshake,
   Images,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   LogOut,
   Megaphone,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -25,6 +27,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
+  Sparkles,
   Store,
   Trash2,
   TrendingUp,
@@ -73,6 +76,16 @@ import {
   moderateEventAdmin,
   moderateHousingAdmin,
 } from '@/services/campus-life-service';
+import {
+  DEFAULT_PROMO_POPUPS,
+  deletePromoPopupAdmin,
+  fetchAllPromoPopupsAdmin,
+  savePromoPopupAdmin,
+  togglePromoPopupAdmin,
+  type PopupAudience,
+  type PromoPopup,
+} from '@/services/popup-service';
+import { PromoPopupModal } from '@/components/popups/PromoPopupModal';
 import { CATEGORIES, clearProductsCache, getCategoryLabel } from '@/services/catalog-service';
 import { getFallbackStorageUrl, resolveMediaUrl } from '@/utils/image-compressor';
 import {
@@ -184,7 +197,8 @@ type AdminTab =
   | 'carousel'
   | 'partners'
   | 'campus'
-  | 'broadcast';
+  | 'broadcast'
+  | 'popups';
 
 const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   metrics: {
@@ -227,6 +241,10 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
     title: 'Diffusions Push',
     subtitle: 'Envoyez une alerte instantanée aux appareils abonnés et consultez l’historique.',
   },
+  popups: {
+    title: 'Pop-ups nouveautés',
+    subtitle: 'Pilotez les fenêtres de mise en avant affichées à l’ouverture de l’accueil.',
+  },
 };
 
 export function SuperAdminDashboardClient() {
@@ -264,6 +282,27 @@ export function SuperAdminDashboardClient() {
   const [confirmingPush, setConfirmingPush] = useState(false);
   const [sendingPush, setSendingPush] = useState(false);
   const [refreshingPush, setRefreshingPush] = useState(false);
+
+  const [popups, setPopups] = useState<PromoPopup[]>([]);
+  const [popupsError, setPopupsError] = useState<string | null>(null);
+  const [previewPopup, setPreviewPopup] = useState<PromoPopup | null>(null);
+  const [editingPopupId, setEditingPopupId] = useState<string | null>(null);
+  const [pEyebrow, setPEyebrow] = useState('NOUVEAU SUR CAMPUS MARKET');
+  const [pTitle, setPTitle] = useState('');
+  const [pDesc, setPDesc] = useState('');
+  const [pBullets, setPBullets] = useState('');
+  const [pCtaLabel, setPCtaLabel] = useState('Découvrir');
+  const [pCtaUrl, setPCtaUrl] = useState('/');
+  const [pSecondaryLabel, setPSecondaryLabel] = useState('Plus tard');
+  const [pAudience, setPAudience] = useState<PopupAudience>('all');
+  const [pPriority, setPPriority] = useState('50');
+  const [pStartsAt, setPStartsAt] = useState('');
+  const [pEndsAt, setPEndsAt] = useState('');
+  const [pImageUrl, setPImageUrl] = useState('');
+  const [pImageFile, setPImageFile] = useState<File | null>(null);
+  const [pIsActive, setPIsActive] = useState(true);
+  const [savingPopup, setSavingPopup] = useState(false);
+  const [confirmDeletePopupId, setConfirmDeletePopupId] = useState<string | null>(null);
 
   const [sellerSearch, setSellerSearch] = useState('');
   const [orderSearch, setOrderSearch] = useState('');
@@ -312,6 +351,7 @@ export function SuperAdminDashboardClient() {
           studentAdsRes,
           bCastsRes,
           pSubsRes,
+          popupsRes,
         ] = await Promise.all([
           fetchGlobalMetrics().catch(() => ({})),
           fetchPendingSellers().catch(() => []),
@@ -339,6 +379,7 @@ export function SuperAdminDashboardClient() {
                   : "Impossible de charger l'historique push_broadcasts.",
             })),
           fetchPushSubscribersCount().catch(() => ({ total: 0, sellers: 0, buyers: 0 })),
+          fetchAllPromoPopupsAdmin().catch(() => ({ popups: [], error: 'Erreur promo_popups.' })),
         ]);
 
         setMetrics((m as Record<string, unknown>) || {});
@@ -361,6 +402,10 @@ export function SuperAdminDashboardClient() {
         }
         if (pSubsRes && typeof pSubsRes === 'object') {
           setPushSubscribers(pSubsRes as PushSubscribersCount);
+        }
+        if (popupsRes && typeof popupsRes === 'object') {
+          setPopups(Array.isArray(popupsRes.popups) ? popupsRes.popups : []);
+          setPopupsError(popupsRes.error || null);
         }
 
         const studentAds = Array.isArray(studentAdsRes?.data)
@@ -643,6 +688,13 @@ export function SuperAdminDashboardClient() {
           icon: BellRing,
           badge: pushSubscribers.total || undefined,
           badgeTone: pushSubscribers.total > 0 ? 'bg-sky-500 text-slate-950' : undefined,
+        },
+        {
+          id: 'popups',
+          label: 'Pop-ups',
+          icon: Sparkles,
+          badge: popups.filter((p) => p.is_active).length || undefined,
+          badgeTone: 'bg-amber-400 text-slate-950',
         },
       ],
     },
@@ -2007,9 +2059,8 @@ export function SuperAdminDashboardClient() {
                 </section>
               ))}
             </div>
-          ) : (
+          ) : tab === 'broadcast' ? (
             <div className="space-y-5">
-              {/* KPI abonnés push */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 {[
                   {
@@ -2488,9 +2539,405 @@ export function SuperAdminDashboardClient() {
                 )}
               </section>
             </div>
+          ) : (
+            <div className="space-y-5">
+              {popupsError && (
+                <div className="px-4 py-3 rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-semibold flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p>{popupsError}</p>
+                    <p className="text-[11px] opacity-85">
+                      En attendant la migration SQL, la pop-up intégrée « Tes produits, en affiches »
+                      s’affiche automatiquement sur l’accueil.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Formulaire création / édition */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingPopup(true);
+                  setFeedback(null);
+                  try {
+                    let finalImg = pImageUrl.trim();
+                    if (pImageFile) {
+                      finalImg = (await uploadAdminMedia(pImageFile, 'carousel')) as string;
+                    }
+                    await savePromoPopupAdmin({
+                      id: editingPopupId || undefined,
+                      eyebrow: pEyebrow,
+                      title: pTitle,
+                      description: pDesc,
+                      bullets: pBullets
+                        .split('\n')
+                        .map((l) => l.trim())
+                        .filter(Boolean),
+                      cta_label: pCtaLabel,
+                      cta_url: pCtaUrl,
+                      secondary_label: pSecondaryLabel,
+                      audience: pAudience,
+                      priority: Number(pPriority) || 10,
+                      starts_at: pStartsAt || null,
+                      ends_at: pEndsAt || null,
+                      image_url: finalImg,
+                      artwork_variant: finalImg ? 'image' : 'poster-fan',
+                      is_active: pIsActive,
+                    });
+                    setEditingPopupId(null);
+                    setPTitle('');
+                    setPDesc('');
+                    setPBullets('');
+                    setPImageUrl('');
+                    setPImageFile(null);
+                    setPStartsAt('');
+                    setPEndsAt('');
+                    setFeedback({ type: 'success', text: 'Pop-up enregistrée avec succès.' });
+                    await loadAll(true);
+                  } catch (err) {
+                    setFeedback({
+                      type: 'error',
+                      text: err instanceof Error ? err.message : 'Erreur enregistrement pop-up.',
+                    });
+                  } finally {
+                    setSavingPopup(false);
+                  }
+                }}
+                className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="font-heading font-bold text-base text-slate-900">
+                    {editingPopupId ? 'Modifier la pop-up' : 'Créer une pop-up nouveauté'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewPopup({
+                        id: editingPopupId || 'preview',
+                        slug: 'preview',
+                        eyebrow: pEyebrow || 'NOUVEAU SUR CAMPUS MARKET',
+                        title: pTitle.trim() || DEFAULT_PROMO_POPUPS[0].title,
+                        description: pDesc.trim() || DEFAULT_PROMO_POPUPS[0].description,
+                        bullets: pBullets
+                          .split('\n')
+                          .map((l) => l.trim())
+                          .filter(Boolean).length
+                          ? pBullets
+                              .split('\n')
+                              .map((l) => l.trim())
+                              .filter(Boolean)
+                          : DEFAULT_PROMO_POPUPS[0].bullets,
+                        cta_label: pCtaLabel.trim() || 'Découvrir',
+                        cta_url: pCtaUrl.trim() || '/',
+                        secondary_label: pSecondaryLabel.trim() || 'Plus tard',
+                        image_url: pImageFile ? URL.createObjectURL(pImageFile) : pImageUrl.trim(),
+                        artwork_variant:
+                          pImageFile || pImageUrl.trim() ? 'image' : 'poster-fan',
+                        audience: pAudience,
+                        is_active: true,
+                        priority: Number(pPriority) || 10,
+                        starts_at: null,
+                        ends_at: null,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Aperçu</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Badge supérieur (eyebrow)
+                    </label>
+                    <input
+                      value={pEyebrow}
+                      onChange={(e) => setPEyebrow(e.target.value)}
+                      placeholder="NOUVEAU SUR CAMPUS MARKET"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Titre *</label>
+                    <input
+                      required
+                      value={pTitle}
+                      onChange={(e) => setPTitle(e.target.value)}
+                      placeholder="Ex: Tes produits, en affiches"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Texte bouton principal
+                    </label>
+                    <input
+                      value={pCtaLabel}
+                      onChange={(e) => setPCtaLabel(e.target.value)}
+                      placeholder="Créer une affiche"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Lien du bouton
+                    </label>
+                    <input
+                      value={pCtaUrl}
+                      onChange={(e) => setPCtaUrl(e.target.value)}
+                      placeholder="/seller"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Audience</label>
+                    <select
+                      value={pAudience}
+                      onChange={(e) => setPAudience(e.target.value as PopupAudience)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    >
+                      <option value="all">Tout le monde</option>
+                      <option value="authenticated">Utilisateurs connectés</option>
+                      <option value="sellers">Vendeurs uniquement</option>
+                      <option value="buyers">Acheteurs / visiteurs</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Priorité
+                      </label>
+                      <input
+                        type="number"
+                        value={pPriority}
+                        onChange={(e) => setPPriority(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Bouton secondaire
+                      </label>
+                      <input
+                        value={pSecondaryLabel}
+                        onChange={(e) => setPSecondaryLabel(e.target.value)}
+                        placeholder="Plus tard"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Début (optionnel)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={pStartsAt}
+                      onChange={(e) => setPStartsAt(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Fin (optionnel)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={pEndsAt}
+                      onChange={(e) => setPEndsAt(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Description</label>
+                  <textarea
+                    rows={2}
+                    value={pDesc}
+                    onChange={(e) => setPDesc(e.target.value)}
+                    placeholder="Phrase courte et claire présentant la nouveauté…"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Points clés (1 par ligne, max 5)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={pBullets}
+                      onChange={(e) => setPBullets(e.target.value)}
+                      placeholder={'6 thèmes créés pour l’UIDT\nPrêt pour ton statut WhatsApp\nQR code direct'}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Image gauche (optionnel — sinon éventail d’affiches)
+                    </label>
+                    <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">
+                      <Upload className="w-4 h-4" />
+                      <span>{pImageFile ? pImageFile.name : 'Choisir une image'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => setPImageFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={pIsActive}
+                        onChange={(e) => setPIsActive(e.target.checked)}
+                      />
+                      <span>Pop-up active dès l’enregistrement</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingPopup}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold disabled:opacity-50"
+                  >
+                    {savingPopup && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{editingPopupId ? 'Mettre à jour' : 'Enregistrer la pop-up'}</span>
+                  </button>
+                  {editingPopupId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPopupId(null);
+                        setPTitle('');
+                        setPDesc('');
+                        setPBullets('');
+                        setPImageUrl('');
+                        setPImageFile(null);
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold"
+                    >
+                      Annuler
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              {/* Liste des pop-ups */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(popups.length > 0 ? popups : DEFAULT_PROMO_POPUPS).map((pp) => {
+                  const isFallback = pp.id.startsWith('default-');
+                  return (
+                    <article
+                      key={pp.id}
+                      className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-heading font-bold text-base text-slate-900">
+                            {pp.title}
+                          </h3>
+                          <span
+                            className={`shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                              pp.is_active
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {isFallback ? 'Intégrée (défaut)' : pp.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 line-clamp-2">{pp.description}</p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          CTA : <strong>{pp.cta_label}</strong> → {pp.cta_url} · Priorité{' '}
+                          {pp.priority}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 flex-wrap pt-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewPopup(pp)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Prévisualiser</span>
+                        </button>
+                        {!isFallback && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPopupId(pp.id);
+                                setPEyebrow(pp.eyebrow);
+                                setPTitle(pp.title);
+                                setPDesc(pp.description);
+                                setPBullets(pp.bullets.join('\n'));
+                                setPCtaLabel(pp.cta_label);
+                                setPCtaUrl(pp.cta_url);
+                                setPSecondaryLabel(pp.secondary_label);
+                                setPAudience(pp.audience);
+                                setPPriority(String(pp.priority));
+                                setPImageUrl(pp.image_url);
+                                setPIsActive(pp.is_active);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Modifier</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await togglePromoPopupAdmin(pp.id, !pp.is_active);
+                                await loadAll(true);
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
+                            >
+                              {pp.is_active ? 'Désactiver' : 'Activer'}
+                            </button>
+                            {confirmDeletePopupId === pp.id ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await deletePromoPopupAdmin(pp.id);
+                                  setConfirmDeletePopupId(null);
+                                  await loadAll(true);
+                                }}
+                                className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                              >
+                                Confirmer
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeletePopupId(pp.id)}
+                                className="p-2 rounded-lg text-rose-500 hover:bg-rose-50"
+                                aria-label="Supprimer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       </div>
+      {previewPopup && (
+        <PromoPopupModal popup={previewPopup} onDismiss={() => setPreviewPopup(null)} />
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { BottomNav } from '@/components/layout/BottomNav';
 import { CartModal } from '@/components/cart/CartModal';
 import { CheckoutModal } from '@/components/cart/CheckoutModal';
 import { BuyerAuthModal } from '@/components/auth/BuyerAuthModal';
+import { PromoPopupManager } from '@/components/popups/PromoPopupManager';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <CartModal />
         <CheckoutModal />
         <BuyerAuthModal />
+        <PromoPopupManager />
       </div>
     </AppProvider>
   );
