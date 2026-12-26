@@ -29,13 +29,17 @@ function MiniQrPattern({ dark = true }: { dark?: boolean }) {
 function PosterFanArtwork() {
   return (
     <div
-      className="relative w-full h-64 sm:h-full min-h-[260px] flex items-center justify-center overflow-hidden select-none"
-      style={{
-        background:
-          'radial-gradient(circle at 30% 25%, rgba(59,130,246,0.28), transparent 58%), radial-gradient(circle at 75% 75%, rgba(250,204,21,0.16), transparent 52%), #1f1b4d',
-      }}
+      className="relative w-full h-64 sm:h-full min-h-[260px] flex items-center justify-center overflow-hidden select-none bg-gradient-to-br from-blue-50 via-indigo-50 to-amber-50/80 dark:bg-none dark:bg-[#1f1b4d]"
       aria-hidden="true"
     >
+      {/* Halo subtil adaptatif */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-60 dark:opacity-100"
+        style={{
+          background:
+            'radial-gradient(circle at 28% 22%, rgba(59,130,246,0.22), transparent 56%), radial-gradient(circle at 76% 78%, rgba(250,204,21,0.18), transparent 52%)',
+        }}
+      />
       {/* Carte gauche lointaine (Magazine clair) */}
       <div className="hidden sm:flex flex-col justify-between w-[112px] h-[168px] rounded-xl bg-white shadow-xl border border-slate-200/80 p-2.5 absolute -rotate-[18deg] -translate-x-[102px] translate-y-2">
         <div className="space-y-1.5">
@@ -187,11 +191,11 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
       role="dialog"
       aria-modal="true"
       aria-labelledby="promo-popup-title"
-      className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fade-in"
+      className="fixed inset-0 z-[70] bg-slate-950/50 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fade-in"
       onClick={onDismiss}
     >
       <div
-        className="relative w-full max-w-[740px] rounded-3xl overflow-hidden shadow-[0_32px_90px_-16px_rgba(2,6,23,0.85)] border border-indigo-400/20 grid grid-cols-1 sm:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]"
+        className="relative w-full max-w-[740px] rounded-3xl overflow-hidden shadow-[0_28px_80px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_32px_90px_-16px_rgba(2,6,23,0.85)] border border-slate-200 dark:border-indigo-400/20 bg-white dark:bg-[#181642] grid grid-cols-1 sm:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Bouton fermer */}
@@ -199,13 +203,13 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
           type="button"
           onClick={onDismiss}
           aria-label="Fermer la fenêtre"
-          className="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 flex items-center justify-center transition-colors backdrop-blur-xs"
+          className="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-700 dark:bg-white/10 dark:hover:bg-white/20 dark:text-slate-100 flex items-center justify-center transition-colors backdrop-blur-xs"
         >
           <X className="w-4 h-4" />
         </button>
 
         {/* Visuel gauche */}
-        <div className="relative bg-[#1f1b4d] overflow-hidden">
+        <div className="relative bg-blue-50 dark:bg-[#1f1b4d] overflow-hidden border-b sm:border-b-0 sm:border-r border-slate-200/80 dark:border-indigo-400/15">
           {popup.artwork_variant === 'image' && popup.image_url ? (
             <img
               src={popup.image_url}
@@ -218,22 +222,22 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
         </div>
 
         {/* Contenu droit */}
-        <div className="bg-[#181642] text-white p-6 sm:p-7 flex flex-col justify-between gap-6">
+        <div className="bg-white dark:bg-[#181642] text-slate-900 dark:text-white p-6 sm:p-7 flex flex-col justify-between gap-6">
           <div className="space-y-4">
             <div className="space-y-2 pr-7">
               {popup.eyebrow && (
-                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-indigo-200/80">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-primary dark:text-indigo-200/80">
                   {popup.eyebrow}
                 </p>
               )}
               <h2
                 id="promo-popup-title"
-                className="font-heading font-extrabold text-2xl sm:text-[26px] leading-[1.12] tracking-tight text-white"
+                className="font-heading font-extrabold text-2xl sm:text-[26px] leading-[1.12] tracking-tight text-slate-900 dark:text-white"
               >
                 {popup.title}
               </h2>
               {popup.description && (
-                <p className="text-xs sm:text-[13px] text-indigo-100/80 leading-relaxed">
+                <p className="text-xs sm:text-[13px] text-slate-600 dark:text-indigo-100/80 leading-relaxed">
                   {popup.description}
                 </p>
               )}
@@ -246,9 +250,9 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
                   return (
                     <li
                       key={`${idx}-${line}`}
-                      className="flex items-center gap-2.5 text-xs font-semibold text-indigo-50"
+                      className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-indigo-50"
                     >
-                      <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                      <Icon className="w-4 h-4 text-primary dark:text-amber-300 shrink-0" />
                       <span>{line}</span>
                     </li>
                   );
@@ -267,7 +271,7 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
                   onCtaClick?.();
                   onDismiss();
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors shadow-md"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-primary hover:bg-blue-700 text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors shadow-md"
               >
                 <Plus className="w-4 h-4 stroke-[2.6]" />
                 <span>{popup.cta_label}</span>
@@ -279,7 +283,7 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
                   onCtaClick?.();
                   onDismiss();
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors shadow-md"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-primary hover:bg-blue-700 text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors shadow-md"
               >
                 <Plus className="w-4 h-4 stroke-[2.6]" />
                 <span>{popup.cta_label}</span>
@@ -289,7 +293,7 @@ export function PromoPopupModal({ popup, onDismiss, onCtaClick }: PromoPopupModa
             <button
               type="button"
               onClick={onDismiss}
-              className="w-full py-1.5 text-xs font-bold text-indigo-100/80 hover:text-white underline underline-offset-4 transition-colors"
+              className="w-full py-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 dark:text-indigo-100/80 dark:hover:text-white underline underline-offset-4 transition-colors"
             >
               {popup.secondary_label || 'Plus tard'}
             </button>
