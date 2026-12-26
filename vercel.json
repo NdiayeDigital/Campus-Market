@@ -1,7 +1,5 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "framework": "vite",
+  "framework": "nextjs",
   "headers": [
     {
       "source": "/(.*)",
@@ -42,9 +40,5 @@
         { "key": "Content-Type", "value": "application/xml; charset=utf-8" }
       ]
     }
-  ],
-  "rewrites": [
-    { "source": "/evenement/:id", "destination": "/api/event-share?id=:id" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
