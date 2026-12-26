@@ -125,12 +125,11 @@ console.log('🧪 Démarrage des tests unitaires de navigation vers le Profil Ve
 
         assert.match(markup, /id="btn-guest-register"[^>]*>[\s\S]*?Créer un compte/);
         assert.match(markup, /id="btn-guest-login"[^>]*>[\s\S]*?Se connecter/);
-        assert.match(markup, /id="btn-guest-become-seller"/);
+        assert.doesNotMatch(markup, /id="btn-guest-become-seller"/, 'Le bouton Devenir Vendeur doit être masqué pour un visiteur non connecté');
         handlers.get('#btn-guest-register')();
         handlers.get('#btn-guest-login')();
-        handlers.get('#btn-guest-become-seller')();
         assert.deepStrictEqual(authTabs, ['register', 'login']);
-        assert.equal(sellerAuthRequested, true);
+        assert.equal(sellerAuthRequested, false);
     } finally {
         if (originalDocument === undefined) {
             delete globalThis.document;
@@ -237,7 +236,7 @@ console.log('🎉 TOUS LES TESTS DE NAVIGATION PROFIL VENDEUR ONT RÉUSSI AVEC S
 
         // Cas C : main.js redirige les accès seller sans session vendeur vers 'profile'
         // et la vue 'profile' appelle bien renderProfileView() (sans boucle renderSellerView('profile'))
-        const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+        const mainSrc = fs.readFileSync('src/main.js', 'utf8').replace(/\r\n/g, '\n');
         assert.ok(
             mainSrc.includes("if (!appState.currentSeller) {\n            mainContentEl.innerHTML = '';\n            navigateToView('profile');"),
             'renderSellerView doit rediriger vers profile quand aucune session vendeur n est active'

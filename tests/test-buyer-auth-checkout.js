@@ -2,7 +2,7 @@ import fs from 'fs';
 import { registerBuyer, loginBuyer } from '../src/services/buyer-service.js';
 import { buildOrderPayload, createOrder } from '../src/services/order-service.js';
 
-console.log('🧪 Test Compte Acheteur Facultatif, Achat Invité & Visibilité Contact Vendeur...');
+console.log('🧪 Test Compte Étudiant Obligatoire (Mot de passe + OTP), Checkout & Visibilité Contact Vendeur...');
 
 // 1. Rejet des emails non institutionnels à l'inscription acheteur (compte optionnel V1/V2)
 let rejectedNonUidtRegister = false;
@@ -71,7 +71,7 @@ const authPayload = buildOrderPayload({
 });
 console.assert(authPayload[0].buyer_id === 'user-uuid-123', 'buildOrderPayload doit rattacher buyer_id si connecté');
 
-// 5. createOrder ne doit PLUS rejeter une commande sans authentification (AUTH_REQUIRED supprimé)
+// 5. createOrder exige une session étudiante authentifiée (AUTH_REQUIRED pour RLS stricte)
 let authRequiredThrown = false;
 try {
     await createOrder({
@@ -86,21 +86,40 @@ try {
 } catch (err) {
     authRequiredThrown = err.code === 'AUTH_REQUIRED';
 }
-console.assert(!authRequiredThrown, 'createOrder ne doit plus lever AUTH_REQUIRED pour un acheteur sans compte');
+console.assert(authRequiredThrown, 'createOrder doit lever AUTH_REQUIRED pour un acheteur non connecté');
 
-// 6. Vérification statique de l'intégration dans main.js, CheckoutModal.js, catalog-service.js et ProductDetailModal.js
+// 6. Vérification statique de l'intégration dans main.js, CheckoutModal.js, buyer-service.js et BuyerAuthModal.js
 const mainSrc = fs.readFileSync('src/main.js', 'utf8');
-console.assert(mainSrc.includes('createBuyerAuthModal'), 'main.js doit conserver BuyerAuthModal pour la connexion optionnelle');
+console.assert(mainSrc.includes('createBuyerAuthModal'), 'main.js doit conserver BuyerAuthModal pour la connexion obligatoire');
 console.assert(
-    mainSrc.includes('checkoutModalController.open(activeProfile || null)') &&
-        !mainSrc.includes('Inscription obligatoire : créez votre compte étudiant'),
-    'main.js doit ouvrir CheckoutModal directement sans bloquer l\'acheteur sans compte'
+    mainSrc.includes('checkoutModalController.open(profile || appState.currentUser || null)') &&
+        mainSrc.includes("if (profile?.role === 'vendeur' || profile?.role === 'superadmin')"),
+    'main.js doit ouvrir BuyerAuthModal puis rouvrir CheckoutModal, et laisser passer les vendeurs/superadmins'
 );
 
 const checkoutSrc = fs.readFileSync('src/components/CheckoutModal.js', 'utf8');
 console.assert(
-    checkoutSrc.includes('Achat rapide sans compte') && checkoutSrc.includes('Connecté en tant que'),
-    'CheckoutModal doit gérer à la fois le mode invité sans compte et le mode connecté'
+    checkoutSrc.includes('Compte étudiant requis') && checkoutSrc.includes('Connecté en tant que'),
+    'CheckoutModal doit indiquer clairement le mode authentifié et ne plus afficher Achat rapide sans compte'
+);
+
+const buyerServiceSrc = fs.readFileSync('src/services/buyer-service.js', 'utf8');
+console.assert(
+    buyerServiceSrc.includes('const { error: pwdErr } = await supabase.auth.updateUser({ password })') &&
+        buyerServiceSrc.includes('if (pwdErr)'),
+    'verifyBuyerOtp doit vérifier explicitement les erreurs de updateUser({ password })'
+);
+
+const buyerAuthModalSrc = fs.readFileSync('src/components/BuyerAuthModal.js', 'utf8');
+console.assert(
+    buyerAuthModalSrc.includes('id="buyer-pwd-rules"') && buyerAuthModalSrc.includes('whatsappResetUrl'),
+    'BuyerAuthModal doit afficher les règles de mot de passe en temps réel et le secours WhatsApp'
+);
+
+const sellerAuthModalSrc = fs.readFileSync('src/components/seller/SellerAuthModal.js', 'utf8');
+console.assert(
+    sellerAuthModalSrc.includes('id="seller-forgot-form"') && sellerAuthModalSrc.includes('requestBuyerPasswordReset'),
+    'SellerAuthModal doit utiliser la même réinitialisation par lien email + secours WhatsApp'
 );
 
 const catalogSrc = fs.readFileSync('src/services/catalog-service.js', 'utf8');

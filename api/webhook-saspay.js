@@ -278,15 +278,12 @@ export function createWebhookHandler(deps = {}) {
                 return res.status(sigCheck.status).json({ error: sigCheck.error });
             }
 
-            console.log('[SasPay Webhook] Notification reçue :', payload);
-
             const eventType = payload.event || payload.type || '';
             const transactionData = payload.data || payload.transaction || payload;
             const status = (transactionData.status || transactionData.state || '').toUpperCase();
 
             const isSuccess = eventType === 'transaction.success' || status === 'SUCCESS' || transactionData.paid === true;
             if (!isSuccess) {
-                console.log(`[SasPay Webhook] Événement ignoré (statut non concluant) : ${eventType} / ${status}`);
                 return res.status(200).json({ received: true, status: 'ignored' });
             }
 
@@ -328,7 +325,6 @@ export function createWebhookHandler(deps = {}) {
             // 4. Idempotence : éviter toute double activation si SasPay réessaie le webhook
             const existingPayment = await findExistingPayment(supabase, lookupIds);
             if (existingPayment?.status === 'success') {
-                console.log(`[SasPay Webhook] Transaction ${transactionId} déjà traitée (idempotence).`);
                 return res.status(200).json({
                     received: true,
                     success: true,
@@ -394,8 +390,6 @@ export function createWebhookHandler(deps = {}) {
 
                     if (adErr) {
                         console.error('[SasPay Webhook] Erreur publication annonce :', adErr.message);
-                    } else {
-                        console.log(`[SasPay Webhook] 📢 Annonce ${targetAdId} activée et publiée automatiquement pour 7 jours.`);
                     }
 
                     await insertAuditLog(supabase, {
@@ -474,8 +468,6 @@ export function createWebhookHandler(deps = {}) {
 
             if (profError) {
                 console.error('[SasPay Webhook] Erreur mise à jour profil :', profError.message);
-            } else {
-                console.log(`[SasPay Webhook] 🎉 Abonnement activé automatiquement pour le vendeur ${sellerId} (${validPlan})`);
             }
 
             await recordSuccessPayment(supabase, existingPayment, {

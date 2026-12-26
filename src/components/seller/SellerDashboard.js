@@ -222,7 +222,6 @@ export function createSellerDashboard({
                     filter: `seller_id=eq.${sellerId}`,
                 },
                 (payload) => {
-                    console.log('[Realtime] Événement commande reçu:', payload);
                     playNotificationSound();
 
                     if (payload.eventType === 'INSERT') {
@@ -261,9 +260,7 @@ export function createSellerDashboard({
                     loadData(true);
                 }
             )
-            .subscribe((status) => {
-                console.log(`[Realtime] Statut du canal seller-orders: ${status}`);
-            });
+            .subscribe();
     }
 
     let subscriptionModal = null;

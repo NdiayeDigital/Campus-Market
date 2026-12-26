@@ -458,7 +458,6 @@ export async function getCurrentSeller() {
                     .eq('seller_id', session.user.id);
 
                 if (count && count > 0) {
-                    console.log('[SellerService] Vendeur détecté via catalogue existant:', session.user.id);
                     profile = {
                         id: session.user.id,
                         prenom: session.user.user_metadata?.prenom || 'Vendeur',

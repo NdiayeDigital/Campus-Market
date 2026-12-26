@@ -5,6 +5,7 @@
  */
 
 import { loginSeller, registerSeller, verifySellerOtp, resendSellerOtp } from '../../services/seller-service.js';
+import { requestBuyerPasswordReset } from '../../services/buyer-service.js';
 import { CATEGORIES } from '../../services/catalog-service.js';
 import { SUPPORT_CONFIG } from '../../config/support.js';
 import { SUBSCRIPTION_PLANS } from '../../config/subscription.js';
@@ -223,28 +224,40 @@ export function createSellerAuthModal({ onAuthenticated } = {}) {
                 </div>
                 <h3 class="font-heading font-extrabold text-lg text-slate-900 mb-1.5">Récupération de mot de passe</h3>
                 <p class="text-xs text-slate-600 mb-4 leading-relaxed max-w-sm">
-                    Pour garantir la sécurité et vérifier l'identité étudiante à l'UIDT, la réinitialisation de mot de passe est effectuée directement auprès de notre assistance.
+                    Recevez instantanément un lien de réinitialisation sur votre email institutionnel <strong>@univ-thies.sn</strong>, ou contactez notre assistance en secours.
                 </p>
 
-                <!-- Encadré explicatif de la procédure -->
-                <div class="w-full mb-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-left text-xs text-slate-700 flex flex-col gap-2">
-                    <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider flex items-center gap-1.5">
-                        <i class="fa-solid fa-shield-halved text-primary"></i> Procédure sécurisée :
-                    </span>
-                    <ol class="list-decimal list-inside flex flex-col gap-1.5 text-[11px] text-slate-600">
-                        <li>Contactez l'assistance par <strong>WhatsApp</strong> ou par <strong>Email</strong>.</li>
-                        <li>L'administrateur générera pour votre compte un mot de passe temporaire unique à usage unique et vous le transmettra en privé.</li>
-                        <li>Dès votre connexion avec ce code, vous serez <strong>obligé de définir votre mot de passe personnel</strong>.</li>
-                    </ol>
-                </div>
+                <div id="seller-forgot-error" class="hidden w-full mb-3 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 font-medium text-left"></div>
+                <div id="seller-forgot-success" class="hidden w-full mb-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-700 font-medium text-left"></div>
 
-                <!-- Boutons d'action : WhatsApp et Email -->
-                <div class="w-full flex flex-col gap-2.5 mb-4">
+                <form id="seller-forgot-form" class="w-full flex flex-col gap-3 mb-4 text-left">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1" for="seller-forgot-email">Email universitaire *</label>
+                        <input
+                            type="email"
+                            id="seller-forgot-email"
+                            required
+                            placeholder="prenom.nom@univ-thies.sn"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none"
+                        >
+                    </div>
+                    <button
+                        type="submit"
+                        id="btn-seller-forgot-submit"
+                        class="w-full py-3 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-xs rounded-xl transition-all min-h-[44px] cursor-pointer"
+                    >
+                        Envoyer le lien par email
+                    </button>
+                </form>
+
+                <!-- Secours Assistance WhatsApp et Email -->
+                <div class="w-full pt-3 border-t border-slate-100 flex flex-col gap-2 mb-4">
+                    <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">En secours (email non reçu) :</span>
                     <a 
                         href="${SUPPORT_CONFIG.whatsappResetUrl}" 
                         target="_blank" 
                         rel="noopener noreferrer" 
-                        class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 min-h-[44px] cursor-pointer"
+                        class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 min-h-[42px] cursor-pointer"
                     >
                         <i class="fa-brands fa-whatsapp text-base"></i>
                         <span>Assistance WhatsApp (${SUPPORT_CONFIG.phoneDisplay})</span>
@@ -252,7 +265,7 @@ export function createSellerAuthModal({ onAuthenticated } = {}) {
 
                     <a 
                         href="${SUPPORT_CONFIG.mailResetUrl}" 
-                        class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 min-h-[44px] cursor-pointer"
+                        class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 min-h-[42px] cursor-pointer"
                     >
                         <i class="fa-solid fa-envelope text-sm"></i>
                         <span>Assistance Email (${SUPPORT_CONFIG.email})</span>
@@ -466,6 +479,39 @@ export function createSellerAuthModal({ onAuthenticated } = {}) {
         modalEl.querySelector('#btn-forgot-back-to-login')?.addEventListener('click', () => {
             activeTab = 'login';
             render();
+        });
+
+        modalEl.querySelector('#seller-forgot-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const submitBtn = modalEl.querySelector('#btn-seller-forgot-submit');
+            const errEl = modalEl.querySelector('#seller-forgot-error');
+            const okEl = modalEl.querySelector('#seller-forgot-success');
+            if (errEl) errEl.classList.add('hidden');
+            if (okEl) okEl.classList.add('hidden');
+
+            const email = modalEl.querySelector('#seller-forgot-email')?.value?.trim() || '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Envoi...';
+            }
+
+            try {
+                await requestBuyerPasswordReset(email);
+                if (okEl) {
+                    okEl.textContent = 'Lien envoyé ! Vérifiez votre boîte mail @univ-thies.sn.';
+                    okEl.classList.remove('hidden');
+                }
+            } catch (err) {
+                if (errEl) {
+                    errEl.textContent = err.message || "Erreur lors de l'envoi du lien.";
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Envoyer le lien par email';
+                }
+            }
         });
 
         // 3. Événements de l'écran OTP (Vérification email Brevo)

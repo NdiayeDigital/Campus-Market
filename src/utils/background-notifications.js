@@ -134,7 +134,6 @@ export async function subscribePlatformPush({ role = 'visitor', userId = null } 
             }
         }
 
-        console.log('[WebPush] Terminal abonné avec succès aux annonces Campus Market !');
         return true;
     } catch (err) {
         console.warn('[WebPush] Échec enregistrement abonnement platforme:', err);
@@ -233,7 +232,6 @@ export async function subscribeSellerToPush(sellerId) {
             return false;
         }
 
-        console.log('[WebPush] Terminal vendeur enregistré pour les alertes push en veille !');
         return true;
     } catch (err) {
         console.warn('[WebPush] Échec enregistrement push en veille:', err);

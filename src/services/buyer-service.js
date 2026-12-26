@@ -179,10 +179,11 @@ export async function verifyBuyerOtp({ email, token, password = null, registrati
 
     if (password) {
         assertStrongPassword(password);
-        try {
-            await supabase.auth.updateUser({ password });
-        } catch (pwdErr) {
-            console.warn('[BuyerService] Définition du mot de passe:', pwdErr?.message || pwdErr);
+        const { error: pwdErr } = await supabase.auth.updateUser({ password });
+        if (pwdErr) {
+            throw new Error(
+                pwdErr.message || "Votre email est vérifié, mais le mot de passe n'a pas pu être enregistré. Veuillez réessayer."
+            );
         }
     }
 

@@ -201,7 +201,18 @@ async function initApp() {
                 }
             }
 
-            checkoutModalController.open(activeProfile || null);
+            if (!activeProfile) {
+                buyerAuthModalController.open({
+                    tab: 'register',
+                    message: 'Créez votre compte étudiant ou connectez-vous (@univ-thies.sn) pour finaliser votre commande. Votre panier est conservé.',
+                    onSuccess: ({ profile }) => {
+                        checkoutModalController.open(profile || appState.currentUser || null);
+                    },
+                });
+                return;
+            }
+
+            checkoutModalController.open(activeProfile);
         },
     });
 
@@ -586,14 +597,25 @@ async function initApp() {
     function promptBuyerAccountBeforeSellerLogin() {
         buyerAuthModalController.open({
             tab: 'login',
-            message: 'Pour accéder à la connexion vendeur, connectez-vous ou créez d’abord votre compte étudiant acheteur (@univ-thies.sn).',
+            message: 'Connectez-vous avec votre compte étudiant (@univ-thies.sn) pour accéder à votre espace vendeur ou ouvrir votre boutique.',
             onSuccess: ({ profile }) => {
-                renderProfileView();
-                if (profile?.role !== 'acheteur') {
-                    showToast('Un compte étudiant acheteur est nécessaire avant la connexion vendeur.', 'warning');
+                if (profile?.role === 'amicale') {
+                    navigateToView('amicale-dashboard');
                     return;
                 }
-                sellerAuthModalController.open('login');
+                if (profile?.role === 'vendeur' || profile?.role === 'superadmin') {
+                    appState.currentSeller = profile;
+                    try {
+                        localStorage.setItem(LOCAL_SELLER_KEY, JSON.stringify(profile));
+                    } catch {}
+                    if (profile.must_change_password) {
+                        forcePasswordChangeModalController.open(profile);
+                        return;
+                    }
+                    navigateToView('seller');
+                    return;
+                }
+                navigateToView('profile');
             },
         });
     }
@@ -626,6 +648,10 @@ async function initApp() {
             const userSession = await getCurrentUserSession();
             if (userSession?.profile) {
                 appState.currentUser = userSession.profile;
+                if (userSession.profile.role === 'amicale') {
+                    navigateToView('amicale-dashboard');
+                    return;
+                }
                 navigateToView('profile');
             } else {
                 promptBuyerAccountBeforeSellerLogin();
@@ -1619,11 +1645,10 @@ if (
     const registerServiceWorker = () => {
         let isRefreshing = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (!isRefreshing) {
-                isRefreshing = true;
-                console.log('[SW] Nouveau contrôleur actif, rechargement automatique...');
-                window.location.reload();
-            }
+                if (!isRefreshing) {
+                    isRefreshing = true;
+                    window.location.reload();
+                }
         });
 
         navigator.serviceWorker
@@ -1635,7 +1660,6 @@ if (
                     if (newWorker) {
                         newWorker.addEventListener('statechange', () => {
                             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                console.log('[SW] Nouvelle version déployée, rechargement...');
                                 window.location.reload();
                             }
                         });

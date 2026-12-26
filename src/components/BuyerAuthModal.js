@@ -178,7 +178,12 @@ export function createBuyerAuthModal({ onAuthenticated } = {}) {
                             <i class="fa-regular fa-eye text-sm"></i>
                         </button>
                     </div>
-                    <p class="text-[11px] text-slate-400 mt-1">Minimum 8 caractères dont 1 majuscule, 1 minuscule et 1 chiffre.</p>
+                    <ul id="buyer-pwd-rules" class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-slate-400">
+                        <li data-rule="length" class="flex items-center gap-1"><i class="fa-regular fa-circle text-[9px]"></i>8 caractères min.</li>
+                        <li data-rule="upper" class="flex items-center gap-1"><i class="fa-regular fa-circle text-[9px]"></i>1 majuscule</li>
+                        <li data-rule="lower" class="flex items-center gap-1"><i class="fa-regular fa-circle text-[9px]"></i>1 minuscule</li>
+                        <li data-rule="digit" class="flex items-center gap-1"><i class="fa-regular fa-circle text-[9px]"></i>1 chiffre</li>
+                    </ul>
                 </div>
 
                 <div>
@@ -307,6 +312,19 @@ export function createBuyerAuthModal({ onAuthenticated } = {}) {
                         Retour à la connexion
                     </button>
                 </form>
+
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2 text-center">
+                    <p class="text-[11px] text-slate-500">Email non reçu ? Contactez l'assistance en secours :</p>
+                    <a
+                        href="${SUPPORT_CONFIG.whatsappResetUrl}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 min-h-[40px] cursor-pointer"
+                    >
+                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                        <span>Assistance WhatsApp (${SUPPORT_CONFIG.phoneDisplay})</span>
+                    </a>
+                </div>
             </div>
         `;
     }
@@ -374,6 +392,38 @@ export function createBuyerAuthModal({ onAuthenticated } = {}) {
         ambInput?.addEventListener('blur', () => {
             ambInput.value = ambInput.value.trim().toUpperCase();
         });
+
+        // Indicateur visuel temps réel des règles de mot de passe
+        const regPwdInput = modalEl.querySelector('#buyer-reg-password');
+        const rulesEl = modalEl.querySelector('#buyer-pwd-rules');
+        regPwdInput?.addEventListener('input', () => {
+            if (!rulesEl) return;
+            const val = regPwdInput.value || '';
+            const checks = {
+                length: val.length >= 8,
+                upper: /[A-Z]/.test(val),
+                lower: /[a-z]/.test(val),
+                digit: /\d/.test(val),
+            };
+            Object.entries(checks).forEach(([rule, ok]) => {
+                const li = rulesEl.querySelector(`[data-rule="${rule}"]`);
+                if (!li) return;
+                li.className = `flex items-center gap-1 ${ok ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`;
+                const icon = li.querySelector('i');
+                if (icon) {
+                    icon.className = ok ? 'fa-solid fa-circle-check text-[9px]' : 'fa-regular fa-circle text-[9px]';
+                }
+            });
+        });
+
+        // Filtrage numérique strict + focus automatique sur le champ OTP
+        const otpInputEl = modalEl.querySelector('#buyer-otp-input');
+        if (otpInputEl) {
+            otpInputEl.addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+            });
+            setTimeout(() => otpInputEl.focus(), 100);
+        }
 
         // Formulaire d'inscription
         modalEl.querySelector('#buyer-register-form')?.addEventListener('submit', async (e) => {

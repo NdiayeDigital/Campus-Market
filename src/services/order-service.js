@@ -92,7 +92,7 @@ export async function syncPendingOrders() {
 
         const count = pending.length;
         clearPendingOfflineOrders();
-        console.log(`✅ [OrderService] ${count} commande(s) hors-ligne synchronisée(s) avec succès.`);
+        console.info(`✅ [OrderService] ${count} commande(s) hors-ligne synchronisée(s) avec succès.`);
 
         // Émission d'un événement global pour informer l'UI
         window.dispatchEvent(
@@ -111,7 +111,6 @@ export async function syncPendingOrders() {
 // Écoute automatique du rétablissement de la connectivité réseau
 if (typeof window !== 'undefined') {
     window.addEventListener('online', () => {
-        console.log('[OrderService] Connexion Internet rétablie. Tentative de synchronisation...');
         syncPendingOrders();
     });
 }
@@ -208,7 +207,7 @@ export async function createOrder({
 
     const reference = generateOrderReference();
 
-    // Rattachement optionnel à la session acheteur si connecté (null pour un achat invité sans compte)
+    // Authentification étudiante obligatoire avant création de commande (RLS stricte auth.uid() = buyer_id)
     let buyerId = null;
     try {
         const { data: authData } = await supabase.auth.getUser();
@@ -217,6 +216,12 @@ export async function createOrder({
         }
     } catch {
         buyerId = null;
+    }
+
+    if (!buyerId) {
+        const authErr = new Error('Veuillez créer un compte ou vous connecter avec votre email @univ-thies.sn pour passer commande.');
+        authErr.code = 'AUTH_REQUIRED';
+        throw authErr;
     }
 
         // 1. Vérification et rattachement dynamique de seller_id pour chaque article du panier

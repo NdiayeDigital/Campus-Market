@@ -61,42 +61,29 @@ export function createUserProfileView({
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Carte Acheteur -->
-                <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between gap-5">
+            <div class="max-w-lg mx-auto w-full">
+                <!-- Carte Compte Étudiant unique (Créer un compte / Se connecter) -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm flex flex-col justify-between gap-6">
                     <div>
                         <div class="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center text-xl mb-4">
                             <i class="fa-solid fa-user-graduate"></i>
                         </div>
-                        <h2 class="font-heading font-extrabold text-lg text-slate-900 mb-1.5">Espace Étudiant Acheteur</h2>
-                        <p class="text-xs text-slate-600 leading-relaxed">
-                            L'achat est libre sans compte. Connectez-vous avec votre email <strong>@univ-thies.sn</strong> pour accéder à votre profil acheteur, retrouver vos commandes ou gérer votre espace vendeur.
+                        <h2 class="font-heading font-extrabold text-xl text-slate-900 mb-1.5">Compte Étudiant UIDT</h2>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Créez votre compte ou connectez-vous avec votre email <strong>@univ-thies.sn</strong> pour commander, suivre vos achats et — une fois connecté — activer votre boutique vendeur en un clic.
                         </p>
                     </div>
                     <div class="flex flex-col gap-2.5">
-                        <button type="button" id="btn-guest-register" class="w-full py-3 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-primary/20 transition-all min-h-[44px] cursor-pointer">
+                        <button type="button" id="btn-guest-register" class="w-full py-3.5 bg-primary hover:bg-primary-dark text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-primary/20 transition-all min-h-[46px] cursor-pointer">
                             Créer un compte
                         </button>
-                        <button type="button" id="btn-guest-login" class="w-full py-3 bg-white hover:bg-slate-50 text-primary border border-primary/30 font-heading font-bold text-sm rounded-xl transition-all min-h-[44px] cursor-pointer">
+                        <button type="button" id="btn-guest-login" class="w-full py-3.5 bg-white hover:bg-slate-50 text-primary border border-primary/30 font-heading font-bold text-sm rounded-xl transition-all min-h-[46px] cursor-pointer">
                             Se connecter
                         </button>
                     </div>
-                </div>
-
-                <!-- Carte Devenir Vendeur -->
-                <div class="bg-gradient-to-br from-amber-50 to-orange-50 rounded-3xl border border-amber-200/80 p-6 shadow-sm flex flex-col justify-between gap-5">
-                    <div>
-                        <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-700 flex items-center justify-center text-xl mb-4">
-                            <i class="fa-solid fa-shop"></i>
-                        </div>
-                        <h2 class="font-heading font-extrabold text-lg text-slate-900 mb-1.5">Devenir Vendeur</h2>
-                        <p class="text-xs text-slate-700 leading-relaxed">
-                            Vous vendez des plats, vêtements, accessoires ou services sur le campus ? Ouvrez votre boutique étudiante gratuitement avec le <strong>Pack Découverte</strong>.
-                        </p>
-                    </div>
-                    <button type="button" id="btn-guest-become-seller" class="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-heading font-bold text-sm rounded-xl shadow-md shadow-amber-600/20 transition-all min-h-[44px] cursor-pointer">
-                        <i class="fa-solid fa-store mr-1.5"></i>Devenir Vendeur
-                    </button>
+                    <p class="text-[11px] text-slate-400 text-center leading-snug">
+                        <i class="fa-solid fa-store mr-1"></i>L'accès <strong>Devenir Vendeur</strong> s'affiche automatiquement dès que vous êtes connecté avec votre compte étudiant.
+                    </p>
                 </div>
             </div>
         `;
@@ -109,9 +96,6 @@ export function createUserProfileView({
         });
         container.querySelector('#btn-guest-login')?.addEventListener('click', () => {
             if (typeof onOpenAuth === 'function') onOpenAuth('login');
-        });
-        container.querySelector('#btn-guest-become-seller')?.addEventListener('click', () => {
-            if (typeof onOpenSellerAuth === 'function') onOpenSellerAuth();
         });
     }
 

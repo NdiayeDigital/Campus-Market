@@ -315,7 +315,6 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     table: 'orders',
                 },
                 async (payload) => {
-                    console.log('[SuperAdmin Realtime] Événement commande:', payload);
 
                     if (payload.eventType === 'UPDATE' && payload.new?.status === 'cancelled') {
                         const ref = payload.new.reference || `#CMD-${(payload.new.id || '').slice(0, 6).toUpperCase()}`;
@@ -356,8 +355,7 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     schema: 'public',
                     table: 'push_broadcasts',
                 },
-                async (payload) => {
-                    console.log('[SuperAdmin Realtime] Événement push_broadcasts:', payload?.eventType);
+                async () => {
                     try {
                         await refreshPushBroadcastsState();
 
@@ -377,7 +375,6 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     table: 'seller_payments',
                 },
                 async (payload) => {
-                    console.log('[SuperAdmin Realtime] Événement seller_payments:', payload);
                     if (payload.eventType === 'INSERT' || (payload.eventType === 'UPDATE' && payload.new?.status === 'pending')) {
                         const planLabel = payload.new?.plan === 'pro' ? 'Pack Business (2 000 FCFA)' : 'Pack Pro (1 000 FCFA)';
                         if (typeof onShowToast === 'function') {
@@ -434,7 +431,6 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     table: 'advertisements',
                 },
                 async (payload) => {
-                    console.log('[SuperAdmin Realtime] Événement advertisements:', payload);
                     if (payload.eventType === 'INSERT' || (payload.eventType === 'UPDATE' && (payload.new?.status === 'a_valider' || payload.new?.status === 'paiement_en_attente'))) {
                         const studentName = (payload.new?.student_prenom || payload.new?.student_nom)
                             ? `${payload.new?.student_prenom || ''} ${payload.new?.student_nom || ''}`.trim()
@@ -459,7 +455,6 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                     table: 'student_announcements',
                 },
                 async (payload) => {
-                    console.log('[SuperAdmin Realtime] Événement student_announcements:', payload);
                     if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new?.status === 'a_valider') {
                         const studentName = `${payload.new?.prenom || ''} ${payload.new?.nom || ''}`.trim() || 'Un étudiant';
                         if (typeof onShowToast === 'function') {
