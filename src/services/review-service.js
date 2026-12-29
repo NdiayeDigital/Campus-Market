@@ -150,24 +150,43 @@ export async function submitReview({ sellerId, orderId = null, rating, comment =
             .select('id, rating, comment, created_at, order_id, buyer_id');
 
         if (error) {
-            // Repli sans .select() si RLS bloque la lecture du retour
-            console.warn('[ReviewService] Avertissement insertion avis avec select:', error.message);
-            const { error: insertErr } = await supabase.from('reviews').insert([payload]);
-            if (insertErr) {
-                throw new Error(`Impossible d'enregistrer votre avis: ${insertErr.message}`);
+            // Erreur métier réelle (doublon commande, RLS, contrainte...) : ne PAS réessayer en aveugle !
+            if (error.code === '23505') {
+                throw new Error('Vous avez déjà déposé un avis pour cette commande.');
             }
-            return {
-                id: 'rev_' + Date.now(),
-                ...payload,
-                created_at: new Date().toISOString(),
-                buyer_name: cleanBuyerName || null,
-            };
+            if (error.code === '42501') {
+                throw new Error('Veuillez vous connecter avec votre compte étudiant pour publier un avis.');
+            }
+
+            // Repli sans .select() UNIQUEMENT si la lecture du retour est bloquée après insertion
+            if (String(error.message || '').toLowerCase().includes('select')) {
+                const { error: insertErr } = await supabase.from('reviews').insert([payload]);
+                if (insertErr) {
+                    if (insertErr.code === '23505') {
+                        throw new Error('Vous avez déjà déposé un avis pour cette commande.');
+                    }
+                    throw new Error(`Impossible d'enregistrer votre avis : ${insertErr.message}`);
+                }
+                return {
+                    id: 'rev_' + Date.now(),
+                    ...payload,
+                    comment: cleanComment,
+                    created_at: new Date().toISOString(),
+                    buyer_name: cleanBuyerName || null,
+                };
+            }
+
+            throw new Error(`Impossible d'enregistrer votre avis : ${error.message}`);
         }
 
         const inserted = (data && data[0]) || { ...payload, id: 'rev_' + Date.now() };
+        const match = String(inserted.comment || '').match(/^\[(?:Avis de )?([^\]]+)\]\s*:?\s*(.*)$/s);
+        const displayComment = match ? match[2].trim() : String(inserted.comment || '').trim();
+        const displayBuyerName = (match ? match[1].trim() : '') || cleanBuyerName || null;
         return {
             ...inserted,
-            buyer_name: cleanBuyerName || null,
+            comment: displayComment,
+            buyer_name: displayBuyerName,
         };
     } catch (err) {
         console.error('[ReviewService] Erreur insertion avis:', err);

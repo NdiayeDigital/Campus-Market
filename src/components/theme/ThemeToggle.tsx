@@ -75,7 +75,7 @@ export function useThemeMode() {
   return { mode, setTheme, mounted };
 }
 
-export function ThemeToggleButton() {
+export function ThemeToggleButton({ className }: { className?: string } = {}) {
   const { mode, setTheme, mounted } = useThemeMode();
 
   const cycle = () => {
@@ -97,7 +97,10 @@ export function ThemeToggleButton() {
       onClick={cycle}
       aria-label={label}
       title={label}
-      className="p-2 rounded-full text-slate-600 hover:bg-slate-100 transition-colors"
+      className={
+        className ||
+        'p-2 rounded-full text-slate-600 hover:bg-slate-100 transition-colors'
+      }
     >
       {!mounted || mode === 'system' ? (
         <Monitor className="w-5 h-5" />

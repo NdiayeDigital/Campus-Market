@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Ban,
+  CheckCircle2,
   Loader2,
   MapPin,
   MessageCircle,
@@ -70,6 +71,7 @@ export default function OrdersPage() {
   } | null>(null);
 
   const [reviewOrder, setReviewOrder] = useState<OrderRow | null>(null);
+  const [reviewedOrderIds, setReviewedOrderIds] = useState<Set<string>>(() => new Set());
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -80,7 +82,25 @@ export default function OrdersPage() {
     setLoading(true);
     try {
       const res = (await fetchBuyerOrders()) as OrderRow[];
-      setOrders(Array.isArray(res) ? res : []);
+      const list = Array.isArray(res) ? res : [];
+      setOrders(list);
+      const orderIds = list.map((o) => o.id).filter((id): id is string => Boolean(id));
+      if (orderIds.length > 0) {
+        const { supabase } = await import('@/services/supabase');
+        const { data: existingReviews } = await supabase
+          .from('reviews')
+          .select('order_id')
+          .in('order_id', orderIds);
+        if (Array.isArray(existingReviews)) {
+          setReviewedOrderIds(
+            new Set(
+              existingReviews
+                .map((r: { order_id?: string | null }) => r.order_id)
+                .filter((id): id is string => Boolean(id)),
+            ),
+          );
+        }
+      }
     } catch {
       setOrders([]);
     } finally {
@@ -170,6 +190,13 @@ export default function OrdersPage() {
         comment,
         buyerName,
       });
+      if (reviewOrder.id) {
+        setReviewedOrderIds((prev) => {
+          const next = new Set(prev);
+          next.add(reviewOrder.id as string);
+          return next;
+        });
+      }
       setReviewOrder(null);
       setComment('');
       setRating(5);
@@ -433,14 +460,26 @@ export default function OrdersPage() {
 
                       <div className="flex items-center gap-2">
                         {isDeliveredOrderStatus(order.status) && order.seller_id && (
-                          <button
-                            type="button"
-                            onClick={() => setReviewOrder(order)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
-                          >
-                            <Star className="w-3.5 h-3.5" />
-                            Laisser un avis
-                          </button>
+                          order.id && reviewedOrderIds.has(order.id) ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Avis publié
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReviewError('');
+                                setRating(5);
+                                setComment('');
+                                setReviewOrder(order);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold"
+                            >
+                              <Star className="w-3.5 h-3.5" />
+                              Laisser un avis
+                            </button>
+                          )
                         )}
 
                         {isCancellableOrderStatus(order.status) && (

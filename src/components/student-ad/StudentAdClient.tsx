@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { BackButton } from '@/components/layout/BackBar';
 import {
-  ArrowLeft,
   CheckCircle2,
   Copy,
   ExternalLink,
@@ -238,13 +238,7 @@ export function StudentAdClient() {
 
   return (
     <div className="max-w-2xl mx-auto px-3 sm:px-6 py-6 space-y-5">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-primary"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Retour au catalogue</span>
-      </Link>
+      <BackButton label="Retour" fallback="/" />
 
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-7 space-y-5">
         <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100">

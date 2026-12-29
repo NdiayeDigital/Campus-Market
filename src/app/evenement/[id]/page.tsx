@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CalendarDays, MapPin, Ticket } from 'lucide-react';
+import { BackButton } from '@/components/layout/BackBar';
+import { CalendarDays, MapPin, Ticket } from 'lucide-react';
 import { supabase } from '@/services/supabase';
 
 interface CampusEventRow {
@@ -69,13 +70,7 @@ export default async function EventSharePage({
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-6 py-5 space-y-5">
-      <Link
-        href="/events"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-primary"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Tous les événements</span>
-      </Link>
+      <BackButton label="Retour" fallback="/events" />
 
       <article className="bg-white rounded-3xl border border-slate-100 shadow-card overflow-hidden">
         {event.banner_url && (

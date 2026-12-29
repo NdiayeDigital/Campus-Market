@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { BackButton } from '@/components/layout/BackBar';
 import {
-  ArrowLeft,
   Heart,
   MapPin,
   ShieldCheck,
@@ -60,13 +60,7 @@ export function ProductDetailClient({
 
   return (
     <div className="max-w-5xl mx-auto px-3 sm:px-6 py-5 space-y-8">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-primary"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Retour au catalogue</span>
-      </Link>
+      <BackButton label="Retour" fallback="/" />
 
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden grid grid-cols-1 md:grid-cols-2">
         <div className="flex flex-col bg-slate-100">

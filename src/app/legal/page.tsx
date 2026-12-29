@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { BackButton } from '@/components/layout/BackBar';
 import { ABOUT_DATA, TERMS_DATA, PRIVACY_DATA } from '@/content/legal-content';
 
 interface LegalDoc {
@@ -17,13 +16,7 @@ export default function LegalPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-6 py-6 space-y-6">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-primary"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Retour au catalogue</span>
-      </Link>
+      <BackButton label="Retour" fallback="/" />
 
       <h1 className="font-heading font-extrabold text-2xl text-slate-900">
         Mentions légales & Conditions d’utilisation
