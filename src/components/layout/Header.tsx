@@ -7,7 +7,6 @@ import { ShoppingBag, Heart, Search, User, X } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { ThemeToggleButton } from '@/components/theme/ThemeToggle';
 
-const DISMISS_KEY = 'cm_new_year_header_2027_dismissed';
 const END_DATE_ISO = '2027-01-06T23:59:59Z';
 
 interface Spark {
@@ -46,19 +45,14 @@ export function Header() {
   } = useApp();
 
   const [festiveActive, setFestiveActive] = useState(false);
-  const [greetingVisible, setGreetingVisible] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     try {
-      const inSeason = Date.now() <= new Date(END_DATE_ISO).getTime();
-      const dismissed = window.localStorage.getItem(DISMISS_KEY) === '1';
-      setFestiveActive(inSeason && !dismissed);
-      setGreetingVisible(inSeason && !dismissed);
+      setFestiveActive(Date.now() <= new Date(END_DATE_ISO).getTime());
     } catch {
       setFestiveActive(false);
-      setGreetingVisible(false);
     }
   }, []);
 
@@ -212,16 +206,6 @@ export function Header() {
     };
   }, [festiveActive]);
 
-  const handleDismissFestive = () => {
-    setGreetingVisible(false);
-    setFestiveActive(false);
-    try {
-      window.localStorage.setItem(DISMISS_KEY, '1');
-    } catch {
-      // Ignore storage error
-    }
-  };
-
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
     if (pathname !== '/' && value.trim()) {
@@ -263,9 +247,9 @@ export function Header() {
         </>
       )}
 
-      {/* Ligne supérieure de vœux (fusionnée sans couture dans le même header) */}
-      {greetingVisible && (
-        <div className="relative z-10 max-w-7xl mx-auto px-9 sm:px-14 pt-2 pb-1 flex items-center justify-center text-center">
+      {/* Ligne supérieure de vœux (permanente jusqu'au 6 janvier 2027) */}
+      {festiveActive && (
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-2 pb-1 flex items-center justify-center text-center">
           <p className="text-[11px] sm:text-xs leading-snug text-blue-50/95 tracking-[0.01em]">
             <strong className="font-heading font-extrabold bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-200 bg-clip-text text-transparent">
               Bonne année 2027
@@ -278,14 +262,6 @@ export function Header() {
               vous souhaite une année pleine de réussite
             </span>
           </p>
-          <button
-            type="button"
-            onClick={handleDismissFestive}
-            aria-label="Masquer le thème Nouvel An"
-            className="absolute right-2 sm:right-4 top-1.5 p-1 rounded-full text-blue-200/75 hover:text-white hover:bg-white/15 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
         </div>
       )}
 
