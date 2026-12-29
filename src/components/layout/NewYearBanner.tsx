@@ -1,53 +1,84 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { X } from 'lucide-react';
 
+const DISMISS_KEY = 'cm_new_year_banner_2027_dismissed';
 const END_DATE_ISO = '2027-01-06T23:59:59Z';
 
 /**
- * Frise décorative SVG 8px de thème Nouvel An 2027 (inspirée d'une guirlande discrète),
- * aux couleurs Campus Market (bleu nuit + confettis or & bleu ciel).
- * S'affiche uniquement jusqu'au 6 janvier 2027 inclus.
+ * Bannière de fin d'année minimaliste (modèle Tailwind UI Announcement Banner) :
+ * fond sombre épuré, halo ambiant bleu Campus Market & or, typographie nette,
+ * bouton de fermeture discret et expiration automatique après le 6 janvier 2027.
  */
 export function NewYearBanner() {
-  const [active, setActive] = useState(false);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     try {
-      setActive(Date.now() <= new Date(END_DATE_ISO).getTime());
+      if (Date.now() > new Date(END_DATE_ISO).getTime()) return;
+      if (window.localStorage.getItem(DISMISS_KEY) === '1') return;
+      setVisible(true);
     } catch {
-      setActive(false);
+      setVisible(true);
     }
   }, []);
 
-  if (!active) return null;
+  if (!visible) return null;
+
+  const handleDismiss = () => {
+    setVisible(false);
+    try {
+      window.localStorage.setItem(DISMISS_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   return (
     <div
-      aria-hidden="true"
-      className="w-full h-2 overflow-hidden bg-[#0F2557] border-b border-amber-400/25 shrink-0"
+      role="banner"
+      className="relative isolate flex items-center justify-between gap-x-4 overflow-hidden bg-slate-950 px-4 py-2 sm:px-6 sm:before:flex-1 border-b border-white/10"
     >
-      <svg
-        className="w-full h-2 block"
-        preserveAspectRatio="none"
-        xmlns="http://www.w3.org/2000/svg"
+      {/* Halo ambiant subtil bleu Campus Market + or */}
+      <div
+        aria-hidden="true"
+        className="absolute top-1/2 left-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 blur-2xl"
       >
-        <defs>
-          <pattern
-            id="cm-ny-frise-pattern"
-            x="0"
-            y="0"
-            width="28"
-            height="8"
-            patternUnits="userSpaceOnUse"
+        <div className="aspect-[577/180] w-[38rem] bg-gradient-to-r from-[#1D4ED8]/45 via-[#3B82F6]/30 to-[#F59E0B]/35 opacity-70" />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
+        <p className="text-xs sm:text-[13px] leading-5 text-slate-200">
+          <strong className="font-semibold text-white">Bonne année 2027</strong>
+          <svg
+            viewBox="0 0 2 2"
+            className="mx-2 inline h-0.5 w-0.5 fill-amber-400"
+            aria-hidden="true"
           >
-            <circle cx="5" cy="4" r="1.8" fill="#FBBF24" />
-            <circle cx="14" cy="4" r="1.2" fill="#93C5FD" />
-            <polygon points="22,1.5 24,4 22,6.5 20,4" fill="#FDE68A" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="8" fill="url(#cm-ny-frise-pattern)" />
-      </svg>
+            <circle cx={1} cy={1} r={1} />
+          </svg>
+          Toute l’équipe Campus Market UIDT vous souhaite une année pleine de réussite.
+        </p>
+        <Link
+          href="/events"
+          className="flex-none rounded-full bg-white/10 px-3 py-0.5 text-[11px] font-semibold text-white ring-1 ring-inset ring-white/15 hover:bg-white/20 transition-colors"
+        >
+          Événements <span aria-hidden="true">&rarr;</span>
+        </Link>
+      </div>
+
+      <div className="flex flex-1 justify-end">
+        <button
+          type="button"
+          onClick={handleDismiss}
+          className="-m-1.5 p-1.5 text-slate-400 hover:text-white transition-colors"
+          aria-label="Fermer la bannière"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }
