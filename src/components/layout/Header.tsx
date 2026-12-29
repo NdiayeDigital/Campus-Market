@@ -33,7 +33,12 @@ export function Header() {
       : profile?.shop_name || profile?.full_name || user?.email?.split('@')[0] || 'Compte';
 
   return (
-    <header className="sticky-gpu-top z-40 glass-panel border-b border-slate-200/80 pt-safe">
+    <header className="sticky-gpu-top z-40 glass-panel border-b border-slate-200/80 pt-safe relative overflow-hidden">
+      {/* Ligne scintillante subtile thème Nouvel An */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-[linear-gradient(90deg,transparent_0%,#1D4ED8_25%,#FBBF24_50%,#1D4ED8_75%,transparent_100%)] bg-[length:200%_100%] animate-shimmer motion-reduce:animate-none opacity-80"
+      />
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
         <Link href="/" className="flex items-center gap-2 shrink-0 py-1">
           <img
