@@ -115,7 +115,7 @@ export function BuyerAuthModal() {
             <form onSubmit={handleLogin} className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email UIDT ou personnel
+                  Email UIDT 
                 </label>
                 <input
                   type="email"
