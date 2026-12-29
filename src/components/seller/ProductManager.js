@@ -450,7 +450,7 @@ export function createProductManager({
         price: '',
         old_price: '',
         stock: '10',
-        category: 'plats-boissons',
+        category: '',
         description: '',
         photos: [], // Array de { file, previewUrl, compressedBlob, compressedDataUrl }
         // Getters rétrocompatibles
@@ -808,6 +808,7 @@ export function createProductManager({
                                 required 
                                 class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none transition-all min-h-[42px] cursor-pointer"
                             >
+                                <option value="" disabled ${!addFormData.category ? 'selected' : ''}>— Choisir une catégorie —</option>
                                 ${CATEGORIES.filter((c) => c.id !== 'all').map((c) => `
                                     <option value="${c.id}" ${c.id === addFormData.category ? 'selected' : ''}>${c.label}</option>
                                 `).join('')}
@@ -1536,9 +1537,9 @@ export function createProductManager({
                     .map((p) => p.compressedBlob || p.file)
                     .filter(Boolean);
 
-                if (!title || !price) {
+                if (!title || !price || !category) {
                     if (errorEl) {
-                        errorEl.textContent = 'Le nom du produit et le prix sont obligatoires.';
+                        errorEl.textContent = 'Le nom, le prix et la catégorie de l’article sont obligatoires.';
                         errorEl.classList.remove('hidden');
                     }
                     return;
@@ -1573,7 +1574,7 @@ export function createProductManager({
                         price: '',
                         old_price: '',
                         stock: '10',
-                        category: 'plats-boissons',
+                        category: '',
                         description: '',
                         photos: [],
                         get imageFile() {

@@ -142,11 +142,13 @@ const cleanScan = runSecretScan();
 assert.equal(cleanScan.violations.length, 0, 'Le dépôt suivi par Git ne doit contenir aucune fuite ni fichier sensible');
 console.log(`✅ [AntiSecrets] Scanner validé (${cleanScan.scannedCount} fichiers suivis propres)`);
 
-// 2. Configuration vercel.json exclusion /api/
+// 2. Configuration vercel.json : routage Next.js natif (sans capture de /api/) ou exclusion explicite SPA
 const vercelJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8'));
 const hasApiExclusionRewrite = vercelJson.rewrites?.some((r) => r.source.includes('(?!api/)'));
-assert.ok(hasApiExclusionRewrite, 'vercel.json doit exclure /api/ du rewrite SPA');
-console.log('✅ [Vercel] Rewrite SPA exclut bien /api/*');
+const hasCatchAllRewrite = vercelJson.rewrites?.some((r) => r.source === '/(.*)' || r.source === '/:path*');
+const isSafeNextJsRouting = vercelJson.framework === 'nextjs' && !hasCatchAllRewrite;
+assert.ok(isSafeNextJsRouting || hasApiExclusionRewrite, 'vercel.json doit utiliser Next.js sans intercepter /api/* ou exclure /api/ du rewrite SPA');
+console.log(isSafeNextJsRouting ? '✅ [Vercel] Routage Next.js natif (/api/* préservé)' : '✅ [Vercel] Rewrite SPA exclut bien /api/*');
 
 // 3. Tarifs alignés dans create-subscription-checkout.js (1000 / 2000 FCFA)
 const prevSaspaySecret = process.env.SASPAY_SECRET_KEY;

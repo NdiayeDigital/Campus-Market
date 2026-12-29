@@ -117,6 +117,7 @@ async function processAndUploadProductPhoto(item, sellerId, index = 0) {
  * @param {Array<File|Blob|string>} [data.imageFiles] - Tableau de photos (jusqu'à 3)
  * @param {string} [data.icon='fa-box'] - Icône de secours
  * @param {string} [data.color='#1D4ED8'] - Couleur de fond de secours
+ * @param {string} [data.description=''] - Description détaillée du produit
  * @returns {Promise<Object>} Produit créé
  */
 export async function createProduct({

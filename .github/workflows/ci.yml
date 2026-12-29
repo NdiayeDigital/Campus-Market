@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate:
-    name: Anti-Secrets, Tests & Build Vite
+    name: Anti-Secrets, Typecheck, Tests & Build Next.js
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le dépôt
@@ -26,5 +26,5 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      - name: Exécuter le contrôle complet (secrets, tests, build)
-        run: npm run check
+      - name: Exécuter le contrôle complet (typecheck, secrets, tests, build)
+        run: npm run typecheck && npm run check

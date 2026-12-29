@@ -5,6 +5,12 @@
  */
 
 import { supabase } from './supabase.js';
+import {
+    assertLoginNotLocked,
+    recordFailedLogin,
+    clearFailedLogins,
+    formatFailedLoginMessage,
+} from '../utils/login-rate-limit.js';
 import { isUniversityEmail, isValidSenegalPhone, assertStrongPassword } from '../utils/security.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
 import { SUBSCRIPTION_PLANS, getMaxProductsForPlan } from '../config/subscription.js';
@@ -300,6 +306,8 @@ export async function loginBuyer({ email, password }) {
         throw new Error("Utilisez votre adresse email institutionnelle (@univ-thies.sn).");
     }
 
+    assertLoginNotLocked(cleanEmail);
+
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
@@ -315,9 +323,11 @@ export async function loginBuyer({ email, password }) {
                 email: cleanEmail,
             };
         }
-        throw new Error('Identifiants incorrects ou compte inexistant.');
+        const status = recordFailedLogin(cleanEmail);
+        throw new Error(formatFailedLoginMessage('Identifiants incorrects ou compte inexistant.', status));
     }
 
+    clearFailedLogins(cleanEmail);
     const user = authData.user;
     let profile = null;
     try {

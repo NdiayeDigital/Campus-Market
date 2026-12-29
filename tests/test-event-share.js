@@ -47,7 +47,7 @@ const sampleDonation = {
     partner: { name: 'Amicale des Étudiants en Sciences' },
 };
 const donUrl = getDonationShareUrl(sampleDonation.id);
-assert.equal(donUrl, 'https://campusmarket-uidt.com/#dons?id=don-uidt-2026');
+assert.equal(donUrl, 'https://campusmarket-uidt.com/donations?id=don-uidt-2026');
 const donText = getDonationShareText(sampleDonation);
 assert.ok(donText.includes('Caisse sociale AES'));
 assert.ok(donText.includes('Amicale des Étudiants en Sciences'));

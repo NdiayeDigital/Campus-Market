@@ -111,6 +111,9 @@ console.log('✅ [#privacy & #confidentialite] Résolution de la Politique de Co
 // Test 12: Pages Vie de Campus actuelles et à venir (#logements, #evenements, #partenaires)
 assert.equal(resolveRoute('#logements').view, 'housing');
 assert.equal(resolveRoute('#amicales').view, 'housing');
+assert.deepEqual(resolveRoute('#logements/publier'), { view: 'housing', params: { openSubmit: true } });
+assert.deepEqual(resolveRoute('#logements?publish=1'), { view: 'housing', params: { openSubmit: true } });
+assert.deepEqual(resolveRoute('#seller/add-product'), { view: 'seller', params: { subTab: 'add-product' } });
 assert.equal(resolveRoute('#evenements').view, 'events');
 assert.equal(resolveRoute('#partenaires').view, 'partners');
 

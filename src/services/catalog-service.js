@@ -197,6 +197,81 @@ export const CATEGORIES = [
 ];
 
 /**
+ * Retourne le libellé lisible d'une catégorie à partir de son identifiant (slug) ou libellé.
+ * @param {string} category
+ * @returns {string}
+ */
+export function getCategoryLabel(category) {
+    if (!category) return 'Article';
+    const raw = String(category).trim();
+    const match = CATEGORIES.find((c) => c.id === raw || c.id === raw.toLowerCase() || c.label === raw);
+    if (match) return match.label;
+    return raw
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+/**
+ * Regroupe une liste de produits par catégorie normalisée (ordre de CATEGORIES),
+ * en plaçant toujours les produits disponibles avant les indisponibles dans chaque rayon.
+ * Utile pour l'affichage en rayons / étagères façon Amazon & Jumia sur la page d'accueil.
+ * @param {Array<Object>} products
+ * @returns {Array<{ id: string, label: string, icon: string, products: Array<Object> }>}
+ */
+export function groupProductsByCategory(products = []) {
+    if (!Array.isArray(products) || products.length === 0) return [];
+
+    const officialCategories = CATEGORIES.filter((c) => c.id !== 'all');
+    const byId = new Map(officialCategories.map((c) => [c.id, { ...c, products: [] }]));
+
+    for (const product of products) {
+        if (!product) continue;
+        const rawCat = String(product.category || '').trim();
+        const lowerCat = rawCat.toLowerCase();
+        const match = officialCategories.find(
+            (c) => c.id === lowerCat || c.label.toLowerCase() === lowerCat
+        );
+        const bucketId = match ? match.id : 'autres';
+        const bucket = byId.get(bucketId) || byId.get('autres');
+        if (bucket) {
+            bucket.products.push(product);
+        }
+    }
+
+    const sections = [];
+    for (const cat of officialCategories) {
+        const bucket = byId.get(cat.id);
+        if (!bucket || bucket.products.length === 0) continue;
+        const available = bucket.products.filter((p) => !isProductUnavailable(p));
+        const unavailable = bucket.products.filter((p) => isProductUnavailable(p));
+        sections.push({
+            id: bucket.id,
+            label: bucket.label,
+            icon: bucket.icon,
+            products: [...available, ...unavailable],
+        });
+    }
+
+    return sections;
+}
+
+/**
+ * Indique si un produit est momentanément indisponible (rupture, boutique fermée ou suspendue).
+ * @param {Object} product
+ * @returns {boolean}
+ */
+export function isProductUnavailable(product) {
+    if (!product) return true;
+    const seller = product.seller;
+    const isSuspended = seller
+        ? (seller.is_suspended === true || seller.role === 'vendeur_desactive' || seller.role === 'suspendu')
+        : false;
+    const isOpen = seller ? (seller.is_open !== false && !isSuspended) : true;
+    const isOutOfStock = product.stock === 0;
+    return !isOpen || isOutOfStock || isSuspended;
+}
+
+/**
  * Masque uniquement les produits en excès au-delà du plafond autorisé par le pack du vendeur.
  * Conserve les produits en rupture (stock = 0) tant qu'ils restent dans la limite du pack.
  * @param {Array} products
@@ -295,17 +370,28 @@ export function interleaveProductsBySeller(products, { shuffle = true } = {}) {
     }
 
     // Priorisation des produits promus (7 jours avec badge Promo)
+    // et relégation systématique des articles indisponibles (rupture/fermé/suspendu) en fin de liste
     const now = Date.now();
     const isPromoted = (p) => Boolean(p.is_promoted && (!p.promoted_until || new Date(p.promoted_until).getTime() > now));
 
-    const promoted = products.filter(isPromoted);
-    const standard = products.filter((p) => !isPromoted(p));
+    const distributeGroup = (group) => {
+        if (group.length <= 1) return group;
+        const promoted = group.filter(isPromoted);
+        const standard = group.filter((p) => !isPromoted(p));
+        if (promoted.length > 0 && standard.length > 0) {
+            return [...roundRobinDistribute(promoted, shuffle), ...roundRobinDistribute(standard, shuffle)];
+        }
+        return roundRobinDistribute(group, shuffle);
+    };
 
-    if (promoted.length > 0 && standard.length > 0) {
-        return [...roundRobinDistribute(promoted, shuffle), ...roundRobinDistribute(standard, shuffle)];
+    const available = products.filter((p) => !isProductUnavailable(p));
+    const unavailable = products.filter((p) => isProductUnavailable(p));
+
+    if (unavailable.length === 0) {
+        return distributeGroup(products);
     }
 
-    return roundRobinDistribute(products, shuffle);
+    return [...distributeGroup(available), ...distributeGroup(unavailable)];
 }
 
 /**

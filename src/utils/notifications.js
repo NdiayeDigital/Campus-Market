@@ -13,7 +13,7 @@ function getToastContainer() {
     if (!toastContainer || !document.body || !document.body.contains(toastContainer)) {
         toastContainer = document.createElement('div');
         toastContainer.id = 'toast-root';
-        toastContainer.className = 'fixed top-16 inset-x-4 sm:top-5 sm:right-5 sm:inset-x-auto z-[9999] pointer-events-none flex flex-col gap-2.5 max-w-sm sm:max-w-md w-full pt-safe';
+        toastContainer.className = 'fixed bottom-24 inset-x-4 mx-auto lg:bottom-6 lg:right-6 lg:left-auto lg:mx-0 z-[9999] pointer-events-none flex flex-col gap-2.5 max-w-sm sm:max-w-md w-full pb-safe';
         document.body.appendChild(toastContainer);
     }
     return toastContainer;
@@ -58,7 +58,7 @@ export function showToast(message, type = 'success', duration = 3500) {
     const theme = TOAST_THEMES[type] || TOAST_THEMES.success;
 
     const toast = document.createElement('div');
-    toast.className = `pointer-events-auto relative overflow-hidden flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-xl ${theme.accentShadow} transition-all duration-300 transform -translate-y-3 opacity-0`;
+    toast.className = `pointer-events-auto relative overflow-hidden flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-xl ${theme.accentShadow} transition-all duration-300 transform translate-y-3 opacity-0`;
 
     toast.innerHTML = `
         <div class="w-8 h-8 rounded-xl flex items-center justify-center text-sm flex-shrink-0 ${theme.iconBg}">
@@ -81,7 +81,7 @@ export function showToast(message, type = 'success', duration = 3500) {
 
     // Entrée animée
     requestAnimationFrame(() => {
-        toast.classList.remove('-translate-y-3', 'opacity-0');
+        toast.classList.remove('translate-y-3', 'opacity-0');
         toast.classList.add('translate-y-0', 'opacity-100');
         const progressBar = toast.querySelector('.toast-progress-bar');
         if (progressBar) {
@@ -97,7 +97,7 @@ export function showToast(message, type = 'success', duration = 3500) {
     function dismiss() {
         if (dismissTimer) clearTimeout(dismissTimer);
         toast.classList.remove('translate-y-0', 'opacity-100');
-        toast.classList.add('-translate-y-2', 'opacity-0', 'scale-95');
+        toast.classList.add('translate-y-2', 'opacity-0', 'scale-95');
         setTimeout(() => toast.remove(), 250);
     }
 

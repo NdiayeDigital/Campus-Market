@@ -4,10 +4,11 @@
  */
 
 export const VAPID_CONFIG = {
-    // Clé publique VAPID (publique et sans danger côté client - surchargeable par VITE_VAPID_PUBLIC_KEY)
-    publicKey: (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_VAPID_PUBLIC_KEY)
-        ? import.meta.env.VITE_VAPID_PUBLIC_KEY
-        : 'BHqBPmVryy2hCYhoRicHjMK-mKP7d211SBwUOVaVxnXBU52ljxIAPCNGuw9fMJjqqC9O_iaBvhNgpoyALrci3w4',
+    // Clé publique VAPID (publique et sans danger côté client - surchargeable par NEXT_PUBLIC_VAPID_PUBLIC_KEY ou VITE_VAPID_PUBLIC_KEY)
+    publicKey:
+        (typeof process !== 'undefined' && process.env && (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY)) ||
+        (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_VAPID_PUBLIC_KEY) ||
+        'BHqBPmVryy2hCYhoRicHjMK-mKP7d211SBwUOVaVxnXBU52ljxIAPCNGuw9fMJjqqC9O_iaBvhNgpoyALrci3w4',
     subject: 'mailto:contact@campusmarket-uidt.com',
 };
 

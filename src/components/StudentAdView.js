@@ -345,7 +345,7 @@ export function createStudentAdView({ onBackToCatalog, onShowToast } = {}) {
                             <input 
                                 type="file" 
                                 id="ad-image-input" 
-                                accept="image/png,image/jpeg,image/webp" 
+                                accept="image/*" 
                                 class="sr-only"
                             >
 

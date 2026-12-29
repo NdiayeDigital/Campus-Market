@@ -236,7 +236,7 @@ export function getEventWhatsAppShareUrl(event) {
 /**
  * Génère le lien public direct vers une campagne de don campus.
  * @param {string} donationId - Identifiant UUID de la campagne
- * @returns {string} URL complète avec hash #dons?id=
+ * @returns {string} URL complète vers /donations?id=
  */
 export function getDonationShareUrl(donationId = '') {
     const cleanId = String(donationId || '').trim();
@@ -244,7 +244,7 @@ export function getDonationShareUrl(donationId = '') {
         typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
             ? window.location.origin
             : 'https://campusmarket-uidt.com';
-    return cleanId ? `${origin}/#dons?id=${encodeURIComponent(cleanId)}` : `${origin}/#dons`;
+    return cleanId ? `${origin}/donations?id=${encodeURIComponent(cleanId)}` : `${origin}/donations`;
 }
 
 /**

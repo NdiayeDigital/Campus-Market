@@ -32,6 +32,14 @@ export const BACKUP_TABLES_ORDER = [
     'audit_logs',
     'feature_flags',
     'feature_flag_overrides',
+    'ambassador_payouts',
+    'daily_site_visits',
+    'amicale_housings',
+    'campus_events',
+    'event_registrations',
+    'campus_donations',
+    'donation_pledges',
+    'promo_popups',
 ];
 
 /**
@@ -67,7 +75,12 @@ export function computeSha256(content) {
 
 async function fetchAllRowsPaginated(supabase, tableName, pageSize = 1000) {
     const rows = [];
-    const orderColumn = tableName === 'feature_flags' ? 'key' : 'id';
+    const orderColumn =
+        tableName === 'feature_flags'
+            ? 'key'
+            : tableName === 'daily_site_visits'
+                ? 'visit_date'
+                : 'id';
     let from = 0;
 
     while (true) {

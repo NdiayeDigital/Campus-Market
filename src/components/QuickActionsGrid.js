@@ -40,12 +40,12 @@ export function createQuickActionsGrid({ onSelectService, onOpenAllServices } = 
             </button>
         </div>
 
-        <div class="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:grid lg:grid-cols-8 lg:gap-2.5 lg:overflow-visible" style="scrollbar-width: none; -ms-overflow-style: none;">
+        <div class="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:grid lg:grid-cols-9 lg:gap-1.5 lg:overflow-visible" style="scrollbar-width: none; -ms-overflow-style: none;">
             ${gridServices.map((service) => `
                 <button
                     type="button"
                     data-service-id="${escapeHTML(service.id)}"
-                    class="quick-action-tile group relative flex-shrink-0 w-[72px] lg:w-auto flex flex-col items-center justify-start gap-1 p-1.5 rounded-xl hover:bg-slate-50 active:scale-95 transition-all duration-150 cursor-pointer min-h-[62px]"
+                    class="quick-action-tile group relative flex-shrink-0 w-[80px] lg:w-auto flex flex-col items-center justify-start gap-1 p-1.5 rounded-xl hover:bg-slate-50 active:scale-95 transition-all duration-150 cursor-pointer min-h-[60px]"
                     title="${escapeHTML(service.description)}"
                 >
                     ${service.badge ? `

@@ -15,8 +15,13 @@ export function downloadCSV(filename, rows, headers) {
 
     const sanitizeCell = (val) => {
         if (val === null || val === undefined) return '""';
-        const str = String(val).replace(/"/g, '""');
-        return `"${str}"`;
+        let str = String(val);
+        // Protection contre l'injection de formules Excel (CSV Injection) tout en préservant les numéros (+221...)
+        const isSafeNumericOrPhone = /^[+-]?\d[\d\s()-]*$/.test(str.trim());
+        if (!isSafeNumericOrPhone && /^[=+\-@\t\r]/.test(str)) {
+            str = `'${str}`;
+        }
+        return `"${str.replace(/"/g, '""')}"`;
     };
 
     const headerLine = headers.map(sanitizeCell).join(';');

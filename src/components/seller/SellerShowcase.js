@@ -4,7 +4,7 @@
  * et de lire / déposer des avis clients.
  */
 
-import { fetchSellerProfile, fetchSellerProducts } from '../../services/catalog-service.js';
+import { fetchSellerProfile, fetchSellerProducts, getCategoryLabel } from '../../services/catalog-service.js';
 import { fetchSellerReviews, getSellerRatingStats } from '../../services/review-service.js';
 import { createProductCard } from '../ProductCard.js';
 import { createReviewModal } from '../ReviewModal.js';
@@ -222,19 +222,29 @@ export function createSellerShowcase({
 
                             <!-- Note et résumé avis -->
                             <div class="flex items-center gap-3 mt-2 flex-wrap">
-                                <div class="flex items-center gap-1.5 text-xs font-extrabold text-slate-800 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-xl">
-                                    <i class="fa-solid fa-star text-amber-500 text-xs"></i>
-                                    <span>${stats.avgRating.toFixed(1)}</span>
-                                    <span class="text-slate-400 font-normal">/ 5</span>
-                                </div>
-                                <span class="text-xs text-slate-500 font-medium">
-                                    ${stats.totalReviews} avis client${stats.totalReviews > 1 ? 's' : ''}
-                                </span>
-                                <span class="text-slate-300">•</span>
-                                <span class="text-xs text-emerald-700 font-bold flex items-center gap-1">
-                                    <i class="fa-solid fa-thumbs-up text-[10px]"></i>
-                                    ${stats.recommendationRate}% de satisfaction
-                                </span>
+                                ${stats.totalReviews > 0 ? `
+                                    <div class="flex items-center gap-1.5 text-xs font-extrabold text-slate-800 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-xl">
+                                        <i class="fa-solid fa-star text-amber-500 text-xs"></i>
+                                        <span>${stats.avgRating.toFixed(1)}</span>
+                                        <span class="text-slate-400 font-normal">/ 5</span>
+                                    </div>
+                                    <span class="text-xs text-slate-500 font-medium">
+                                        ${stats.totalReviews} avis client${stats.totalReviews > 1 ? 's' : ''}
+                                    </span>
+                                    <span class="text-slate-300">•</span>
+                                    <span class="text-xs text-emerald-700 font-bold flex items-center gap-1">
+                                        <i class="fa-solid fa-thumbs-up text-[10px]"></i>
+                                        ${stats.recommendationRate}% de satisfaction
+                                    </span>
+                                ` : `
+                                    <div class="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-xl">
+                                        <i class="fa-solid fa-store text-primary text-[11px]"></i>
+                                        <span>Nouvelle boutique</span>
+                                    </div>
+                                    <span class="text-xs text-slate-500 font-medium">
+                                        Pas encore d'avis client
+                                    </span>
+                                `}
                             </div>
                         </div>
                     </div>
@@ -387,14 +397,14 @@ export function createSellerShowcase({
                                         : 'bg-white text-slate-600 border border-slate-200/80 hover:bg-slate-50'
                                 }"
                             >
-                                ${cat === 'all' ? 'Tous les articles' : escapeHTML(cat)}
+                                ${cat === 'all' ? 'Tous les articles' : escapeHTML(getCategoryLabel(cat))}
                             </button>
                         `).join('')}
                     </div>
                 ` : ''}
 
-                <!-- Grille responsive des articles du vendeur (alignée avec le catalogue) -->
-                <div id="showcase-product-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 w-full"></div>
+                <!-- Grille responsive des articles du vendeur (largeur préservée pour le prix sur 1 ligne) -->
+                <div id="showcase-product-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4 w-full"></div>
             </div>
         `;
     }
@@ -407,15 +417,15 @@ export function createSellerShowcase({
                     <!-- Colonne 1 : Grande Note -->
                     <div class="flex flex-col items-center text-center p-3">
                         <span class="font-heading font-black text-4xl sm:text-5xl text-slate-900 tracking-tight">
-                            ${stats.avgRating.toFixed(1)}
+                            ${stats.totalReviews > 0 ? stats.avgRating.toFixed(1) : '—'}
                         </span>
                         <div class="flex items-center gap-1 text-amber-400 text-sm mt-1">
                             ${[1, 2, 3, 4, 5].map((s) => `
-                                <i class="fa-solid fa-star ${s <= Math.round(stats.avgRating) ? 'text-amber-400' : 'text-slate-200'}"></i>
+                                <i class="fa-solid fa-star ${stats.totalReviews > 0 && s <= Math.round(stats.avgRating) ? 'text-amber-400' : 'text-slate-200'}"></i>
                             `).join('')}
                         </div>
                         <span class="text-xs text-slate-500 font-semibold mt-1.5">
-                            Basé sur ${stats.totalReviews} avis
+                            ${stats.totalReviews > 0 ? `Basé sur ${stats.totalReviews} avis` : 'Aucun avis pour le moment'}
                         </span>
                     </div>
 
@@ -471,8 +481,10 @@ export function createSellerShowcase({
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                             ${reviews.map((rev) => {
                                 const buyer = rev.buyer;
-                                const buyerName = buyer ? `${buyer.prenom || ''} ${buyer.nom || ''}`.trim() : 'Étudiant Campus';
-                                const buyerInitials = ((buyer?.prenom?.[0] || 'E') + (buyer?.nom?.[0] || '')).toUpperCase();
+                                const rawBuyerName = rev.buyer_name || (buyer ? `${buyer.prenom || ''} ${buyer.nom || ''}`.trim() : '');
+                                const buyerName = rawBuyerName || 'Étudiant Campus';
+                                const nameParts = buyerName.split(/\s+/).filter(Boolean);
+                                const buyerInitials = ((nameParts[0]?.[0] || 'E') + (nameParts[1]?.[0] || '')).toUpperCase();
                                 const note = Math.max(1, Math.min(5, Number(rev.rating) || 5));
                                 const dateStr = rev.created_at 
                                     ? new Date(rev.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })

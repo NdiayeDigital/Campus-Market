@@ -6,6 +6,12 @@
 
 import { supabase } from './supabase.js';
 import {
+    assertLoginNotLocked,
+    recordFailedLogin,
+    clearFailedLogins,
+    formatFailedLoginMessage,
+} from '../utils/login-rate-limit.js';
+import {
     computeSubscriptionStatus,
     getMaxProductsForPlan,
     SUBSCRIPTION_PLANS,
@@ -57,15 +63,20 @@ export async function loginAdmin({ email, password }) {
         throw new Error('Email et mot de passe requis.');
     }
 
+    const cleanEmail = email.trim().toLowerCase();
+    assertLoginNotLocked(cleanEmail);
+
     const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
+        email: cleanEmail,
         password,
     });
 
     if (authErr) {
-        throw new Error('Identifiants administrateur incorrects.');
+        const status = recordFailedLogin(cleanEmail);
+        throw new Error(formatFailedLoginMessage('Identifiants administrateur incorrects.', status));
     }
 
+    clearFailedLogins(cleanEmail);
     const user = authData.user;
 
     const isAdmin = await verifyAdminRole(user.id);
@@ -1002,6 +1013,29 @@ export async function deleteProductAdmin(productId) {
     }
 
     return true;
+}
+
+/**
+ * Met à jour la catégorie d'un produit depuis la modération SuperAdmin.
+ * @param {string} productId
+ * @param {string} category
+ * @returns {Promise<Object>}
+ */
+export async function updateProductCategoryAdmin(productId, category) {
+    if (!productId || !category) throw new Error('Produit et catégorie requis.');
+
+    const { data, error } = await supabase
+        .from('products')
+        .update({ category: String(category).trim() })
+        .eq('id', productId)
+        .select('id, category')
+        .single();
+
+    if (error) {
+        throw new Error(`Échec de mise à jour de la catégorie: ${error.message}`);
+    }
+
+    return data;
 }
 
 /**

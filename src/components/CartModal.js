@@ -60,6 +60,12 @@ export function createCartModal({ onProceedToCheckout } = {}) {
                         </span>
                         <span class="font-bold text-emerald-600 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full text-xs">Gratuit</span>
                     </div>
+                    <div class="flex items-center justify-between text-[11px] text-slate-500">
+                        <span class="flex items-center gap-1.5">
+                            <i class="fa-regular fa-clock text-primary text-[10px]"></i> Délai estimé sur le campus
+                        </span>
+                        <span class="font-semibold text-slate-700">Aujourd'hui (selon vendeur)</span>
+                    </div>
                     <div class="pt-2 border-t border-slate-200 flex justify-between items-baseline">
                         <span class="font-heading font-bold text-sm sm:text-base text-slate-900">Total à payer</span>
                         <span id="cart-total-price" class="font-heading font-extrabold text-xl text-primary leading-none">0 FCFA</span>
@@ -152,7 +158,13 @@ export function createCartModal({ onProceedToCheckout } = {}) {
 
                 <!-- Info produit -->
                 <div class="flex-1 min-w-0">
-                    <h4 class="font-heading font-bold text-slate-900 text-sm truncate leading-tight">${escapeHTML(item.title)}</h4>
+                    <h4 class="font-heading font-bold text-slate-900 text-sm line-clamp-2 leading-snug">${escapeHTML(item.title)}</h4>
+                    ${(item.seller_shop_name || item.seller_name) ? `
+                        <span class="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                            <i class="fa-solid fa-store text-[9px] text-slate-400"></i>
+                            <span class="truncate">${escapeHTML(item.seller_shop_name || item.seller_name)}</span>
+                        </span>
+                    ` : ''}
                     <span class="text-xs font-extrabold text-primary mt-0.5 block">${Number(item.price).toLocaleString('fr-FR')} FCFA</span>
                 </div>
 

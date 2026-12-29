@@ -1,0 +1,116 @@
+'use client';
+
+import { useEffect, useState, useCallback } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '@/services/supabase';
+
+export interface UserProfile {
+  id: string;
+  role?: string;
+  full_name?: string;
+  shop_name?: string;
+  phone?: string;
+  email?: string;
+  avatar_url?: string;
+  is_suspended?: boolean;
+  must_change_password?: boolean;
+  [key: string]: unknown;
+}
+
+export function useAuthSession() {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refreshProfile = useCallback(async (uid: string | undefined) => {
+    if (!uid) {
+      setProfile(null);
+      return null;
+    }
+    const { data } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', uid)
+      .maybeSingle();
+    setProfile((data as UserProfile) || null);
+    return data as UserProfile | null;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return;
+      const sessionUser = data?.session?.user ?? null;
+      setUser(sessionUser);
+      if (sessionUser?.id) {
+        await refreshProfile(sessionUser.id);
+      }
+      if (active) setLoading(false);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!active) return;
+      const sessionUser = session?.user ?? null;
+      setUser(sessionUser);
+      if (sessionUser?.id) {
+        await refreshProfile(sessionUser.id);
+      } else {
+        setProfile(null);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, [refreshProfile]);
+
+  const signOut = useCallback(async () => {
+    // 1. Nettoyage immédiat côté UI et caches locaux (déconnexion garantie même hors-ligne)
+    setUser(null);
+    setProfile(null);
+
+    if (typeof window !== 'undefined') {
+      const cacheKeys = [
+        'campus_market_cached_user',
+        'campus_market_cached_seller',
+        'campus_market_last_buyer',
+      ];
+      try {
+        cacheKeys.forEach((k) => window.localStorage.removeItem(k));
+        Object.keys(window.localStorage).forEach((k) => {
+          if (k.startsWith('sb-') && k.includes('auth-token')) {
+            window.localStorage.removeItem(k);
+          }
+        });
+        Object.keys(window.sessionStorage).forEach((k) => {
+          if (k.startsWith('sb-') && k.includes('auth-token')) {
+            window.sessionStorage.removeItem(k);
+          }
+        });
+      } catch {
+        // Ignorer les erreurs de stockage privé
+      }
+    }
+
+    // 2. Déconnexion locale Supabase immédiate (ne bloque jamais sur le réseau)
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // Ignorer si la session était déjà expirée
+    }
+
+    // 3. Révocation distante best-effort (sans bloquer l'interface)
+    void supabase.auth.signOut({ scope: 'global' }).catch(() => {});
+  }, []);
+
+  return {
+    user,
+    profile,
+    loading,
+    refreshProfile: () => refreshProfile(user?.id),
+    signOut,
+  };
+}

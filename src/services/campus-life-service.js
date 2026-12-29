@@ -8,8 +8,15 @@
  */
 
 import { supabase } from './supabase.js';
+import {
+    assertLoginNotLocked,
+    recordFailedLogin,
+    clearFailedLogins,
+    formatFailedLoginMessage,
+} from '../utils/login-rate-limit.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
 import { adminCreateAccount } from './admin-service.js';
+import { isValidSenegalPhone } from '../utils/security.js';
 
 export const HOUSING_TYPES = {
     maison_amicale: { id: 'maison_amicale', label: "Maison d'Amicale", icon: 'fa-house-chimney-user' },
@@ -202,6 +209,10 @@ export async function submitStudentHousing(payload) {
         throw new Error('Veuillez renseigner le titre, le quartier et le numéro de contact.');
     }
 
+    if (!isValidSenegalPhone(contactPhone)) {
+        throw new Error('Numéro de téléphone invalide : utilisez uniquement des chiffres, sans lettres (ex : 77 123 45 67).');
+    }
+
     if (payload.housing_type === 'maison_amicale') {
         throw new Error("Seule une amicale officielle connectée peut publier une Maison d'Amicale.");
     }
@@ -217,7 +228,6 @@ export async function submitStudentHousing(payload) {
         housing_type: STUDENT_HOUSING_TYPES[payload.housing_type] ? payload.housing_type : 'chambre',
         price_fcfa: Math.max(0, parseInt(payload.price_fcfa, 10) || 0),
         available_spots: Math.max(0, parseInt(payload.available_spots, 10) || 1),
-        description: payload.description?.trim() || '',
         contact_name: payload.contact_name?.trim() || '',
         contact_phone: contactPhone,
         status: 'pending',
@@ -288,14 +298,19 @@ export async function loginAmicale({ email, password }) {
         throw new Error('Veuillez saisir votre email et votre mot de passe.');
     }
 
+    assertLoginNotLocked(cleanEmail);
+
     const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
     });
 
     if (authErr || !authData?.user) {
-        throw new Error('Email ou mot de passe incorrect.');
+        const status = recordFailedLogin(cleanEmail);
+        throw new Error(formatFailedLoginMessage('Email ou mot de passe incorrect.', status));
     }
+
+    clearFailedLogins(cleanEmail);
 
     const { data: profile, error: profErr } = await supabase
         .from('profiles')
@@ -334,17 +349,18 @@ export async function loginAmicale({ email, password }) {
 /**
  * Charge toutes les données gérées par une Amicale connectée.
  * @param {string} partnerId
- * @returns {Promise<{ partner: Object|null, housings: Array, events: Array, registrations: Array }>}
+ * @returns {Promise<{ partner: Object|null, housings: Array, events: Array, registrations: Array, donations: Array, donationPledges: Array }>}
  */
 export async function fetchMyAmicaleContext(partnerId) {
     if (!partnerId) {
         return { partner: null, housings: [], events: [], registrations: [], donations: [], donationPledges: [] };
     }
 
-    const [partnerRes, housingsRes, eventsRes] = await Promise.all([
+    const [partnerRes, housingsRes, eventsRes, donationsRes] = await Promise.all([
         supabase.from('partners').select('*').eq('id', partnerId).maybeSingle(),
         supabase.from('amicale_housings').select('*').eq('partner_id', partnerId).order('updated_at', { ascending: false }),
         supabase.from('campus_events').select('*').eq('partner_id', partnerId).order('starts_at', { ascending: true }),
+        supabase.from('campus_donations').select('*').eq('partner_id', partnerId).order('created_at', { ascending: false }),
     ]);
 
     const events = eventsRes.data || [];
@@ -359,13 +375,27 @@ export async function fetchMyAmicaleContext(partnerId) {
         registrations = regRows || [];
     }
 
+    const donations = !donationsRes.error && Array.isArray(donationsRes.data) ? donationsRes.data : [];
+    let donationPledges = [];
+    if (donations.length > 0) {
+        const donationIds = donations.map((d) => d.id);
+        const { data: pledgeRows, error: pledgeErr } = await supabase
+            .from('donation_pledges')
+            .select('*')
+            .in('donation_id', donationIds)
+            .order('created_at', { ascending: false });
+        if (!pledgeErr && Array.isArray(pledgeRows)) {
+            donationPledges = pledgeRows;
+        }
+    }
+
     return {
         partner: partnerRes.data || null,
         housings: housingsRes.data || [],
         events,
         registrations,
-        donations: [],
-        donationPledges: [],
+        donations,
+        donationPledges,
     };
 }
 
@@ -412,6 +442,9 @@ export async function saveAmicaleHousing(partnerId, housingData) {
     const contactPhone = housingData.contact_phone?.trim();
     if (!title || !neighborhood || !contactPhone) {
         throw new Error('Titre, quartier et numéro de contact sont obligatoires.');
+    }
+    if (!isValidSenegalPhone(contactPhone)) {
+        throw new Error('Numéro de téléphone invalide : utilisez uniquement des chiffres, sans lettres (ex : 77 123 45 67).');
     }
 
     const allowedStatuses = new Set(['available', 'full', 'paused']);

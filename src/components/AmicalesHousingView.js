@@ -7,7 +7,7 @@
  * - Accès rapide vers l'Espace Amicale (connexion dédiée)
  */
 
-import { escapeHTML } from '../utils/security.js';
+import { escapeHTML, isValidSenegalPhone } from '../utils/security.js';
 import { shareLink } from '../utils/share.js';
 import {
     HOUSING_TYPES,
@@ -20,13 +20,14 @@ import {
 
 export function createAmicalesHousingView({
     currentUser = null,
+    openSubmitModal = false,
     onBackToCatalog,
     onOpenAmicaleSpace,
     onShowToast,
 } = {}) {
     const container = document.createElement('section');
     container.id = 'amicales-housing-view';
-    container.className = 'w-full max-w-5xl mx-auto flex flex-col gap-5 animate-fade-in';
+    container.className = 'w-full max-w-7xl mx-auto min-w-0 flex flex-col gap-5 animate-fade-in';
 
     let activeSubTab = 'housings'; // 'housings' | 'amicales'
     let selectedType = 'all';
@@ -35,7 +36,214 @@ export function createAmicalesHousingView({
     let housings = [];
     let amicales = [];
     let isLoading = true;
-    let isSubmitModalOpen = false;
+    let isSubmitModalOpen = Boolean(openSubmitModal);
+    let submitModalOverlay = null;
+    let savedBodyOverflow = '';
+
+    function handleModalEscape(e) {
+        if (e.key === 'Escape' && isSubmitModalOpen) {
+            closeSubmitModal();
+        }
+    }
+
+    function closeSubmitModal() {
+        isSubmitModalOpen = false;
+        if (submitModalOverlay) {
+            submitModalOverlay.remove();
+            submitModalOverlay = null;
+        }
+        if (typeof document !== 'undefined') {
+            document.removeEventListener?.('keydown', handleModalEscape);
+            if (document.body?.style) {
+                document.body.style.overflow = savedBodyOverflow;
+            }
+        }
+    }
+
+    function openSubmitModalPortal() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const stale = document.getElementById('student-housing-modal');
+        if (stale && stale !== submitModalOverlay) {
+            stale.remove();
+        }
+        if (submitModalOverlay) {
+            isSubmitModalOpen = true;
+            return;
+        }
+
+        isSubmitModalOpen = true;
+        savedBodyOverflow = document.body.style?.overflow || '';
+        if (document.body.style) {
+            document.body.style.overflow = 'hidden';
+        }
+
+        submitModalOverlay = document.createElement('div');
+        submitModalOverlay.id = 'student-housing-modal';
+        submitModalOverlay.className = 'fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe animate-fade-in';
+        submitModalOverlay.setAttribute('role', 'dialog');
+        submitModalOverlay.setAttribute('aria-modal', 'true');
+        submitModalOverlay.setAttribute('aria-labelledby', 'student-housing-modal-title');
+        submitModalOverlay.innerHTML = `
+            <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden max-h-[calc(100dvh-1rem)] sm:max-h-[88dvh]">
+                <!-- En-tête fixe : croix toujours visible sur mobile -->
+                <div class="px-4 sm:px-5 pt-2.5 sm:pt-4 pb-3 border-b border-slate-100 bg-white shrink-0">
+                    <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-2.5 sm:hidden"></div>
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 id="student-housing-modal-title" class="font-heading font-extrabold text-base text-slate-900 leading-tight">
+                                Publier un logement
+                            </h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                Chambre, appartement, studio ou colocation — vérifié avant publication.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            id="close-housing-modal"
+                            aria-label="Fermer le formulaire"
+                            class="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 flex items-center justify-center cursor-pointer transition-all shrink-0"
+                        >
+                            <i class="fa-solid fa-xmark text-base"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Corps scrollable : les champs ne masquent jamais le bouton du bas -->
+                <form id="student-housing-form" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 flex flex-col gap-3">
+                    <div class="bg-blue-50 border border-blue-200/80 rounded-xl p-3 text-[11px] text-blue-900 leading-relaxed flex items-start gap-2">
+                        <i class="fa-solid fa-circle-info text-blue-600 mt-0.5 shrink-0"></i>
+                        <span>Les <strong>Maisons d'Amicales</strong> officielles sont publiées exclusivement par les bureaux d'amicales connectés. Ici, vous pouvez proposer une chambre, un appartement, un studio ou une colocation.</span>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Type de logement *</label>
+                        <select name="housing_type" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs font-semibold bg-white min-h-[42px]">
+                            ${Object.values(STUDENT_HOUSING_TYPES).map((t) => `<option value="${escapeHTML(t.id)}">${escapeHTML(t.label)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Titre de l'annonce *</label>
+                        <input type="text" name="title" required placeholder="Ex: Chambre meublée à 5 min de l'UIDT" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs min-h-[42px]">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Quartier (Thiès) *</label>
+                            <input type="text" name="neighborhood" required placeholder="Ex: Hersent, VCN..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs min-h-[42px]">
+                        </div>
+                        <div class="grid grid-cols-2 sm:contents gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Loyer / mois (FCFA)</label>
+                                <input type="number" name="price_fcfa" min="0" inputmode="numeric" placeholder="20000" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs min-h-[42px]">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Places dispo</label>
+                                <input type="number" name="available_spots" min="1" inputmode="numeric" value="1" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs min-h-[42px]">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Votre nom</label>
+                            <input type="text" name="contact_name" placeholder="Ex: Abdoulaye Diop" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs min-h-[42px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Téléphone / WhatsApp *</label>
+                            <input
+                                type="tel"
+                                name="contact_phone"
+                                id="housing-contact-phone"
+                                required
+                                inputmode="tel"
+                                autocomplete="tel"
+                                pattern="[0-9+\\s().-]+"
+                                title="Saisissez uniquement des chiffres, sans lettres (ex : 77 123 45 67)."
+                                placeholder="77 000 00 00"
+                                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm sm:text-xs min-h-[42px]"
+                            >
+                            <p id="housing-phone-error" class="hidden text-[11px] font-semibold text-rose-600 mt-1">
+                                Numéro invalide : chiffres uniquement, sans lettres (ex : 77 123 45 67).
+                            </p>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Pied fixe : bouton de soumission toujours visible en bas -->
+                <div class="px-4 sm:px-5 pt-3 pb-safe border-t border-slate-100 bg-white shrink-0">
+                    <button
+                        type="submit"
+                        form="student-housing-form"
+                        id="submit-housing-btn"
+                        class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-extrabold text-sm transition-all cursor-pointer min-h-[46px]"
+                    >
+                        Envoyer pour validation Admin
+                    </button>
+                </div>
+            </div>
+        `;
+
+        submitModalOverlay.addEventListener('click', (e) => {
+            if (e.target === submitModalOverlay) {
+                closeSubmitModal();
+            }
+        });
+
+        submitModalOverlay.querySelector('#close-housing-modal')?.addEventListener('click', () => {
+            closeSubmitModal();
+        });
+
+        const form = submitModalOverlay.querySelector('#student-housing-form');
+        const phoneInput = submitModalOverlay.querySelector('#housing-contact-phone');
+        const phoneError = submitModalOverlay.querySelector('#housing-phone-error');
+
+        phoneInput?.addEventListener('input', (e) => {
+            const raw = e.target.value;
+            const cleaned = raw.replace(/[^0-9+\s\-().]/g, '');
+            if (raw !== cleaned) {
+                e.target.value = cleaned;
+                if (phoneError) {
+                    phoneError.textContent = 'Le numéro de téléphone ne doit pas contenir de lettres.';
+                    phoneError.classList.remove('hidden');
+                }
+            } else if (phoneError && (!cleaned || isValidSenegalPhone(cleaned))) {
+                phoneError.classList.add('hidden');
+            }
+        });
+
+        form?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const phoneValue = phoneInput?.value?.trim() || '';
+            if (!isValidSenegalPhone(phoneValue)) {
+                if (phoneError) {
+                    phoneError.textContent = 'Numéro invalide : utilisez uniquement des chiffres, sans lettres (ex : 77 123 45 67).';
+                    phoneError.classList.remove('hidden');
+                }
+                phoneInput?.focus();
+                onShowToast?.('Numéro de téléphone invalide : chiffres uniquement, sans lettres.', 'error');
+                return;
+            }
+            if (phoneError) phoneError.classList.add('hidden');
+            const submitBtn = submitModalOverlay?.querySelector('#submit-housing-btn');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Envoi en cours...';
+            }
+            try {
+                const fd = new FormData(form);
+                await submitStudentHousing(Object.fromEntries(fd.entries()));
+                closeSubmitModal();
+                onShowToast?.('Logement envoyé ! Il sera visible après validation par l’Admin.', 'success');
+            } catch (err) {
+                onShowToast?.(err.message || 'Erreur lors de l’envoi.', 'error');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Envoyer pour validation Admin';
+                }
+            }
+        });
+
+        document.body.appendChild(submitModalOverlay);
+        document.addEventListener?.('keydown', handleModalEscape);
+    }
 
     async function loadData() {
         isLoading = true;
@@ -99,93 +307,113 @@ export function createAmicalesHousingView({
         const isOfficialAmicale = Boolean(h.partner_id) && h.housing_type === 'maison_amicale';
         const orgName = h.partner?.name || 'Annonce étudiante vérifiée';
         const isVerified = Boolean(h.partner?.is_verified);
+        const priceValue = Number(h.price_fcfa) || 0;
+        const spotsCount = Number(h.available_spots) || 1;
+        const photoUrl = h.image_url || h.banner_url || '';
         const waUrl = buildWhatsappUrl(
             h.contact_phone || h.partner?.whatsapp_phone,
             `Bonjour, je vous contacte depuis Campus Market (UIDT) au sujet du logement "${h.title}" à ${h.neighborhood}.`
         );
 
         return `
-            <article class="bg-white rounded-2xl border shadow-2xs p-4 flex flex-col justify-between gap-3 transition-all ${
+            <article class="bg-white rounded-2xl border shadow-card hover:shadow-card-hover overflow-hidden flex flex-col h-full min-w-0 transition-all duration-200 ${
                 isOfficialAmicale
-                    ? 'border-teal-200/90 hover:border-teal-400 ring-1 ring-teal-50'
-                    : 'border-slate-200/80 hover:border-slate-300'
+                    ? 'border-teal-200/90 hover:border-teal-400'
+                    : 'border-slate-200/80 hover:border-primary/35'
             }">
-                <div class="flex flex-col gap-2.5">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                                isOfficialAmicale
-                                    ? 'bg-teal-50 text-teal-800 border-teal-200'
-                                    : 'bg-slate-100 text-slate-700 border-slate-200'
-                            }">
-                                <i class="fa-solid ${escapeHTML(typeCfg.icon)}"></i>
-                                <span>${escapeHTML(typeCfg.label)}</span>
-                            </span>
-                            ${
-                                isOfficialAmicale
-                                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">Officiel Amicale</span>'
-                                    : ''
-                            }
-                        </div>
-                        <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 ${
-                            isAvailable
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
+                <!-- En-tête visuel uniforme et compact -->
+                <div class="relative h-28 w-full shrink-0 overflow-hidden flex items-center justify-center ${
+                    isOfficialAmicale
+                        ? 'bg-gradient-to-br from-teal-50 via-emerald-50/80 to-cyan-50/60'
+                        : 'bg-gradient-to-br from-slate-100 via-blue-50/50 to-slate-50'
+                }">
+                    ${
+                        photoUrl
+                            ? `<img src="${escapeHTML(photoUrl)}" alt="${escapeHTML(h.title)}" loading="lazy" class="w-full h-full object-cover object-center">`
+                            : h.partner?.logo_url
+                                ? `<img src="${escapeHTML(h.partner.logo_url)}" alt="${escapeHTML(orgName)}" loading="lazy" class="w-14 h-14 rounded-2xl object-cover bg-white border-2 border-white shadow-sm ring-1 ring-teal-200/70">`
+                                : `<div class="w-12 h-12 rounded-2xl flex items-center justify-center text-xl shadow-xs border ${
+                                    isOfficialAmicale
+                                        ? 'bg-white text-teal-600 border-teal-200/80'
+                                        : 'bg-white text-primary border-slate-200/80'
+                                }">
+                                    <i class="fa-solid ${escapeHTML(typeCfg.icon)}"></i>
+                                </div>`
+                    }
+                    ${photoUrl ? '<div class="absolute inset-0 bg-gradient-to-t from-slate-900/35 via-transparent to-slate-900/20 pointer-events-none"></div>' : ''}
+
+                    <!-- Badges superposés (type & disponibilité) -->
+                    <div class="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 min-w-0">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs backdrop-blur-xs truncate max-w-[60%] ${
+                            isOfficialAmicale
+                                ? 'bg-white/95 text-teal-800 border-teal-200/90'
+                                : 'bg-white/95 text-slate-700 border-slate-200/90'
                         }">
-                            ${
-                                isAvailable
-                                    ? `${Number(h.available_spots) || 1} place${Number(h.available_spots) > 1 ? 's' : ''} dispo`
-                                    : 'Complet'
-                            }
+                            <i class="fa-solid ${escapeHTML(typeCfg.icon)} shrink-0 text-[9px]"></i>
+                            <span class="truncate">${escapeHTML(typeCfg.label)}</span>
+                        </span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 whitespace-nowrap shadow-2xs ${
+                            isAvailable
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-700 text-white'
+                        }">
+                            ${isAvailable ? `${spotsCount} place${spotsCount > 1 ? 's' : ''}` : 'Complet'}
                         </span>
                     </div>
-
-                    <div>
-                        <h3 class="font-heading font-extrabold text-base text-slate-900 leading-snug">
-                            ${escapeHTML(h.title)}
-                        </h3>
-                        <p class="text-xs text-slate-500 font-semibold mt-0.5 flex items-center gap-1.5">
-                            ${
-                                h.partner?.logo_url
-                                    ? `<img src="${escapeHTML(h.partner.logo_url)}" alt="${escapeHTML(orgName)}" class="w-5 h-5 rounded-full object-cover border border-slate-200 shrink-0">`
-                                    : `<i class="fa-solid ${h.partner_id ? 'fa-graduation-cap text-teal-600' : 'fa-user-check text-slate-400'}"></i>`
-                            }
-                            <span>${escapeHTML(orgName)}</span>
-                            ${isVerified ? '<i class="fa-solid fa-circle-check text-blue-600" title="Amicale vérifiée"></i>' : ''}
-                        </p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                        <span class="inline-flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70">
-                            <i class="fa-solid fa-location-dot text-rose-500"></i>
-                            ${escapeHTML(h.neighborhood)}
-                        </span>
-                        <span class="inline-flex items-center gap-1 bg-amber-50 text-amber-900 font-extrabold px-2.5 py-1 rounded-lg border border-amber-200/70">
-                            <i class="fa-solid fa-coins text-amber-600"></i>
-                            ${Number(h.price_fcfa) > 0 ? `${Number(h.price_fcfa).toLocaleString('fr-FR')} FCFA / mois` : 'Tarif à convenir'}
-                        </span>
-                    </div>
-
-                    ${h.description ? `<p class="text-xs text-slate-600 leading-relaxed line-clamp-2">${escapeHTML(h.description)}</p>` : ''}
                 </div>
 
-                <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div class="text-[11px] text-slate-500 truncate">
-                        ${h.contact_name ? `Resp. : <strong class="text-slate-700">${escapeHTML(h.contact_name)}</strong>` : 'Contact direct'}
+                <!-- Corps de la carte -->
+                <div class="p-3.5 sm:p-4 flex-1 flex flex-col gap-2.5 min-w-0">
+                    <!-- Organisation / Badge vérifié -->
+                    <div class="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-500 font-semibold">
+                        <i class="fa-solid ${h.partner_id ? 'fa-graduation-cap text-teal-600' : 'fa-user-check text-slate-400'} shrink-0 text-[10px]"></i>
+                        <span class="truncate">${escapeHTML(orgName)}</span>
+                        ${isVerified ? '<i class="fa-solid fa-circle-check text-primary shrink-0 text-[10px]" title="Amicale vérifiée"></i>' : ''}
+                        ${isOfficialAmicale ? '<span class="ml-auto shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wide bg-blue-50 text-blue-700 border border-blue-200/80">Officiel</span>' : ''}
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-share-housing="${escapeHTML(h.id)}" class="share-housing-btn w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 flex items-center justify-center cursor-pointer shrink-0" title="Partager ce logement">
-                            <i class="fa-solid fa-share-nodes text-xs"></i>
-                        </button>
-                        ${
-                            waUrl
-                                ? `<a href="${escapeHTML(waUrl)}" target="_blank" rel="noopener noreferrer"
-                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors min-h-[38px] shrink-0">
-                                    <i class="fa-brands fa-whatsapp text-sm"></i>
-                                    <span>Contacter</span>
-                                </a>`
-                                : `<span class="text-xs font-bold text-slate-700">${escapeHTML(h.contact_phone)}</span>`
-                        }
+
+                    <!-- Titre uniforme sur 2 lignes max -->
+                    <h3 class="font-heading font-extrabold text-[15px] text-slate-900 leading-snug line-clamp-2 min-h-[2.6rem] break-words">
+                        ${escapeHTML(h.title)}
+                    </h3>
+
+                    <!-- Prix & Quartier -->
+                    <div class="flex flex-col gap-1.5 min-w-0">
+                        <div class="flex items-baseline gap-1 flex-wrap">
+                            ${
+                                priceValue > 0
+                                    ? `<span class="font-heading font-extrabold text-base text-slate-900">${priceValue.toLocaleString('fr-FR')} FCFA</span>
+                                       <span class="text-[11px] font-semibold text-slate-400">/ mois</span>`
+                                    : `<span class="font-heading font-bold text-sm text-amber-800">Tarif à convenir</span>`
+                            }
+                        </div>
+                        <div class="inline-flex items-center gap-1.5 text-xs text-slate-600 min-w-0">
+                            <i class="fa-solid fa-location-dot text-rose-500 shrink-0 text-[11px]"></i>
+                            <span class="truncate font-medium">${escapeHTML(h.neighborhood)}</span>
+                        </div>
+                    </div>
+
+                    ${h.description ? `<p class="text-xs text-slate-500 leading-relaxed line-clamp-2 break-words">${escapeHTML(h.description)}</p>` : ''}
+
+                    <!-- Pied de carte aligné en bas -->
+                    <div class="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2 min-w-0">
+                        <div class="text-[11px] text-slate-500 min-w-0 flex-1 truncate">
+                            ${h.contact_name ? `Resp. : <strong class="text-slate-700 font-semibold">${escapeHTML(h.contact_name)}</strong>` : 'Contact direct'}
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" data-share-housing="${escapeHTML(h.id)}" class="share-housing-btn w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 flex items-center justify-center cursor-pointer shrink-0 transition-colors" title="Partager ce logement" aria-label="Partager ce logement">
+                                <i class="fa-solid fa-share-nodes text-xs"></i>
+                            </button>
+                            ${
+                                waUrl
+                                    ? `<a href="${escapeHTML(waUrl)}" target="_blank" rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors min-h-[36px] shrink-0 whitespace-nowrap">
+                                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                                        <span>Contacter</span>
+                                    </a>`
+                                    : `<span class="text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">${escapeHTML(h.contact_phone)}</span>`
+                            }
+                        </div>
                     </div>
                 </div>
             </article>
@@ -201,33 +429,33 @@ export function createAmicalesHousingView({
         const availableCount = amicaleHouses.filter((h) => h.status === 'available').length;
 
         return `
-            <article class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 flex flex-col justify-between gap-3 hover:border-blue-300 transition-colors">
-                <div class="flex items-start gap-3">
+            <article class="bg-white rounded-2xl border border-slate-200/80 shadow-card p-4 flex flex-col h-full min-w-0 gap-3 hover:border-blue-300 transition-colors">
+                <div class="flex items-start gap-3 min-w-0">
                     <div class="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center overflow-hidden shrink-0">
                         ${
                             a.logo_url
-                                ? `<img src="${escapeHTML(a.logo_url)}" alt="${escapeHTML(a.name)}" class="w-full h-full object-cover">`
+                                ? `<img src="${escapeHTML(a.logo_url)}" alt="${escapeHTML(a.name)}" loading="lazy" class="w-full h-full object-cover">`
                                 : `<i class="fa-solid fa-graduation-cap text-xl text-blue-600"></i>`
                         }
                     </div>
                     <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex items-center gap-1.5 min-w-0">
                             <h3 class="font-heading font-extrabold text-sm sm:text-base text-slate-900 truncate">
                                 ${escapeHTML(a.name)}
                             </h3>
                             ${a.is_verified ? '<i class="fa-solid fa-circle-check text-blue-600 text-xs shrink-0" title="Amicale officielle"></i>' : ''}
                         </div>
-                        ${a.region_or_ufr ? `<p class="text-xs font-semibold text-blue-700">${escapeHTML(a.region_or_ufr)}</p>` : ''}
-                        ${a.bureau_location ? `<p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot mr-1"></i>${escapeHTML(a.bureau_location)}</p>` : ''}
+                        ${a.region_or_ufr ? `<p class="text-xs font-semibold text-blue-700 truncate">${escapeHTML(a.region_or_ufr)}</p>` : ''}
+                        ${a.bureau_location ? `<p class="text-[11px] text-slate-500 mt-0.5 truncate"><i class="fa-solid fa-location-dot mr-1"></i>${escapeHTML(a.bureau_location)}</p>` : ''}
                     </div>
                 </div>
 
-                ${a.description ? `<p class="text-xs text-slate-600 leading-relaxed line-clamp-2">${escapeHTML(a.description)}</p>` : ''}
+                ${a.description ? `<p class="text-xs text-slate-600 leading-relaxed line-clamp-2 break-words">${escapeHTML(a.description)}</p>` : ''}
 
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                <div class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
                     ${
                         amicaleHouses.length > 0
-                            ? `<button type="button" data-filter-partner="${escapeHTML(a.id)}" class="filter-partner-houses-btn px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition-colors ${
+                            ? `<button type="button" data-filter-partner="${escapeHTML(a.id)}" class="filter-partner-houses-btn px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
                                 availableCount > 0 ? 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200' : 'bg-slate-100 text-slate-600'
                             }">
                                 ${availableCount > 0 ? `${availableCount} maison(s) dispo` : 'Voir logements'} →
@@ -237,7 +465,7 @@ export function createAmicalesHousingView({
                     ${
                         waUrl
                             ? `<a href="${escapeHTML(waUrl)}" target="_blank" rel="noopener noreferrer"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors min-h-[38px]">
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors min-h-[38px] whitespace-nowrap shrink-0">
                                 <i class="fa-brands fa-whatsapp text-sm"></i>
                                 <span>Contacter</span>
                             </a>`
@@ -245,73 +473,6 @@ export function createAmicalesHousingView({
                     }
                 </div>
             </article>
-        `;
-    }
-
-    function renderSubmitModal() {
-        if (!isSubmitModalOpen) return '';
-        return `
-            <div id="student-housing-modal" class="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-                <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
-                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                        <div>
-                            <h3 class="font-heading font-extrabold text-base text-slate-900">Proposer une chambre ou colocation</h3>
-                            <p class="text-[11px] text-slate-500">Vérifiée par l'administration avant publication.</p>
-                        </div>
-                        <button type="button" id="close-housing-modal" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                    <form id="student-housing-form" class="p-5 overflow-y-auto flex flex-col gap-3">
-                        <div class="bg-blue-50 border border-blue-200/80 rounded-xl p-3 text-[11px] text-blue-900 leading-relaxed flex items-start gap-2">
-                            <i class="fa-solid fa-circle-info text-blue-600 mt-0.5"></i>
-                            <span>Les <strong>Maisons d'Amicales</strong> officielles sont publiées exclusivement par les bureaux d'amicales connectés. Ici, vous pouvez proposer une chambre, une colocation ou un logement étudiant.</span>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Type de logement *</label>
-                            <select name="housing_type" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
-                                ${Object.values(STUDENT_HOUSING_TYPES).map((t) => `<option value="${escapeHTML(t.id)}">${escapeHTML(t.label)}</option>`).join('')}
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Titre de l'annonce *</label>
-                            <input type="text" name="title" required placeholder="Ex: Chambre meublée à 5 min de l'UIDT" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs">
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Quartier (Thiès) *</label>
-                                <input type="text" name="neighborhood" required placeholder="Ex: Hersent, VCN..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Loyer / mois (FCFA)</label>
-                                <input type="number" name="price_fcfa" min="0" placeholder="20000" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Places dispo</label>
-                                <input type="number" name="available_spots" min="1" value="1" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs">
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Votre nom</label>
-                                <input type="text" name="contact_name" placeholder="Ex: Abdoulaye Diop" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Téléphone / WhatsApp *</label>
-                                <input type="tel" name="contact_phone" required placeholder="77 000 00 00" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Détails utiles</label>
-                            <textarea name="description" rows="2" placeholder="Distance du campus, conditions, Wi-Fi, eau..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs"></textarea>
-                        </div>
-                        <button type="submit" id="submit-housing-btn" class="mt-1 w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs sm:text-sm transition-colors cursor-pointer">
-                            Envoyer pour validation Admin
-                        </button>
-                    </form>
-                </div>
-            </div>
         `;
     }
 
@@ -378,15 +539,15 @@ export function createAmicalesHousingView({
             ${
                 activeSubTab === 'housings'
                     ? `
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" data-type="all" class="type-filter-btn px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer shrink-0 ${
+                        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+                            <button type="button" data-type="all" class="type-filter-btn px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                                 selectedType === 'all' ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
                             }">Tous (${housings.length})</button>
                             ${Object.values(HOUSING_TYPES)
                                 .map((t) => {
                                     const count = housings.filter((h) => h.housing_type === t.id).length;
                                     return `
-                                        <button type="button" data-type="${escapeHTML(t.id)}" class="type-filter-btn px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer shrink-0 ${
+                                        <button type="button" data-type="${escapeHTML(t.id)}" class="type-filter-btn px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                                             selectedType === t.id ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
                                         }">${escapeHTML(t.label)} (${count})</button>
                                     `;
@@ -394,7 +555,7 @@ export function createAmicalesHousingView({
                                 .join('')}
                             ${
                                 selectedPartnerObj
-                                    ? `<button type="button" id="clear-partner-filter-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 cursor-pointer">
+                                    ? `<button type="button" id="clear-partner-filter-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 cursor-pointer shrink-0 whitespace-nowrap">
                                             <span>${escapeHTML(selectedPartnerObj.name)}</span>
                                             <i class="fa-solid fa-xmark"></i>
                                         </button>`
@@ -407,21 +568,30 @@ export function createAmicalesHousingView({
 
             ${
                 isLoading
-                    ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${[1, 2, 3, 4].map(() => `<div class="h-40 rounded-2xl bg-slate-200/70 animate-pulse"></div>`).join('')}</div>`
+                    ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">${[1, 2, 3, 4, 5, 6]
+                          .map(() => `<div class="rounded-2xl bg-white border border-slate-200/70 overflow-hidden h-[296px] flex flex-col">
+                                  <div class="h-28 shimmer-placeholder shrink-0"></div>
+                                  <div class="p-4 flex flex-col gap-3 flex-1">
+                                      <div class="h-3 w-1/2 rounded-md shimmer-placeholder"></div>
+                                      <div class="h-4 w-4/5 rounded-md shimmer-placeholder"></div>
+                                      <div class="h-5 w-1/3 rounded-md shimmer-placeholder"></div>
+                                      <div class="h-9 w-full rounded-xl shimmer-placeholder mt-auto"></div>
+                                  </div>
+                              </div>`)
+                          .join('')}</div>`
                     : activeSubTab === 'housings'
                         ? filteredHousings.length > 0
-                            ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${filteredHousings.map(renderHousingCard).join('')}</div>`
+                            ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5 items-stretch">${filteredHousings.map(renderHousingCard).join('')}</div>`
                             : `<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center flex flex-col items-center gap-3">
                                     <i class="fa-solid fa-house-chimney text-3xl text-teal-500"></i>
                                     <p class="text-sm font-bold text-slate-800">Aucun logement disponible pour ces critères</p>
                                     <p class="text-xs text-slate-500 max-w-md">Vous avez une chambre ou colocation libre près du campus ? Proposez-la en 30 secondes.</p>
                                 </div>`
                         : filteredAmicales.length > 0
-                            ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${filteredAmicales.map(renderAmicaleCard).join('')}</div>`
+                            ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 items-stretch">${filteredAmicales.map(renderAmicaleCard).join('')}</div>`
                             : `<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-500">Aucune amicale référencée pour cette recherche.</div>`
             }
 
-            ${renderSubmitModal()}
         `;
 
         bindEvents();
@@ -437,13 +607,7 @@ export function createAmicalesHousingView({
         });
 
         container.querySelector('#open-submit-housing-btn')?.addEventListener('click', () => {
-            isSubmitModalOpen = true;
-            render();
-        });
-
-        container.querySelector('#close-housing-modal')?.addEventListener('click', () => {
-            isSubmitModalOpen = false;
-            render();
+            openSubmitModalPortal();
         });
 
         container.querySelectorAll('.subtab-btn').forEach((btn) => {
@@ -500,30 +664,15 @@ export function createAmicalesHousingView({
             }
         });
 
-        const form = container.querySelector('#student-housing-form');
-        form?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const submitBtn = container.querySelector('#submit-housing-btn');
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Envoi en cours...';
-            }
-            try {
-                const fd = new FormData(form);
-                await submitStudentHousing(Object.fromEntries(fd.entries()));
-                isSubmitModalOpen = false;
-                onShowToast?.('Logement envoyé ! Il sera visible après validation par l’Admin.', 'success');
-                render();
-            } catch (err) {
-                onShowToast?.(err.message || 'Erreur lors de l’envoi.', 'error');
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Envoyer pour validation Admin';
-                }
-            }
-        });
     }
 
+    container.cleanup = () => {
+        closeSubmitModal();
+    };
+
+    if (openSubmitModal) {
+        openSubmitModalPortal();
+    }
     loadData();
     return container;
 }
