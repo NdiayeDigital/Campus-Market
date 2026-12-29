@@ -1,11 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { X, Loader2 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { loginBuyer, registerBuyer, verifyBuyerOtp } from '@/services/buyer-service';
+import { getDashboardPathForRole } from '@/utils/order-status';
 
 export function BuyerAuthModal() {
+  const router = useRouter();
+  const pathname = usePathname();
   const { isAuthModalOpen, setAuthModalOpen, refreshProfile } = useApp();
   const [mode, setMode] = useState<'login' | 'register' | 'otp'>('login');
   const [email, setEmail] = useState('');
@@ -24,9 +28,14 @@ export function BuyerAuthModal() {
     setError('');
     setLoading(true);
     try {
-      await loginBuyer({ email: email.trim(), password });
+      const result = await loginBuyer({ email: email.trim(), password });
       await refreshProfile();
       setAuthModalOpen(false);
+      const profileRole = (result?.profile as { role?: string } | undefined)?.role;
+      const targetPath = getDashboardPathForRole(profileRole);
+      if (targetPath && pathname !== targetPath) {
+        router.push(targetPath);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Identifiants invalides.');
     } finally {

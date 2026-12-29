@@ -102,13 +102,19 @@ export function createUserProfileView({
     function renderAuthenticatedView() {
         const isSeller = currentProfile.role === 'vendeur' || currentProfile.role === 'superadmin';
         const isPendingSeller = currentProfile.role === 'vendeur_pending';
+        const isAmicale = currentProfile.role === 'amicale';
+        const isSuspendedAmicale = currentProfile.role === 'amicale_suspendue';
         const fullName = `${currentProfile.prenom || ''} ${currentProfile.nom || ''}`.trim() || 'Étudiant UIDT';
 
         const roleBadge = isSeller
             ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200"><i class="fa-solid fa-shop mr-1"></i>Vendeur vérifié</span>`
             : isPendingSeller
                 ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200"><i class="fa-solid fa-hourglass-half mr-1"></i>Candidature vendeur en cours</span>`
-                : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-primary border border-blue-200"><i class="fa-solid fa-user-check mr-1"></i>Étudiant Acheteur</span>`;
+                : isAmicale
+                    ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200"><i class="fa-solid fa-graduation-cap mr-1"></i>Amicale</span>`
+                    : isSuspendedAmicale
+                        ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"><i class="fa-solid fa-ban mr-1"></i>Amicale suspendue</span>`
+                        : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-primary border border-blue-200"><i class="fa-solid fa-user-check mr-1"></i>Étudiant Acheteur</span>`;
 
         container.innerHTML = `
             <!-- En-tête -->

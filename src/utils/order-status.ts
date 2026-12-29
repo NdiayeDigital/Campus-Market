@@ -75,11 +75,30 @@ export function getRoleLabel(role?: string | null): string {
       return 'Vendeur en attente';
     case 'amicale':
       return 'Amicale';
+    case 'amicale_suspendue':
+      return 'Amicale suspendue';
     case 'vendeur_desactive':
     case 'suspendu':
       return 'Suspendu';
     default:
       return 'Étudiant';
+  }
+}
+
+/**
+ * Retourne la route du tableau de bord dédié après connexion selon le rôle.
+ * Les acheteurs restent sur le catalogue / la page courante (`null`).
+ */
+export function getDashboardPathForRole(role?: string | null): string | null {
+  switch (String(role || '').trim().toLowerCase()) {
+    case 'superadmin':
+      return '/admin';
+    case 'vendeur':
+      return '/seller';
+    case 'amicale':
+      return '/amicale';
+    default:
+      return null;
   }
 }
 
