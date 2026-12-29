@@ -452,10 +452,10 @@ export function AmicaleDashboardClient() {
     selectTab('donations');
   };
 
-  if (authLoading) {
+  if (authLoading || (user && !profile)) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center text-sm text-slate-500 flex flex-col items-center gap-3">
-        <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
         <span>Chargement de l’espace amicale…</span>
       </div>
     );
@@ -464,7 +464,7 @@ export function AmicaleDashboardClient() {
   if (!user) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center mx-auto">
+        <div className="w-14 h-14 rounded-2xl bg-primary-light border border-blue-200 text-primary flex items-center justify-center mx-auto">
           <GraduationCap className="w-7 h-7" />
         </div>
         <h1 className="font-heading font-extrabold text-xl text-slate-900">Espace Amicale</h1>
@@ -474,7 +474,7 @@ export function AmicaleDashboardClient() {
         <button
           type="button"
           onClick={() => setAuthModalOpen(true)}
-          className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold transition-colors"
+          className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-bold transition-colors"
         >
           Se connecter
         </button>
@@ -844,17 +844,17 @@ export function AmicaleDashboardClient() {
         {/* Sidebar Desktop moderne */}
         <aside
           aria-label="Navigation Amicale"
-          className="hidden lg:flex flex-col w-64 shrink-0 bg-slate-950 text-slate-200 rounded-3xl p-4 shadow-lg border border-slate-800 sticky top-20"
+          className="hidden lg:flex flex-col w-64 shrink-0 bg-primary text-white rounded-3xl p-4 shadow-lg border border-primary-dark/30 sticky top-20"
         >
-          <div className="flex items-center gap-3 px-2 py-2 pb-4 border-b border-slate-800/80">
-            <div className="w-10 h-10 rounded-xl bg-teal-500/15 border border-teal-500/30 text-teal-400 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3 px-2 py-2 pb-4 border-b border-white/15">
+            <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
               <GraduationCap className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <p className="font-heading font-extrabold text-sm text-white leading-tight truncate">
                 {partner?.name || 'Espace Amicale'}
               </p>
-              <p className="text-[11px] text-slate-400 truncate">
+              <p className="text-[11px] text-blue-100 truncate">
                 {partner?.region_or_ufr || 'UIDT Thiès'}
               </p>
             </div>
@@ -863,7 +863,7 @@ export function AmicaleDashboardClient() {
           <nav className="flex-1 py-4 space-y-5">
             {navGroups.map((section) => (
               <div key={section.group} className="space-y-1">
-                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-blue-200/80 mb-1.5">
                   {section.group}
                 </p>
                 {section.items.map((item) => {
@@ -876,13 +876,13 @@ export function AmicaleDashboardClient() {
                       onClick={() => selectTab(item.id)}
                       className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
                         active
-                          ? 'bg-teal-500 text-slate-950 shadow-xs font-bold'
-                          : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                          ? 'bg-white text-primary shadow-xs font-bold'
+                          : 'text-blue-50 hover:bg-white/10 hover:text-white'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <Icon
-                          className={`w-4 h-4 shrink-0 ${active ? 'text-slate-950' : 'text-slate-400'}`}
+                          className={`w-4 h-4 shrink-0 ${active ? 'text-primary' : 'text-blue-100'}`}
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
@@ -891,8 +891,8 @@ export function AmicaleDashboardClient() {
                           className={`shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-extrabold tabular-nums flex items-center justify-center ${
                             item.badgeTone ||
                             (active
-                              ? 'bg-slate-950/20 text-slate-950'
-                              : 'bg-slate-800 text-slate-300')
+                              ? 'bg-primary/15 text-primary'
+                              : 'bg-white/20 text-white')
                           }`}
                         >
                           {item.badge}
@@ -905,42 +905,42 @@ export function AmicaleDashboardClient() {
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-slate-800/80 px-1 space-y-1.5">
+          <div className="pt-3 border-t border-white/15 px-1 space-y-1.5">
             <Link
               href="/housing"
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-blue-50 hover:text-white transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                <Building2 className="w-4 h-4 text-teal-400 shrink-0" />
+                <Building2 className="w-4 h-4 text-blue-100 shrink-0" />
                 <span>Page Logements</span>
               </span>
-              <ExternalLink className="w-3 h-3 text-slate-500" />
+              <ExternalLink className="w-3 h-3 text-blue-200" />
             </Link>
             <Link
               href="/events"
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-blue-50 hover:text-white transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                <CalendarDays className="w-4 h-4 text-violet-400 shrink-0" />
+                <CalendarDays className="w-4 h-4 text-blue-100 shrink-0" />
                 <span>Page Événements</span>
               </span>
-              <ExternalLink className="w-3 h-3 text-slate-500" />
+              <ExternalLink className="w-3 h-3 text-blue-200" />
             </Link>
             <Link
               href="/donations"
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-blue-50 hover:text-white transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                <HeartHandshake className="w-4 h-4 text-rose-400 shrink-0" />
+                <HeartHandshake className="w-4 h-4 text-blue-100 shrink-0" />
                 <span>Page Dons</span>
               </span>
-              <ExternalLink className="w-3 h-3 text-slate-500" />
+              <ExternalLink className="w-3 h-3 text-blue-200" />
             </Link>
             <Link
               href="/profile"
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-blue-50 hover:text-white transition-colors"
             >
-              <User className="w-4 h-4 text-slate-400 shrink-0" />
+              <User className="w-4 h-4 text-blue-100 shrink-0" />
               <span>Mon Profil</span>
             </Link>
             <button
@@ -949,7 +949,7 @@ export function AmicaleDashboardClient() {
                 await signOut();
                 router.replace('/');
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-500/15 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-rose-500/80 text-xs font-semibold text-white transition-colors"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               <span>Déconnexion</span>

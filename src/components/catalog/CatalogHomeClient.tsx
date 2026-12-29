@@ -257,10 +257,10 @@ export function CatalogHomeClient() {
         <div className="hidden lg:flex flex-col gap-3 min-w-0">
           <Link
             href="/student-ad"
-            className="flex-1 group bg-slate-950 hover:bg-slate-900 text-white rounded-3xl p-4 flex flex-col justify-between border border-slate-800 transition-colors"
+            className="flex-1 group bg-primary hover:bg-primary-hover text-white rounded-3xl p-4 flex flex-col justify-between border border-primary-dark/30 shadow-xs transition-colors"
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 text-amber-300 flex items-center justify-center shrink-0">
                 <Megaphone className="w-4 h-4" />
               </span>
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold tabular-nums">
@@ -268,13 +268,13 @@ export function CatalogHomeClient() {
               </span>
             </div>
             <div className="space-y-1">
-              <h2 className="font-heading font-extrabold text-sm leading-snug">
+              <h2 className="font-heading font-extrabold text-sm leading-snug text-white">
                 Passer une annonce
               </h2>
-              <p className="text-[11px] text-slate-400 leading-snug">
+              <p className="text-[11px] text-blue-100 leading-snug">
                 Affichez votre bannière 16:9 devant tout le campus.
               </p>
-              <span className="inline-flex items-center gap-1 pt-1 text-[11px] font-bold text-amber-400 group-hover:translate-x-0.5 transition-transform">
+              <span className="inline-flex items-center gap-1 pt-1 text-[11px] font-bold text-amber-300 group-hover:translate-x-0.5 transition-transform">
                 Publier <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
