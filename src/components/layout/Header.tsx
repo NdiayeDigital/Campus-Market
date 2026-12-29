@@ -28,7 +28,9 @@ export function Header() {
   };
 
   const displayName =
-    profile?.shop_name || profile?.full_name || user?.email?.split('@')[0] || 'Compte';
+    profile?.role === 'amicale'
+      ? profile.partner_name || profile.partner_region_or_ufr || profile.shop_name || 'Amicale'
+      : profile?.shop_name || profile?.full_name || user?.email?.split('@')[0] || 'Compte';
 
   return (
     <header className="sticky-gpu-top z-40 glass-panel border-b border-slate-200/80 pt-safe">
@@ -106,7 +108,9 @@ export function Header() {
                   ? '/admin'
                   : profile?.role === 'vendeur'
                     ? '/seller'
-                    : '/profile'
+                    : profile?.role === 'amicale'
+                      ? '/amicale'
+                      : '/profile'
               }
               className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary-light text-primary text-xs font-semibold hover:bg-blue-100 transition-colors"
             >

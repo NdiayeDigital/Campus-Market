@@ -12,6 +12,10 @@ export interface UserProfile {
   phone?: string;
   email?: string;
   avatar_url?: string;
+  partner_id?: string | null;
+  partner_name?: string | null;
+  partner_region_or_ufr?: string | null;
+  partner_logo_url?: string | null;
   is_suspended?: boolean;
   must_change_password?: boolean;
   [key: string]: unknown;
@@ -32,8 +36,28 @@ export function useAuthSession() {
       .select('*')
       .eq('id', uid)
       .maybeSingle();
-    setProfile((data as UserProfile) || null);
-    return data as UserProfile | null;
+    let enrichedProfile = (data as UserProfile) || null;
+    if (enrichedProfile && enrichedProfile.role === 'amicale' && enrichedProfile.partner_id) {
+      try {
+        const { data: partner } = await supabase
+          .from('partners')
+          .select('name, region_or_ufr, logo_url')
+          .eq('id', enrichedProfile.partner_id)
+          .maybeSingle();
+        if (partner) {
+          enrichedProfile = {
+            ...enrichedProfile,
+            partner_name: partner.name || null,
+            partner_region_or_ufr: partner.region_or_ufr || null,
+            partner_logo_url: partner.logo_url || null,
+          };
+        }
+      } catch {
+        // Keep base profile if partner lookup fails
+      }
+    }
+    setProfile(enrichedProfile);
+    return enrichedProfile;
   }, []);
 
   useEffect(() => {
