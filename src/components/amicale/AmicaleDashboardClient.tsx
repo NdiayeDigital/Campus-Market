@@ -63,6 +63,7 @@ interface PartnerInfo {
   bureau_location?: string;
   region_or_ufr?: string;
   perk?: string;
+  logo_url?: string | null;
   is_verified?: boolean;
 }
 
@@ -847,8 +848,16 @@ export function AmicaleDashboardClient() {
           className="hidden lg:flex flex-col w-64 shrink-0 bg-primary text-white rounded-3xl p-4 shadow-lg border border-primary-dark/30 sticky top-20"
         >
           <div className="flex items-center gap-3 px-2 py-2 pb-4 border-b border-white/15">
-            <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
-              <GraduationCap className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0 overflow-hidden">
+              {partner?.logo_url ? (
+                <img
+                  src={partner.logo_url}
+                  alt={partner.name || 'Logo Amicale'}
+                  className="w-full h-full object-cover bg-white"
+                />
+              ) : (
+                <GraduationCap className="w-5 h-5" />
+              )}
             </div>
             <div className="min-w-0">
               <p className="font-heading font-extrabold text-sm text-white leading-tight truncate">
