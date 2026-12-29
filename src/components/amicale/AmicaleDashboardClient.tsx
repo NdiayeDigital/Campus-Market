@@ -15,6 +15,7 @@ import {
   ImagePlus,
   LayoutDashboard,
   Loader2,
+  Lock,
   LogOut,
   MapPin,
   MessageCircle,
@@ -31,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { supabase } from '@/services/supabase';
 import {
   DONATION_CATEGORIES,
   DONATION_STATUS_META,
@@ -279,6 +281,13 @@ export function AmicaleDashboardClient() {
   const [coordRegion, setCoordRegion] = useState('');
   const [coordPerk, setCoordPerk] = useState('');
   const [savingCoords, setSavingCoords] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const partnerId = (profile?.partner_id as string | undefined) || undefined;
   const isAmicale = profile?.role === 'amicale' || profile?.role === 'superadmin';
@@ -781,6 +790,55 @@ export function AmicaleDashboardClient() {
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordFeedback(null);
+
+    if (newPassword.length < 8) {
+      setPasswordFeedback({
+        type: 'error',
+        text: 'Le nouveau mot de passe doit contenir au moins 8 caractères.',
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordFeedback({
+        type: 'error',
+        text: 'Les deux mots de passe ne correspondent pas.',
+      });
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordFeedback({
+        type: 'success',
+        text: 'Mot de passe mis à jour avec succès.',
+      });
+    } catch (err) {
+      setPasswordFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Impossible de modifier le mot de passe.',
+      });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const goToPasswordSettings = () => {
+    selectTab('settings');
+    setTimeout(() => {
+      const section = document.getElementById('amicale-password-section');
+      section?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const input = document.getElementById('amicale-new-password') as HTMLInputElement | null;
+      input?.focus();
+    }, 80);
+  };
+
   const navGroups: Array<{
     group: string;
     items: Array<{
@@ -945,13 +1003,14 @@ export function AmicaleDashboardClient() {
               </span>
               <ExternalLink className="w-3 h-3 text-blue-200" />
             </Link>
-            <Link
-              href="/profile"
+            <button
+              type="button"
+              onClick={goToPasswordSettings}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-blue-50 hover:text-white transition-colors"
             >
-              <User className="w-4 h-4 text-blue-100 shrink-0" />
-              <span>Mon Profil</span>
-            </Link>
+              <Lock className="w-4 h-4 text-blue-100 shrink-0" />
+              <span>Mon Profil / Mot de passe</span>
+            </button>
             <button
               type="button"
               onClick={async () => {
@@ -2438,6 +2497,7 @@ export function AmicaleDashboardClient() {
               </section>
             </div>
           ) : (
+            <>
             <form
               onSubmit={handleSaveCoords}
               className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 space-y-4 max-w-3xl"
@@ -2518,6 +2578,85 @@ export function AmicaleDashboardClient() {
                 <span>Enregistrer les coordonnées</span>
               </button>
             </form>
+
+            <form
+              id="amicale-password-section"
+              onSubmit={handleChangePassword}
+              className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 space-y-4 max-w-3xl mt-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-primary-light text-primary flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-bold text-sm text-slate-900">
+                    Changer le mot de passe
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Minimum 8 caractères. Protégez l’accès partagé de votre amicale.
+                  </p>
+                </div>
+              </div>
+
+              {passwordFeedback && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-medium border ${
+                    passwordFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  {passwordFeedback.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className={labelCls} htmlFor="amicale-new-password">
+                    Nouveau mot de passe
+                  </label>
+                  <input
+                    id="amicale-new-password"
+                    type="password"
+                    minLength={8}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 8 caractères"
+                    className={fieldCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="amicale-confirm-password">
+                    Confirmer le mot de passe
+                  </label>
+                  <input
+                    id="amicale-confirm-password"
+                    type="password"
+                    minLength={8}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Répétez le mot de passe"
+                    className={fieldCls}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingPassword}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold disabled:opacity-50 transition-colors"
+              >
+                {savingPassword ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Lock className="w-4 h-4" />
+                )}
+                <span>Mettre à jour le mot de passe</span>
+              </button>
+            </form>
+            </>
           )}
         </div>
       </div>
