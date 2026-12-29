@@ -436,3 +436,67 @@ html.dark .keep-light {
 html.dark .ring-white {
   --tw-ring-color: #0b1120;
 }
+
+/* ==========================================================================
+   Animations Nouvel An 2027 (Feux d'artifice & étincelles - Header uniquement)
+   ========================================================================== */
+@keyframes cm-firework-burst {
+  0% {
+    transform: scale(0.15);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  65% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes cm-sparkle-twinkle {
+  0%, 100% {
+    transform: scale(0.75);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.95;
+  }
+}
+
+.cm-firework {
+  transform-origin: center;
+  animation: cm-firework-burst 3.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.cm-firework-delay-1 {
+  animation-delay: 0.9s;
+  animation-duration: 3.9s;
+}
+
+.cm-firework-delay-2 {
+  animation-delay: 1.9s;
+  animation-duration: 3.6s;
+}
+
+.cm-firework-delay-3 {
+  animation-delay: 2.6s;
+  animation-duration: 4.1s;
+}
+
+.cm-twinkle {
+  animation: cm-sparkle-twinkle 2.4s ease-in-out infinite;
+}
+
+.cm-twinkle-delay-1 {
+  animation-delay: 0.7s;
+}
+
+.cm-twinkle-delay-2 {
+  animation-delay: 1.4s;
+}
