@@ -76,6 +76,8 @@ import { computeSubscriptionStatus, getPlanDetails, SUBSCRIPTION_PLANS, FEATURE_
 import { getSellerTier } from '../../services/seller-ranking-service.js';
 import { getCategoryLabel } from '../../services/catalog-service.js';
 import { supabase } from '../../services/supabase.js';
+import { getMfaStatus } from '../../services/mfa-service.js';
+import { openAdminMfaModal } from './AdminMfaModal.js';
 
 function formatCleanAddress(addr) {
     if (!addr) return 'Non spécifié';
@@ -101,6 +103,8 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
     containerEl.className = 'w-full flex flex-col min-h-[100dvh] text-slate-900';
 
     let currentAdmin = null;
+    let mfaEnabled = false;
+    let mfaChecked = false;
     let metrics = null;
     let pendingSellers = [];
     let activeSellers = [];
@@ -806,6 +810,17 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
                         </div>
 
                         <div class="hidden xl:block h-4 w-px bg-slate-200"></div>
+
+                        <!-- Bouton Sécurité 2FA SuperAdmin -->
+                        <button 
+                            type="button" 
+                            id="top-hdr-btn-admin-mfa" 
+                            title="Configurer ou vérifier la double authentification (2FA)"
+                            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold ${mfaEnabled ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300' : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300'} active:scale-95 transition-all cursor-pointer min-h-[36px] whitespace-nowrap"
+                        >
+                            <i class="fa-solid fa-shield-halved text-xs ${mfaEnabled ? 'text-emerald-600' : 'text-amber-600'}"></i>
+                            <span>${mfaEnabled ? '2FA' : '2FA !'}</span>
+                        </button>
 
                         <!-- Bouton Actualiser Top -->
                         <button 
@@ -5188,6 +5203,43 @@ export function createSuperAdminDashboard({ onExit, onBackToCatalog, onOpenSelle
         // 1. Actions SuperAdmin (Sidebar Desktop & Top Header)
         containerEl.querySelector('#hdr-btn-refresh-admin')?.addEventListener('click', loadAdminData);
         containerEl.querySelector('#top-hdr-btn-refresh-admin')?.addEventListener('click', loadAdminData);
+        containerEl.querySelector('#top-hdr-btn-admin-mfa')?.addEventListener('click', () => {
+            openAdminMfaModal({
+                onStatusChange: (s) => {
+                    mfaEnabled = Boolean(s?.hasVerifiedTotp);
+                    const btn = containerEl.querySelector('#top-hdr-btn-admin-mfa');
+                    if (btn) {
+                        btn.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold ${mfaEnabled ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300' : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300'} active:scale-95 transition-all cursor-pointer min-h-[36px] whitespace-nowrap`;
+                        btn.innerHTML = `<i class="fa-solid fa-shield-halved text-xs ${mfaEnabled ? 'text-emerald-600' : 'text-amber-600'}"></i><span>${mfaEnabled ? '2FA' : '2FA !'}</span>`;
+                    }
+                },
+            });
+        });
+
+        // Contrôle MFA TOTP à l'ouverture de l'espace SuperAdmin (si enrôlé, exige AAL2)
+        if (!mfaChecked && currentAdmin) {
+            mfaChecked = true;
+            getMfaStatus()
+                .then((s) => {
+                    mfaEnabled = Boolean(s?.hasVerifiedTotp);
+                    const btn = containerEl.querySelector('#top-hdr-btn-admin-mfa');
+                    if (btn) {
+                        btn.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold ${mfaEnabled ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300' : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300'} active:scale-95 transition-all cursor-pointer min-h-[36px] whitespace-nowrap`;
+                        btn.innerHTML = `<i class="fa-solid fa-shield-halved text-xs ${mfaEnabled ? 'text-emerald-600' : 'text-amber-600'}"></i><span>${mfaEnabled ? '2FA' : '2FA !'}</span>`;
+                    }
+                    if (s?.needsChallenge) {
+                        openAdminMfaModal({
+                            requireChallenge: true,
+                            onStatusChange: (next) => {
+                                mfaEnabled = Boolean(next?.hasVerifiedTotp);
+                            },
+                        });
+                    }
+                })
+                .catch(() => {
+                    // Silencieux si hors-ligne
+                });
+        }
         containerEl.querySelector('#btn-refresh-admin')?.addEventListener('click', loadAdminData);
 
         const handleViewSite = () => {

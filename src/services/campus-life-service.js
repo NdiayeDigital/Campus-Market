@@ -8,6 +8,12 @@
  */
 
 import { supabase } from './supabase.js';
+import {
+    assertLoginNotLocked,
+    recordFailedLogin,
+    clearFailedLogins,
+    formatFailedLoginMessage,
+} from '../utils/login-rate-limit.js';
 import { SUPPORT_CONFIG } from '../config/support.js';
 import { adminCreateAccount } from './admin-service.js';
 import { isValidSenegalPhone } from '../utils/security.js';
@@ -292,14 +298,19 @@ export async function loginAmicale({ email, password }) {
         throw new Error('Veuillez saisir votre email et votre mot de passe.');
     }
 
+    assertLoginNotLocked(cleanEmail);
+
     const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
     });
 
     if (authErr || !authData?.user) {
-        throw new Error('Email ou mot de passe incorrect.');
+        const status = recordFailedLogin(cleanEmail);
+        throw new Error(formatFailedLoginMessage('Email ou mot de passe incorrect.', status));
     }
+
+    clearFailedLogins(cleanEmail);
 
     const { data: profile, error: profErr } = await supabase
         .from('profiles')

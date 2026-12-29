@@ -5,6 +5,12 @@
  */
 
 import { supabase } from './supabase.js';
+import {
+    assertLoginNotLocked,
+    recordFailedLogin,
+    clearFailedLogins,
+    formatFailedLoginMessage,
+} from '../utils/login-rate-limit.js';
 import { isUniversityEmail, assertStrongPassword } from '../utils/security.js';
 import { compressImage, dataURLtoBlob } from '../utils/image-compressor.js';
 import { uploadMediaFile } from './storage-service.js';
@@ -332,6 +338,7 @@ export async function loginSeller({ email, password }) {
     }
 
     const cleanEmail = email.trim().toLowerCase();
+    assertLoginNotLocked(cleanEmail);
 
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
@@ -348,9 +355,11 @@ export async function loginSeller({ email, password }) {
                 email: cleanEmail,
             };
         }
-        throw new Error('Identifiants incorrects ou compte inexistant.');
+        const status = recordFailedLogin(cleanEmail);
+        throw new Error(formatFailedLoginMessage('Identifiants incorrects ou compte inexistant.', status));
     }
 
+    clearFailedLogins(cleanEmail);
     const user = authData.user;
     const { data: profile, error: profileError } = await supabase
         .from('profiles')

@@ -2008,6 +2008,14 @@ export function createSellerDashboard({
 
         return `
             <div class="flex flex-col gap-4">
+                <!-- Rappel sécurité paiement (anti-fausse capture Wave / Orange Money) -->
+                <div role="note" class="bg-amber-50 border border-amber-200/90 rounded-2xl px-3.5 py-2.5 flex items-start gap-2.5 text-amber-950 shadow-2xs">
+                    <i class="fa-solid fa-shield-halved text-amber-600 text-sm mt-0.5 shrink-0"></i>
+                    <p class="text-[11px] sm:text-xs leading-snug">
+                        <strong class="font-bold">Rappel sécurité :</strong> vérifiez toujours la réception réelle du paiement directement dans votre application <strong>Wave</strong> ou <strong>Orange Money</strong> avant de livrer — ne vous fiez jamais uniquement à une capture d’écran.
+                    </p>
+                </div>
+
                 <!-- Barre d'outils commandes : Recherche, Filtre Pavillon & Export CSV -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
                     <!-- Recherche textuelle -->

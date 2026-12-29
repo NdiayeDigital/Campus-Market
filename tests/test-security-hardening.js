@@ -396,8 +396,8 @@ assert.ok(sqlText.includes('is_super_admin(auth.uid())'), 'Migration doit limite
 const vercelCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8'));
 const globalHeaders = vercelCfg.headers.find((h) => h.source === '/(.*)')?.headers || [];
 assert.ok(
-    globalHeaders.some((h) => h.key === 'Content-Security-Policy-Report-Only'),
-    'vercel.json doit inclure Content-Security-Policy-Report-Only'
+    globalHeaders.some((h) => h.key === 'Content-Security-Policy'),
+    'vercel.json doit inclure Content-Security-Policy (mode bloquant)'
 );
 
 const missingNoopener = [];
