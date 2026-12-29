@@ -1,12 +1,16 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, CheckCircle2, Clock, Loader2, ShieldCheck } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { X, CheckCircle2, Clock, Loader2, ShieldCheck, GraduationCap } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { createOrder } from '@/services/order-service';
 
 export function CheckoutModal() {
+  const router = useRouter();
   const { cart, profile, isCheckoutOpen, setCheckoutOpen } = useApp();
+  const isAmicaleAccount =
+    profile?.role === 'amicale' || profile?.role === 'amicale_suspendue';
 
   const [prenom, setPrenom] = useState('');
   const [nom, setNom] = useState('');
@@ -82,7 +86,40 @@ export function CheckoutModal() {
           </button>
         </div>
 
-        {successRef ? (
+        {isAmicaleAccount ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-primary-light border border-blue-200 text-primary flex items-center justify-center mx-auto">
+              <GraduationCap className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-heading font-bold text-lg text-slate-900">
+                Commande non disponible pour les amicales
+              </h3>
+              <p className="text-sm text-slate-600">
+                Votre compte est réservé à la gestion de votre organisation (logements, événements et dons). Utilisez un compte étudiant pour passer commande.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2 justify-center">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleClose();
+                  router.push('/amicale');
+                }}
+                className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-colors"
+              >
+                Aller à mon espace amicale
+              </button>
+            </div>
+          </div>
+        ) : successRef ? (
           <div className="p-6 text-center space-y-4">
             <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />

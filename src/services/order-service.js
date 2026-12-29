@@ -224,6 +224,25 @@ export async function createOrder({
         throw authErr;
     }
 
+    // Les comptes amicale (organisations) ne peuvent pas passer de commande sur la plateforme
+    try {
+        const { data: buyerProfile } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', buyerId)
+            .maybeSingle();
+
+        if (buyerProfile?.role === 'amicale' || buyerProfile?.role === 'amicale_suspendue') {
+            const roleErr = new Error('Les comptes amicale sont réservés à la gestion de votre organisation et ne peuvent pas passer de commande.');
+            roleErr.code = 'AMICALE_CANNOT_BUY';
+            throw roleErr;
+        }
+    } catch (roleCheckErr) {
+        if (roleCheckErr?.code === 'AMICALE_CANNOT_BUY') {
+            throw roleCheckErr;
+        }
+    }
+
         // 1. Vérification et rattachement dynamique de seller_id pour chaque article du panier
         for (const item of items) {
             if (!item.seller_id && !item.seller?.id && !item.sellerId) {

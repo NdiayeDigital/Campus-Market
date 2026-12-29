@@ -49,18 +49,24 @@ export default function ProfilePage() {
   } | null>(null);
 
   useEffect(() => {
+    if (profile?.role === 'amicale') {
+      router.replace('/amicale');
+      return;
+    }
     if (profile) {
       setPrenom(String(profile.prenom || ''));
       setNom(String(profile.nom || ''));
       setPavillon(String(profile.pavillon || ''));
       setChambre(String(profile.chambre || ''));
     }
-  }, [profile]);
+  }, [profile, router]);
 
-  if (authLoading) {
+  if (authLoading || profile?.role === 'amicale') {
     return (
       <div className="max-w-2xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Chargement du profil...
+        {profile?.role === 'amicale'
+          ? 'Redirection vers votre espace amicale...'
+          : 'Chargement du profil...'}
       </div>
     );
   }
