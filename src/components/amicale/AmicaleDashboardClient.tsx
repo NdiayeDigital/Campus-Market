@@ -164,8 +164,8 @@ const TAB_META: Record<AmicaleTab, { title: string; subtitle: string }> = {
     subtitle: 'Pilotez vos campagnes de caisse sociale et validez les promesses Wave / OM.',
   },
   settings: {
-    title: 'Coordonnées & paiements',
-    subtitle: 'Informations publiques, numéros Wave / Orange Money et bureau.',
+    title: 'Paramètres & sécurité',
+    subtitle: 'Coordonnées publiques, numéros Wave / Orange Money et mot de passe.',
   },
 };
 
@@ -829,16 +829,6 @@ export function AmicaleDashboardClient() {
     }
   };
 
-  const goToPasswordSettings = () => {
-    selectTab('settings');
-    setTimeout(() => {
-      const section = document.getElementById('amicale-password-section');
-      section?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const input = document.getElementById('amicale-new-password') as HTMLInputElement | null;
-      input?.focus();
-    }, 80);
-  };
-
   const navGroups: Array<{
     group: string;
     items: Array<{
@@ -886,7 +876,7 @@ export function AmicaleDashboardClient() {
     },
     {
       group: 'Organisation',
-      items: [{ id: 'settings', label: 'Coordonnées', icon: Settings }],
+      items: [{ id: 'settings', label: 'Paramètres', icon: Settings }],
     },
   ];
 
@@ -1003,14 +993,6 @@ export function AmicaleDashboardClient() {
               </span>
               <ExternalLink className="w-3 h-3 text-blue-200" />
             </Link>
-            <button
-              type="button"
-              onClick={goToPasswordSettings}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-blue-50 hover:text-white transition-colors"
-            >
-              <Lock className="w-4 h-4 text-blue-100 shrink-0" />
-              <span>Mon Profil / Mot de passe</span>
-            </button>
             <button
               type="button"
               onClick={async () => {
