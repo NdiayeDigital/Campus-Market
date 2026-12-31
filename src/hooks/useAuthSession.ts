@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
 
@@ -25,9 +25,11 @@ export function useAuthSession() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const profileIdRef = useRef<string | null>(null);
 
   const refreshProfile = useCallback(async (uid: string | undefined) => {
     if (!uid) {
+      profileIdRef.current = null;
       setProfile(null);
       return null;
     }
@@ -56,6 +58,7 @@ export function useAuthSession() {
         // Keep base profile if partner lookup fails
       }
     }
+    profileIdRef.current = enrichedProfile?.id ?? null;
     setProfile(enrichedProfile);
     return enrichedProfile;
   }, []);
@@ -76,13 +79,20 @@ export function useAuthSession() {
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!active) return;
       const sessionUser = session?.user ?? null;
+      const needsProfileLoad = Boolean(
+        sessionUser?.id && profileIdRef.current !== sessionUser.id,
+      );
+      if (needsProfileLoad) {
+        setLoading(true);
+      }
       setUser(sessionUser);
       if (sessionUser?.id) {
         await refreshProfile(sessionUser.id);
       } else {
+        profileIdRef.current = null;
         setProfile(null);
       }
-      setLoading(false);
+      if (active) setLoading(false);
     });
 
     return () => {
@@ -93,6 +103,7 @@ export function useAuthSession() {
 
   const signOut = useCallback(async () => {
     // 1. Nettoyage immédiat côté UI et caches locaux (déconnexion garantie même hors-ligne)
+    profileIdRef.current = null;
     setUser(null);
     setProfile(null);
 
