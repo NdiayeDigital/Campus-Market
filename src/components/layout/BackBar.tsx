@@ -13,6 +13,9 @@ const ROUTES_WITH_INLINE_BACK = [
   '/student-ad',
   '/legal',
   '/evenement/',
+  '/seller',
+  '/amicale',
+  '/admin',
 ];
 
 function navigateBackOrFallback(

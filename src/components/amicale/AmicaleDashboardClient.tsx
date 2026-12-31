@@ -32,6 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { DashboardMobileDrawer } from '@/components/layout/DashboardMobileDrawer';
+import { SUPPORT_CONFIG } from '@/config/support';
 import { supabase } from '@/services/supabase';
 import {
   DONATION_CATEGORIES,
@@ -1009,37 +1011,34 @@ export function AmicaleDashboardClient() {
 
         {/* Zone principale */}
         <div className="flex-1 min-w-0 w-full space-y-5">
-          {/* Barre mobile d'onglets */}
-          <div className="lg:hidden w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {flatNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectTab(item.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-teal-600 text-white'
-                      : 'bg-white text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold tabular-nums ${
-                        active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {/* Menu hamburger mobile (remplace la rangée d'onglets horizontale) */}
+          {(() => {
+            const activeItem = flatNavItems.find((i) => i.id === tab) || flatNavItems[0];
+            return (
+              <DashboardMobileDrawer
+                variant="primary"
+                title={partner?.name || 'Espace Amicale'}
+                subtitle={partner?.region_or_ufr || 'UIDT Thiès'}
+                logoUrl={partner?.logo_url}
+                HeaderIcon={GraduationCap}
+                activeId={tab}
+                activeLabel={activeItem?.label || 'Aperçu'}
+                activeBadge={activeItem?.badge}
+                ActiveIcon={activeItem?.icon}
+                groups={navGroups}
+                onSelect={(id) => selectTab(id as AmicaleTab)}
+                footerLinks={[
+                  { href: '/housing', label: 'Page Logements', icon: Building2 },
+                  { href: '/events', label: 'Page Événements', icon: CalendarDays },
+                  { href: '/donations', label: 'Page Dons', icon: HeartHandshake },
+                ]}
+                onSignOut={async () => {
+                  await signOut();
+                  router.replace('/');
+                }}
+              />
+            );
+          })()}
 
           {/* En-tête de section */}
           <header className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2638,6 +2637,34 @@ export function AmicaleDashboardClient() {
                 <span>Mettre à jour le mot de passe</span>
               </button>
             </form>
+
+            {/* Carte Service client & Support WhatsApp bien visible */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-3xl p-5 sm:p-6 max-w-3xl mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <MessageCircle className="w-5 h-5" />
+                </div>
+                <div className="space-y-0.5">
+                  <h3 className="font-heading font-extrabold text-sm text-emerald-950">
+                    Service client Campus Market
+                  </h3>
+                  <p className="text-xs text-emerald-800 leading-snug">
+                    Besoin d’aide pour vos logements, événements, dons ou votre compte amicale ? Écrivez-nous sur WhatsApp ({SUPPORT_CONFIG.phoneDisplay}).
+                  </p>
+                </div>
+              </div>
+              <a
+                href={`https://wa.me/${SUPPORT_CONFIG.phoneRaw}?text=${encodeURIComponent(
+                  `Bonjour le service client Campus Market ! Je contacte le support pour l’amicale (${partner?.name || 'Espace Amicale'}).`,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition-all"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Contacter le support</span>
+              </a>
+            </div>
             </>
           )}
         </div>

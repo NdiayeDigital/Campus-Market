@@ -194,8 +194,71 @@ export async function submitReview({ sellerId, orderId = null, rating, comment =
     }
 }
 
+/**
+ * Récupère l'ensemble des avis clients de la plateforme (Vue SuperAdmin).
+ * @returns {Promise<Array>}
+ */
+export async function fetchAllReviewsAdmin() {
+    try {
+        const { data, error } = await supabase
+            .from('reviews')
+            .select('id, rating, comment, created_at, order_id, buyer_id, seller_id, buyer:buyer_id(prenom, nom), seller:seller_id(shop_name, prenom, nom)')
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            console.warn('[ReviewService] Erreur récupération globale des avis:', error);
+            throw new Error(error.message || 'Impossible de charger les avis clients.');
+        }
+
+        const rawList = data || [];
+        return rawList.map((rev) => {
+            let extractedName = null;
+            let displayComment = rev.comment || '';
+            const match = displayComment.match(/^\[(?:Avis de )?([^\]]+)\]\s*:?\s*(.*)$/s);
+            if (match) {
+                extractedName = match[1].trim();
+                displayComment = match[2].trim();
+            }
+            const sellerShop =
+                rev.seller?.shop_name ||
+                [rev.seller?.prenom, rev.seller?.nom].filter(Boolean).join(' ').trim() ||
+                'Boutique';
+            return {
+                ...rev,
+                comment: displayComment,
+                buyer_name:
+                    extractedName ||
+                    (rev.buyer ? `${rev.buyer.prenom || ''} ${rev.buyer.nom || ''}`.trim() : null),
+                seller_name: sellerShop,
+            };
+        });
+    } catch (err) {
+        console.error('[ReviewService] Exception fetchAllReviewsAdmin:', err);
+        throw err;
+    }
+}
+
+/**
+ * Supprime un avis client (SuperAdmin ou auteur via RLS).
+ * @param {string} reviewId
+ */
+export async function deleteReviewAdmin(reviewId) {
+    if (!reviewId) throw new Error('Identifiant d’avis manquant.');
+    const { error } = await supabase.from('reviews').delete().eq('id', reviewId);
+    if (error) {
+        if (error.code === '42501') {
+            throw new Error(
+                'Suppression refusée par RLS. Exécutez migration_reviews_require_auth_v1.sql dans Supabase SQL Editor.',
+            );
+        }
+        throw new Error(error.message || 'Impossible de supprimer cet avis.');
+    }
+}
+
 export default {
     fetchSellerReviews,
+    fetchAllReviewsAdmin,
+    deleteReviewAdmin,
     getSellerRatingStats,
     submitReview,
 };
