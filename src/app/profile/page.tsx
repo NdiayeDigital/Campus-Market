@@ -61,7 +61,7 @@ export default function ProfilePage() {
     }
   }, [profile, router]);
 
-  if (authLoading || (user && !profile) || profile?.role === 'amicale') {
+  if (authLoading || profile?.role === 'amicale') {
     return (
       <div className="max-w-2xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
         {profile?.role === 'amicale'

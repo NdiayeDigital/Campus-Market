@@ -25,78 +25,131 @@ export function useAuthSession() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [resolvedUid, setResolvedUid] = useState<string | null>(null);
   const profileIdRef = useRef<string | null>(null);
+  const activeRef = useRef(true);
 
   const refreshProfile = useCallback(async (uid: string | undefined) => {
     if (!uid) {
       profileIdRef.current = null;
-      setProfile(null);
+      if (activeRef.current) {
+        setProfile(null);
+        setResolvedUid(null);
+      }
       return null;
     }
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', uid)
-      .maybeSingle();
-    let enrichedProfile = (data as UserProfile) || null;
-    if (enrichedProfile && enrichedProfile.role === 'amicale' && enrichedProfile.partner_id) {
-      try {
-        const { data: partner } = await supabase
-          .from('partners')
-          .select('name, region_or_ufr, logo_url')
-          .eq('id', enrichedProfile.partner_id)
-          .maybeSingle();
-        if (partner) {
-          enrichedProfile = {
-            ...enrichedProfile,
-            partner_name: partner.name || null,
-            partner_region_or_ufr: partner.region_or_ufr || null,
-            partner_logo_url: partner.logo_url || null,
-          };
+
+    let enrichedProfile: UserProfile | null = null;
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', uid)
+        .maybeSingle();
+
+      if (error) {
+        console.warn('[useAuthSession] Erreur chargement profil:', error.message);
+      }
+
+      enrichedProfile = (data as UserProfile) || null;
+      if (enrichedProfile && enrichedProfile.role === 'amicale' && enrichedProfile.partner_id) {
+        try {
+          const { data: partner } = await supabase
+            .from('partners')
+            .select('name, region_or_ufr, logo_url')
+            .eq('id', enrichedProfile.partner_id)
+            .maybeSingle();
+          if (partner) {
+            enrichedProfile = {
+              ...enrichedProfile,
+              partner_name: partner.name || null,
+              partner_region_or_ufr: partner.region_or_ufr || null,
+              partner_logo_url: partner.logo_url || null,
+            };
+          }
+        } catch {
+          // Conserver le profil de base si la lecture du partenaire échoue
         }
-      } catch {
-        // Keep base profile if partner lookup fails
+      }
+    } catch (err) {
+      console.warn('[useAuthSession] Exception chargement profil:', err);
+    } finally {
+      if (activeRef.current) {
+        profileIdRef.current = enrichedProfile?.id ?? null;
+        setProfile(enrichedProfile);
+        setResolvedUid(uid);
+        setLoading(false);
       }
     }
-    profileIdRef.current = enrichedProfile?.id ?? null;
-    setProfile(enrichedProfile);
+
     return enrichedProfile;
   }, []);
 
   useEffect(() => {
-    let active = true;
+    activeRef.current = true;
+    let deferredTimer: number | null = null;
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return;
-      const sessionUser = data?.session?.user ?? null;
-      setUser(sessionUser);
-      if (sessionUser?.id) {
-        await refreshProfile(sessionUser.id);
+    const scheduleProfileRefresh = (uid: string) => {
+      if (deferredTimer !== null) {
+        window.clearTimeout(deferredTimer);
       }
-      if (active) setLoading(false);
-    });
+      // IMPORTANT (@supabase/supabase-js v2) : ne JAMAIS appeler await supabase.*
+      // directement dans onAuthStateChange (provoque un deadlock sur navigator.locks).
+      deferredTimer = window.setTimeout(() => {
+        deferredTimer = null;
+        if (!activeRef.current) return;
+        void refreshProfile(uid);
+      }, 0);
+    };
 
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!active) return;
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!activeRef.current) return;
+        const sessionUser = data?.session?.user ?? null;
+        setUser(sessionUser);
+        if (sessionUser?.id) {
+          void refreshProfile(sessionUser.id);
+        } else {
+          setProfile(null);
+          setResolvedUid(null);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (activeRef.current) {
+          setLoading(false);
+        }
+      });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!activeRef.current) return;
       const sessionUser = session?.user ?? null;
-      const needsProfileLoad = Boolean(
-        sessionUser?.id && profileIdRef.current !== sessionUser.id,
-      );
-      if (needsProfileLoad) {
-        setLoading(true);
-      }
       setUser(sessionUser);
-      if (sessionUser?.id) {
-        await refreshProfile(sessionUser.id);
-      } else {
+
+      if (!sessionUser?.id) {
+        if (deferredTimer !== null) {
+          window.clearTimeout(deferredTimer);
+          deferredTimer = null;
+        }
         profileIdRef.current = null;
         setProfile(null);
+        setResolvedUid(null);
+        setLoading(false);
+        return;
       }
-      if (active) setLoading(false);
+
+      if (profileIdRef.current !== sessionUser.id) {
+        setLoading(true);
+      }
+      scheduleProfileRefresh(sessionUser.id);
     });
 
     return () => {
-      active = false;
+      activeRef.current = false;
+      if (deferredTimer !== null) {
+        window.clearTimeout(deferredTimer);
+      }
       sub?.subscription?.unsubscribe();
     };
   }, [refreshProfile]);
@@ -106,6 +159,8 @@ export function useAuthSession() {
     profileIdRef.current = null;
     setUser(null);
     setProfile(null);
+    setResolvedUid(null);
+    setLoading(false);
 
     if (typeof window !== 'undefined') {
       const cacheKeys = [
@@ -130,21 +185,23 @@ export function useAuthSession() {
       }
     }
 
-    // 2. Déconnexion locale Supabase immédiate (ne bloque jamais sur le réseau)
+    // 2. Fermeture de session côté Supabase (scopée localement + repli silencieux)
     try {
-      await supabase.auth.signOut({ scope: 'local' });
+      await Promise.race([
+        supabase.auth.signOut({ scope: 'local' }),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
     } catch {
-      // Ignorer si la session était déjà expirée
+      // Déconnexion locale déjà effectuée
     }
-
-    // 3. Révocation distante best-effort (sans bloquer l'interface)
-    void supabase.auth.signOut({ scope: 'global' }).catch(() => {});
   }, []);
+
+  const effectiveLoading = loading || Boolean(user?.id && resolvedUid !== user.id);
 
   return {
     user,
     profile,
-    loading,
+    loading: effectiveLoading,
     refreshProfile: () => refreshProfile(user?.id),
     signOut,
   };

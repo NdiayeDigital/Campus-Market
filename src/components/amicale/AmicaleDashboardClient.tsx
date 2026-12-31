@@ -462,7 +462,7 @@ export function AmicaleDashboardClient() {
     selectTab('donations');
   };
 
-  if (authLoading || (user && !profile)) {
+  if (authLoading) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center text-sm text-slate-500 flex flex-col items-center gap-3">
         <Loader2 className="w-6 h-6 animate-spin text-primary" />

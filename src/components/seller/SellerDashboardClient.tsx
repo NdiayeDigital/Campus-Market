@@ -311,7 +311,7 @@ export function SellerDashboardClient() {
     });
   };
 
-  if (authLoading || (user && !profile)) {
+  if (authLoading) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
         Chargement de l’espace vendeur...
