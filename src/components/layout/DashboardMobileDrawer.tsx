@@ -103,8 +103,15 @@ export function DashboardMobileDrawer({
     };
   }, [open]);
 
-  const handlePick = (id: string) => {
+  const handleClose = () => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     setOpen(false);
+  };
+
+  const handlePick = (id: string) => {
+    handleClose();
     onSelect(id);
   };
 
@@ -167,13 +174,13 @@ export function DashboardMobileDrawer({
           open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         style={{ top: `${topOffset}px` }}
-        aria-hidden={!open}
+        inert={!open || undefined}
       >
         {/* Fond sombre flouté sous le header */}
         <button
           type="button"
           tabIndex={open ? 0 : -1}
-          onClick={() => setOpen(false)}
+          onClick={handleClose}
           aria-label="Fermer le menu"
           className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] cursor-default"
         />

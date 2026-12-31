@@ -692,12 +692,39 @@ export async function updateOrderStatus(orderId, nextStatus) {
             if (fallbackRes.error) {
                 throw new Error(`Échec de mise à jour du statut: ${fallbackRes.error.message}`);
             }
+            notifyBuyerOrderStatusPush(orderId);
             return fallbackRes.data;
         }
         throw new Error(`Échec de mise à jour du statut: ${error.message}`);
     }
 
+    notifyBuyerOrderStatusPush(orderId);
     return data;
+}
+
+/**
+ * Déclenche une notification Web Push non bloquante vers l'acheteur après changement de statut.
+ * @param {string} orderId
+ */
+function notifyBuyerOrderStatusPush(orderId) {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined' || !orderId) return;
+    supabase.auth
+        .getSession()
+        .then(({ data: sessionData }) => {
+            const token = sessionData?.session?.access_token;
+            if (!token) return;
+            return fetch('/api/send-buyer-order-push', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ orderId }),
+            });
+        })
+        .catch(() => {
+            // Notification non bloquante
+        });
 }
 
 /**

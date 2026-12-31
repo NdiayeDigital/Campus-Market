@@ -1212,11 +1212,38 @@ export async function updateOrderStatusAdmin(orderId, newStatus) {
             if (fallbackRes.error) {
                 throw new Error(`Échec de mise à jour du statut : ${fallbackRes.error.message}`);
             }
+            notifyBuyerOrderStatusAdminPush(orderId);
             return fallbackRes.data;
         }
         throw new Error(`Échec de mise à jour du statut : ${error.message}`);
     }
+    notifyBuyerOrderStatusAdminPush(orderId);
     return data;
+}
+
+/**
+ * Notification Web Push non bloquante vers l'acheteur lors d'un changement de statut admin.
+ * @param {string} orderId
+ */
+function notifyBuyerOrderStatusAdminPush(orderId) {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined' || !orderId) return;
+    supabase.auth
+        .getSession()
+        .then(({ data: sessionData }) => {
+            const token = sessionData?.session?.access_token;
+            if (!token) return;
+            return fetch('/api/send-buyer-order-push', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ orderId }),
+            });
+        })
+        .catch(() => {
+            // Notification non bloquante
+        });
 }
 
 /**
