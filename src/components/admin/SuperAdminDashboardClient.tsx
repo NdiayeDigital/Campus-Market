@@ -10,6 +10,7 @@ import {
   Building2,
   Check,
   CreditCard,
+  Crown,
   Eye,
   Handshake,
   Images,
@@ -28,6 +29,7 @@ import {
   ShoppingBag,
   Smartphone,
   Sparkles,
+  Star,
   Store,
   Trash2,
   TrendingUp,
@@ -38,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { DashboardMobileDrawer } from '@/components/layout/DashboardMobileDrawer';
 import { supabase } from '@/services/supabase';
 import {
   addCarouselSlide,
@@ -51,6 +54,7 @@ import {
   fetchActiveSellers,
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
+  fetchAllProfilesAdmin,
   fetchCarouselSlides,
   fetchGlobalMetrics,
   fetchPartners,
@@ -59,6 +63,7 @@ import {
   fetchPushBroadcasts,
   fetchPushSubscribersCount,
   fetchSuperAdminLeaderboard,
+  manuallyActivateSubscription,
   rejectSeller,
   rejectSubscriptionPayment,
   suspendSeller,
@@ -86,6 +91,7 @@ import {
   type PromoPopup,
 } from '@/services/popup-service';
 import { PromoPopupModal } from '@/components/popups/PromoPopupModal';
+import { deleteReviewAdmin, fetchAllReviewsAdmin } from '@/services/review-service';
 import { CATEGORIES, clearProductsCache, getCategoryLabel } from '@/services/catalog-service';
 import { getFallbackStorageUrl, resolveMediaUrl } from '@/utils/image-compressor';
 import {
@@ -104,6 +110,10 @@ interface SellerRow {
   is_suspended?: boolean;
   pavillon?: string;
   avatar_url?: string | null;
+  pack_actuel?: string | null;
+  subscription_plan?: string | null;
+  subscription_status?: string | null;
+  subscription_expires_at?: string | null;
 }
 
 interface LeaderboardRow {
@@ -187,11 +197,38 @@ interface PushSubscribersCount {
   buyers: number;
 }
 
+interface AccountRow {
+  id: string;
+  prenom?: string;
+  nom?: string;
+  shop_name?: string;
+  email?: string;
+  telephone?: string;
+  role?: string;
+  is_suspended?: boolean;
+  pavillon?: string;
+  created_at?: string;
+}
+
+interface AdminReviewRow {
+  id: string;
+  rating: number;
+  comment?: string;
+  created_at?: string;
+  order_id?: string | null;
+  buyer_id?: string | null;
+  seller_id?: string | null;
+  buyer_name?: string | null;
+  seller_name?: string | null;
+}
+
 type AdminTab =
   | 'metrics'
   | 'sellers'
+  | 'accounts'
   | 'ranking'
   | 'orders'
+  | 'reviews'
   | 'catalog'
   | 'ads'
   | 'carousel'
@@ -209,6 +246,10 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
     title: 'Vendeurs & abonnements',
     subtitle: 'Validation des boutiques, paiements de packs et gouvernance des comptes.',
   },
+  accounts: {
+    title: 'Tous les comptes',
+    subtitle: 'Vue complète de tous les utilisateurs inscrits sur Campus Market UIDT.',
+  },
   ranking: {
     title: 'Classement vendeurs',
     subtitle: 'Score de performance basé sur les livraisons, annulations et avis.',
@@ -216,6 +257,10 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   orders: {
     title: 'Commandes',
     subtitle: 'Supervision et mise à jour des statuts de livraison sur le campus.',
+  },
+  reviews: {
+    title: 'Avis clients',
+    subtitle: 'Consultez les évaluations publiées par les étudiants et modérez les abus.',
   },
   catalog: {
     title: 'Catalogue',
@@ -258,9 +303,16 @@ export function SuperAdminDashboardClient() {
   const [metrics, setMetrics] = useState<Record<string, unknown>>({});
   const [pendingSellers, setPendingSellers] = useState<SellerRow[]>([]);
   const [activeSellers, setActiveSellers] = useState<SellerRow[]>([]);
+  const [allAccounts, setAllAccounts] = useState<AccountRow[]>([]);
+  const [accountSearch, setAccountSearch] = useState('');
+  const [accountRoleFilter, setAccountRoleFilter] = useState('all');
   const [subPayments, setSubPayments] = useState<SubPaymentRow[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [orders, setOrders] = useState<Array<Record<string, unknown>>>([]);
+  const [reviews, setReviews] = useState<AdminReviewRow[]>([]);
+  const [reviewSearch, setReviewSearch] = useState('');
+  const [confirmDeleteReviewId, setConfirmDeleteReviewId] = useState<string | null>(null);
+  const [reviewsError, setReviewsError] = useState<string | null>(null);
   const [products, setProducts] = useState<Array<Record<string, unknown>>>([]);
   const [ads, setAds] = useState<AdRow[]>([]);
   const [slides, setSlides] = useState<SlideRow[]>([]);
@@ -305,6 +357,10 @@ export function SuperAdminDashboardClient() {
   const [confirmDeletePopupId, setConfirmDeletePopupId] = useState<string | null>(null);
 
   const [sellerSearch, setSellerSearch] = useState('');
+  const [promoteSeller, setPromoteSeller] = useState<SellerRow | null>(null);
+  const [promotePlan, setPromotePlan] = useState<'starter' | 'pro'>('starter');
+  const [promoteDays, setPromoteDays] = useState<number>(30);
+  const [promotingSeller, setPromotingSeller] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderLimit, setOrderLimit] = useState(40);
@@ -339,6 +395,7 @@ export function SuperAdminDashboardClient() {
           m,
           pending,
           active,
+          allProfs,
           subs,
           lb,
           ords,
@@ -352,10 +409,12 @@ export function SuperAdminDashboardClient() {
           bCastsRes,
           pSubsRes,
           popupsRes,
+          reviewsRes,
         ] = await Promise.all([
           fetchGlobalMetrics().catch(() => ({})),
           fetchPendingSellers().catch(() => []),
           fetchActiveSellers().catch(() => []),
+          fetchAllProfilesAdmin().catch(() => []),
           fetchPendingSubscriptionPayments().catch(() => []),
           fetchSuperAdminLeaderboard().catch(() => []),
           fetchAllOrdersAdmin().catch(() => []),
@@ -380,11 +439,18 @@ export function SuperAdminDashboardClient() {
             })),
           fetchPushSubscribersCount().catch(() => ({ total: 0, sellers: 0, buyers: 0 })),
           fetchAllPromoPopupsAdmin().catch(() => ({ popups: [], error: 'Erreur promo_popups.' })),
+          fetchAllReviewsAdmin()
+            .then((rows) => ({ ok: true as const, rows: Array.isArray(rows) ? rows : [] }))
+            .catch((err: unknown) => ({
+              ok: false as const,
+              error: err instanceof Error ? err.message : 'Erreur chargement avis.',
+            })),
         ]);
 
         setMetrics((m as Record<string, unknown>) || {});
         setPendingSellers(Array.isArray(pending) ? pending : []);
         setActiveSellers(Array.isArray(active) ? active : []);
+        setAllAccounts(Array.isArray(allProfs) ? (allProfs as AccountRow[]) : []);
         setSubPayments(Array.isArray(subs) ? (subs as SubPaymentRow[]) : []);
         setLeaderboard(Array.isArray(lb) ? (lb as LeaderboardRow[]) : []);
         setOrders(Array.isArray(ords) ? ords : []);
@@ -406,6 +472,12 @@ export function SuperAdminDashboardClient() {
         if (popupsRes && typeof popupsRes === 'object') {
           setPopups(Array.isArray(popupsRes.popups) ? popupsRes.popups : []);
           setPopupsError(popupsRes.error || null);
+        }
+        if (reviewsRes.ok) {
+          setReviews(reviewsRes.rows as AdminReviewRow[]);
+          setReviewsError(null);
+        } else {
+          setReviewsError(reviewsRes.error);
         }
 
         const studentAds = Array.isArray(studentAdsRes?.data)
@@ -665,7 +737,20 @@ export function SuperAdminDashboardClient() {
           badge: pendingSellers.length + subPayments.length || undefined,
           badgeTone: 'bg-amber-500 text-slate-950',
         },
+        {
+          id: 'accounts',
+          label: 'Comptes',
+          icon: User,
+          badge: allAccounts.length || undefined,
+        },
         { id: 'orders', label: 'Commandes', icon: ShoppingBag, badge: orders.length || undefined },
+        {
+          id: 'reviews',
+          label: 'Avis clients',
+          icon: Star,
+          badge: reviews.length || undefined,
+          badgeTone: reviews.length > 0 ? 'bg-amber-400 text-slate-950' : undefined,
+        },
         { id: 'catalog', label: 'Catalogue', icon: Package, badge: products.length || undefined },
       ],
     },
@@ -708,29 +793,29 @@ export function SuperAdminDashboardClient() {
     'SuperAdmin';
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 overflow-x-clip">
-      <div className="flex flex-col lg:grid lg:grid-cols-[256px_minmax(0,1fr)] gap-5 items-start w-full min-w-0">
-        {/* Sidebar Desktop moderne */}
+    <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 pt-3 pb-24 lg:py-6 overflow-x-clip">
+      <div className="flex flex-col lg:grid lg:grid-cols-[256px_minmax(0,1fr)] gap-4 lg:gap-5 items-start w-full min-w-0">
+        {/* Sidebar Desktop claire */}
         <aside
           aria-label="Navigation SuperAdmin"
-          className="hidden lg:flex flex-col w-64 shrink-0 bg-slate-950 text-slate-200 rounded-3xl p-4 shadow-lg border border-slate-800 sticky top-20"
+          className="hidden lg:flex flex-col w-64 shrink-0 bg-white text-slate-700 rounded-3xl p-4 shadow-xs border border-slate-200/80 sticky top-20"
         >
-          <div className="flex items-center gap-3 px-2 py-2 pb-4 border-b border-slate-800/80">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3 px-2 py-2 pb-4 border-b border-slate-100">
+            <div className="w-9 h-9 rounded-xl bg-primary-light border border-blue-200 text-primary flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="font-heading font-extrabold text-sm text-white leading-tight truncate">
+              <p className="font-heading font-extrabold text-sm text-slate-900 leading-tight truncate">
                 Console Admin
               </p>
-              <p className="text-[11px] text-slate-400 truncate">Campus Market UIDT</p>
+              <p className="text-[11px] text-slate-500 truncate">Campus Market UIDT</p>
             </div>
           </div>
 
           <nav className="flex-1 py-4 space-y-5">
             {navGroups.map((section) => (
               <div key={section.group} className="space-y-1">
-                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                   {section.group}
                 </p>
                 {section.items.map((item) => {
@@ -741,10 +826,10 @@ export function SuperAdminDashboardClient() {
                       key={item.id}
                       type="button"
                       onClick={() => selectTab(item.id)}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                         active
-                          ? 'bg-white text-slate-950 shadow-xs font-bold'
-                          : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                          ? 'bg-primary-light text-primary font-bold'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
@@ -758,8 +843,8 @@ export function SuperAdminDashboardClient() {
                           className={`shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-extrabold tabular-nums flex items-center justify-center ${
                             item.badgeTone ||
                             (active
-                              ? 'bg-slate-900 text-white'
-                              : 'bg-slate-800 text-slate-300')
+                              ? 'bg-primary text-white'
+                              : 'bg-slate-100 text-slate-600')
                           }`}
                         >
                           {item.badge}
@@ -772,17 +857,17 @@ export function SuperAdminDashboardClient() {
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-slate-800/80 px-1 space-y-2">
+          <div className="pt-3 border-t border-slate-100 px-1 space-y-2">
             <Link
               href="/seller"
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-white transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xs font-bold text-slate-800 transition-colors"
             >
-              <Store className="w-4 h-4 text-emerald-400 shrink-0" />
+              <Store className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Mon Espace Vendeur</span>
             </Link>
             <Link
               href="/profile"
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
             >
               <User className="w-4 h-4 text-slate-400 shrink-0" />
               <span>Mon Profil</span>
@@ -793,62 +878,68 @@ export function SuperAdminDashboardClient() {
                 await signOut();
                 router.replace('/');
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-500/15 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               <span>Déconnexion</span>
             </button>
-            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-2.5 py-2 text-[11px] text-amber-300 font-medium">
+            <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-2 text-[11px] text-amber-800 font-medium">
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span className="leading-snug">Immunité entre pairs active</span>
             </div>
-            <p className="text-[11px] text-slate-400 truncate px-1">{adminDisplayName}</p>
+            <p className="text-[11px] text-slate-500 truncate px-1">{adminDisplayName}</p>
           </div>
         </aside>
 
         {/* Zone principale */}
-        <div className="flex-1 min-w-0 w-full space-y-5">
-          {/* Barre mobile d'onglets */}
-          <div className="lg:hidden w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {flatNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectTab(item.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold tabular-nums ${
-                        active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex-1 min-w-0 w-full space-y-4 lg:space-y-5">
+          {/* Menu hamburger mobile (thème blanc harmonisé) */}
+          {(() => {
+            const activeItem = flatNavItems.find((i) => i.id === tab) || flatNavItems[0];
+            return (
+              <DashboardMobileDrawer
+                variant="light"
+                title="Console Admin"
+                subtitle={adminDisplayName}
+                HeaderIcon={ShieldCheck}
+                activeId={tab}
+                activeLabel={activeItem?.label || 'Aperçu'}
+                activeBadge={activeItem?.badge}
+                ActiveIcon={activeItem?.icon}
+                groups={navGroups}
+                onSelect={(id) => selectTab(id as AdminTab)}
+                footerLinks={[
+                  { href: '/seller', label: 'Mon Espace Vendeur', icon: Store },
+                  { href: '/profile', label: 'Mon Profil', icon: User },
+                ]}
+                onSignOut={async () => {
+                  await signOut();
+                  router.replace('/');
+                }}
+                rightSlot={
+                  <button
+                    type="button"
+                    onClick={() => loadAll(true)}
+                    disabled={refreshing || loading}
+                    aria-label="Actualiser les données"
+                    className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center active:scale-95 transition-all disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+                  </button>
+                }
+              />
+            );
+          })()}
 
-          {/* En-tête de section */}
-          <header className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* En-tête de section (compact sur mobile, actions regroupées dans le tiroir) */}
+          <header className="bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-slate-900 tracking-tight">
+              <h1 className="font-heading font-extrabold text-lg sm:text-2xl text-slate-900 tracking-tight leading-tight">
                 {currentMeta.title}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{currentMeta.subtitle}</p>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">{currentMeta.subtitle}</p>
             </div>
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
+            <div className="hidden lg:flex items-center gap-2 flex-wrap shrink-0">
               <Link
                 href="/seller"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors"
@@ -865,20 +956,9 @@ export function SuperAdminDashboardClient() {
               </Link>
               <button
                 type="button"
-                onClick={async () => {
-                  await signOut();
-                  router.replace('/');
-                }}
-                className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Déconnexion</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => loadAll(true)}
                 disabled={refreshing || loading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                 <span>Actualiser</span>
@@ -919,16 +999,18 @@ export function SuperAdminDashboardClient() {
               <span>Chargement des données…</span>
             </div>
           ) : tab === 'metrics' ? (
-            <div className="space-y-5">
-              {/* Grille KPI */}
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            <div className="space-y-4">
+              {/* Grille KPI cliquable & compacte mobile */}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
                 {[
                   {
                     label: 'Volume Livré',
                     value: `${deliveredVolume.toLocaleString('fr-FR')} F`,
-                    hint: `Brut (Livr. + Annul.) : ${grossVolume.toLocaleString('fr-FR')} F`,
+                    hint: `Brut : ${grossVolume.toLocaleString('fr-FR')} F`,
                     icon: TrendingUp,
                     tone: 'bg-emerald-50 text-emerald-700',
+                    hoverBorder: 'hover:border-emerald-300',
+                    targetTab: 'orders' as AdminTab,
                   },
                   {
                     label: 'Commandes',
@@ -936,61 +1018,80 @@ export function SuperAdminDashboardClient() {
                     hint: `${orders.filter((o) => String(o.status) === 'pending').length} en attente`,
                     icon: ShoppingBag,
                     tone: 'bg-blue-50 text-primary',
+                    hoverBorder: 'hover:border-primary/40',
+                    targetTab: 'orders' as AdminTab,
                   },
                   {
                     label: 'Vendeurs actifs',
                     value: activeSellers.length.toLocaleString('fr-FR'),
-                    hint: `${pendingSellers.length} demande(s) en attente`,
+                    hint: `${pendingSellers.length} demande(s)`,
                     icon: Users,
                     tone: 'bg-indigo-50 text-indigo-700',
+                    hoverBorder: 'hover:border-indigo-300',
+                    targetTab: 'sellers' as AdminTab,
                   },
                   {
                     label: 'Catalogue',
                     value: Number(metrics?.totalProducts ?? products.length).toLocaleString('fr-FR'),
-                    hint: `${partners.length} partenaires / amicales`,
+                    hint: `${partners.length} partenaires`,
                     icon: Package,
                     tone: 'bg-amber-50 text-amber-700',
+                    hoverBorder: 'hover:border-amber-300',
+                    targetTab: 'catalog' as AdminTab,
                   },
                 ].map((kpi) => {
                   const Icon = kpi.icon;
                   return (
-                    <div
+                    <button
                       key={kpi.label}
-                      className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex flex-col gap-3"
+                      type="button"
+                      onClick={() => selectTab(kpi.targetTab)}
+                      className={`text-left min-w-0 bg-white rounded-2xl border border-slate-200/80 ${kpi.hoverBorder} active:scale-[0.98] p-3.5 sm:p-5 flex flex-col gap-2.5 sm:gap-3 transition-all cursor-pointer`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-500">{kpi.label}</span>
+                        <span className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                          {kpi.label}
+                        </span>
                         <span
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${kpi.tone}`}
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${kpi.tone}`}
                         >
-                          <Icon className="w-4 h-4" />
+                          <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </span>
                       </div>
-                      <div>
-                        <p className="font-heading font-extrabold text-2xl text-slate-900 tabular-nums tracking-tight">
+                      <div className="min-w-0">
+                        <p className="font-heading font-extrabold text-lg sm:text-2xl text-slate-900 tabular-nums tracking-tight leading-tight truncate">
                           {kpi.value}
                         </p>
-                        <p className="text-[11px] text-slate-500 mt-1 tabular-nums">{kpi.hint}</p>
+                        <p className="text-[11px] text-slate-500 mt-1 tabular-nums truncate">
+                          {kpi.hint}
+                        </p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
 
               {/* Actions rapides si alertes */}
               {(pendingSellers.length > 0 || subPayments.length > 0 || pendingAdsCount > 0) && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
                   {pendingSellers.length > 0 && (
                     <button
                       type="button"
                       onClick={() => selectTab('sellers')}
-                      className="bg-amber-50/70 hover:bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between text-left transition-colors"
+                      className="bg-amber-50/70 hover:bg-amber-50 border border-amber-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
-                        <p className="text-xs font-bold text-amber-900">
-                          {pendingSellers.length} vendeur(s) à valider
-                        </p>
-                        <p className="text-[11px] text-amber-700">Ouvrir la file de validation</p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                          <Users className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-amber-900 truncate">
+                            {pendingSellers.length} vendeur(s) à valider
+                          </p>
+                          <p className="text-[11px] text-amber-700 truncate">
+                            Ouvrir la file de validation
+                          </p>
+                        </div>
                       </div>
                       <ArrowRight className="w-4 h-4 text-amber-700 shrink-0" />
                     </button>
@@ -999,14 +1100,20 @@ export function SuperAdminDashboardClient() {
                     <button
                       type="button"
                       onClick={() => selectTab('sellers')}
-                      className="bg-blue-50/70 hover:bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center justify-between text-left transition-colors"
+                      className="bg-blue-50/70 hover:bg-blue-50 border border-blue-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
-                        <p className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
-                          <CreditCard className="w-3.5 h-3.5" />
-                          {subPayments.length} paiement(s) pack
-                        </p>
-                        <p className="text-[11px] text-blue-700">Vérifier les références</p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-8 h-8 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
+                          <CreditCard className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-blue-900 truncate">
+                            {subPayments.length} paiement(s) pack
+                          </p>
+                          <p className="text-[11px] text-blue-700 truncate">
+                            Vérifier les références
+                          </p>
+                        </div>
                       </div>
                       <ArrowRight className="w-4 h-4 text-blue-700 shrink-0" />
                     </button>
@@ -1015,13 +1122,20 @@ export function SuperAdminDashboardClient() {
                     <button
                       type="button"
                       onClick={() => selectTab('ads')}
-                      className="bg-violet-50/70 hover:bg-violet-50 border border-violet-200 rounded-2xl p-4 flex items-center justify-between text-left transition-colors"
+                      className="bg-violet-50/70 hover:bg-violet-50 border border-violet-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
-                        <p className="text-xs font-bold text-violet-900">
-                          {pendingAdsCount} annonce(s) à modérer
-                        </p>
-                        <p className="text-[11px] text-violet-700">Publier au carrousel</p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-8 h-8 rounded-xl bg-violet-100 text-violet-800 flex items-center justify-center shrink-0">
+                          <Megaphone className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-violet-900 truncate">
+                            {pendingAdsCount} annonce(s) à modérer
+                          </p>
+                          <p className="text-[11px] text-violet-700 truncate">
+                            Publier au carrousel
+                          </p>
+                        </div>
                       </div>
                       <ArrowRight className="w-4 h-4 text-violet-700 shrink-0" />
                     </button>
@@ -1031,15 +1145,15 @@ export function SuperAdminDashboardClient() {
 
               {/* Deux colonnes synthèse */}
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <section className="bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <section className="bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                     <h2 className="font-heading font-bold text-sm text-slate-900">
                       Dernières commandes
                     </h2>
                     <button
                       type="button"
                       onClick={() => selectTab('orders')}
-                      className="text-xs font-bold text-primary hover:underline"
+                      className="text-xs font-bold text-primary hover:underline cursor-pointer"
                     >
                       Tout voir →
                     </button>
@@ -1048,16 +1162,18 @@ export function SuperAdminDashboardClient() {
                     {orders.slice(0, 6).map((o, idx) => {
                       const badge = getOrderStatusBadge(String(o.status || 'pending'));
                       return (
-                        <div
+                        <button
                           key={String(o.id || idx)}
-                          className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70"
+                          type="button"
+                          onClick={() => selectTab('orders')}
+                          className="w-full text-left px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors cursor-pointer"
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-bold text-slate-900 truncate">
                               {String(o.reference || `#${String(o.id || '').slice(0, 8)}`)} ·{' '}
                               {String(o.buyer_name || 'Étudiant')}
                             </p>
-                            <p className="text-[11px] text-slate-500 tabular-nums">
+                            <p className="text-[11px] text-slate-500 tabular-nums truncate">
                               {Number(o.price ?? o.total_price ?? 0).toLocaleString('fr-FR')} F ·{' '}
                               {getPaymentMethodLabel(String(o.payment_method || 'cash'))}
                             </p>
@@ -1067,30 +1183,32 @@ export function SuperAdminDashboardClient() {
                           >
                             {badge.label}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
                 </section>
 
-                <section className="bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <section className="bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                     <h2 className="font-heading font-bold text-sm text-slate-900">
                       Top 5 boutiques
                     </h2>
                     <button
                       type="button"
                       onClick={() => selectTab('ranking')}
-                      className="text-xs font-bold text-primary hover:underline"
+                      className="text-xs font-bold text-primary hover:underline cursor-pointer"
                     >
                       Classement complet →
                     </button>
                   </div>
                   <div className="divide-y divide-slate-100">
                     {leaderboard.slice(0, 5).map((row) => (
-                      <div
+                      <button
                         key={row.id}
-                        className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70"
+                        type="button"
+                        onClick={() => selectTab('ranking')}
+                        className="w-full text-left px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span
@@ -1106,7 +1224,7 @@ export function SuperAdminDashboardClient() {
                             <p className="text-xs font-bold text-slate-900 truncate">
                               {row.shopName}
                             </p>
-                            <p className="text-[11px] text-slate-500 tabular-nums">
+                            <p className="text-[11px] text-slate-500 tabular-nums truncate">
                               {row.deliveredCount} livrées · {row.activeProducts} articles
                             </p>
                           </div>
@@ -1114,7 +1232,7 @@ export function SuperAdminDashboardClient() {
                         <span className="text-xs font-extrabold text-primary tabular-nums shrink-0">
                           {row.points} pts
                         </span>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </section>
@@ -1226,8 +1344,8 @@ export function SuperAdminDashboardClient() {
                 </section>
               )}
 
-              <section className="w-full max-w-full min-w-0 bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <section className="w-full max-w-full min-w-0 bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
+                <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <h2 className="font-heading font-bold text-sm text-slate-900">
                     Comptes vendeurs & SuperAdmins ({filteredSellers.length})
                   </h2>
@@ -1246,34 +1364,67 @@ export function SuperAdminDashboardClient() {
                   <table className="w-full text-left border-collapse table-auto">
                     <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       <tr>
-                        <th className="px-5 py-3">Boutique</th>
-                        <th className="px-5 py-3 hidden sm:table-cell">Email</th>
-                        <th className="px-5 py-3">Rôle</th>
-                        <th className="px-5 py-3 text-right">Action</th>
+                        <th className="px-3 sm:px-5 py-3">Boutique</th>
+                        <th className="px-3 sm:px-5 py-3 hidden sm:table-cell">Email</th>
+                        <th className="px-3 sm:px-5 py-3">Rôle</th>
+                        <th className="px-3 sm:px-5 py-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
                       {filteredSellers.map((s) => {
                         const targetIsSuperAdmin = s.role === 'superadmin';
+                        const rawPack = String(s.pack_actuel || s.subscription_plan || 'decouverte').toLowerCase();
+                        const expiresTs = s.subscription_expires_at
+                          ? new Date(s.subscription_expires_at).getTime()
+                          : 0;
+                        const isExpiredPack =
+                          rawPack !== 'decouverte' && expiresTs > 0 && expiresTs < Date.now();
+                        const packLabel = targetIsSuperAdmin
+                          ? 'Illimité'
+                          : isExpiredPack
+                            ? 'Découverte (expiré)'
+                            : rawPack === 'pro' || rawPack === 'business'
+                              ? 'Business'
+                              : rawPack === 'starter'
+                                ? 'Pro'
+                                : 'Découverte';
                         const name =
                           s.shop_name || `${s.prenom || ''} ${s.nom || ''}`.trim() || 'Compte';
                         return (
                           <tr key={s.id} className="hover:bg-slate-50/70">
-                            <td className="px-5 py-3">
+                            <td className="px-3 sm:px-5 py-3">
                               <p className="font-bold text-slate-900">{name}</p>
-                              {s.pavillon && (
-                                <p className="text-[11px] text-slate-500">{s.pavillon}</p>
-                              )}
-                              <p className="text-[11px] text-slate-400 sm:hidden truncate max-w-[160px]">
+                              <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
+                                <span
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    targetIsSuperAdmin
+                                      ? 'bg-amber-50 text-amber-800'
+                                      : packLabel === 'Business'
+                                        ? 'bg-amber-100 text-amber-900'
+                                        : packLabel === 'Pro'
+                                          ? 'bg-primary-light text-primary'
+                                          : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {(targetIsSuperAdmin || packLabel === 'Business' || packLabel === 'Pro') && (
+                                    <Crown className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                  {packLabel}
+                                </span>
+                                {s.pavillon && (
+                                  <span className="text-[11px] text-slate-500">{s.pavillon}</span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-400 sm:hidden truncate max-w-[130px] mt-0.5">
                                 {s.email}
                               </p>
                             </td>
-                            <td className="px-5 py-3 text-slate-600 hidden sm:table-cell max-w-[220px] truncate">
+                            <td className="px-3 sm:px-5 py-3 text-slate-600 hidden sm:table-cell max-w-[220px] truncate">
                               {s.email}
                             </td>
-                            <td className="px-5 py-3">
+                            <td className="px-3 sm:px-5 py-3">
                               <span
-                                className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                className={`inline-flex px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border whitespace-nowrap ${
                                   targetIsSuperAdmin
                                     ? 'bg-amber-50 text-amber-800 border-amber-200'
                                     : s.is_suspended
@@ -1284,27 +1435,46 @@ export function SuperAdminDashboardClient() {
                                 {s.is_suspended ? 'Suspendu' : getRoleLabel(s.role)}
                               </span>
                             </td>
-                            <td className="px-5 py-3 text-right">
+                            <td className="px-3 sm:px-5 py-3 text-right">
                               {targetIsSuperAdmin ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap">
-                                  <Lock className="w-3 h-3" />
-                                  SuperAdmin protégé
+                                <span
+                                  title="SuperAdmin protégé (immunité entre pairs)"
+                                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] sm:text-[11px] font-bold whitespace-nowrap"
+                                >
+                                  <Lock className="w-3 h-3 shrink-0" />
+                                  <span className="hidden sm:inline">SuperAdmin </span>Protégé
                                 </span>
                               ) : (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await suspendSeller(s.id, !s.is_suspended);
-                                    notify(
-                                      'success',
-                                      s.is_suspended ? 'Compte réactivé.' : 'Compte suspendu.',
-                                    );
-                                    await loadAll(true);
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
-                                >
-                                  {s.is_suspended ? 'Réactiver' : 'Suspendre'}
-                                </button>
+                                <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPromoteSeller(s);
+                                      setPromotePlan(
+                                        rawPack === 'pro' || rawPack === 'business' ? 'pro' : 'starter',
+                                      );
+                                      setPromoteDays(30);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[11px] font-bold text-amber-800 whitespace-nowrap cursor-pointer"
+                                  >
+                                    <Crown className="w-3 h-3 shrink-0" />
+                                    <span>Pack</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await suspendSeller(s.id, !s.is_suspended);
+                                      notify(
+                                        'success',
+                                        s.is_suspended ? 'Compte réactivé.' : 'Compte suspendu.',
+                                      );
+                                      await loadAll(true);
+                                    }}
+                                    className="px-2 sm:px-3 py-1.5 rounded-lg border border-slate-200 text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+                                  >
+                                    {s.is_suspended ? 'Réactiver' : 'Suspendre'}
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -1315,6 +1485,158 @@ export function SuperAdminDashboardClient() {
                 </div>
               </section>
             </div>
+          ) : tab === 'accounts' ? (
+            (() => {
+              const q = accountSearch.trim().toLowerCase();
+              const filteredAccounts = allAccounts.filter((acc) => {
+                const role = String(acc.role || 'acheteur').toLowerCase();
+                if (accountRoleFilter !== 'all') {
+                  if (accountRoleFilter === 'suspended') {
+                    if (!acc.is_suspended && role !== 'suspendu' && role !== 'vendeur_desactive') return false;
+                  } else if (role !== accountRoleFilter) {
+                    return false;
+                  }
+                }
+                if (!q) return true;
+                return `${acc.prenom || ''} ${acc.nom || ''} ${acc.shop_name || ''} ${acc.email || ''} ${acc.telephone || ''}`
+                  .toLowerCase()
+                  .includes(q);
+              });
+              const buyersCount = allAccounts.filter((a) => (a.role || 'acheteur') === 'acheteur').length;
+              const sellersCount = allAccounts.filter((a) => a.role === 'vendeur').length;
+              const amicalesCount = allAccounts.filter((a) => a.role === 'amicale').length;
+              const adminsCount = allAccounts.filter((a) => a.role === 'superadmin').length;
+
+              return (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5">
+                      <p className="text-[11px] font-semibold text-slate-500">Acheteurs</p>
+                      <p className="font-heading font-extrabold text-xl text-slate-900 mt-0.5 tabular-nums">
+                        {buyersCount}
+                      </p>
+                    </div>
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5">
+                      <p className="text-[11px] font-semibold text-slate-500">Vendeurs</p>
+                      <p className="font-heading font-extrabold text-xl text-emerald-600 mt-0.5 tabular-nums">
+                        {sellersCount}
+                      </p>
+                    </div>
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5">
+                      <p className="text-[11px] font-semibold text-slate-500">Amicales</p>
+                      <p className="font-heading font-extrabold text-xl text-primary mt-0.5 tabular-nums">
+                        {amicalesCount}
+                      </p>
+                    </div>
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5">
+                      <p className="text-[11px] font-semibold text-slate-500">SuperAdmins</p>
+                      <p className="font-heading font-extrabold text-xl text-amber-600 mt-0.5 tabular-nums">
+                        {adminsCount}
+                      </p>
+                    </div>
+                  </div>
+
+                  <section className="w-full max-w-full min-w-0 bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
+                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          value={accountSearch}
+                          onChange={(e) => setAccountSearch(e.target.value)}
+                          placeholder="Nom, boutique, email…"
+                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-primary/40"
+                        />
+                      </div>
+                      <select
+                        value={accountRoleFilter}
+                        onChange={(e) => setAccountRoleFilter(e.target.value)}
+                        aria-label="Filtrer par rôle"
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+                      >
+                        <option value="all">Tous ({allAccounts.length})</option>
+                        <option value="acheteur">Acheteurs ({buyersCount})</option>
+                        <option value="vendeur">Vendeurs ({sellersCount})</option>
+                        <option value="vendeur_pending">Vendeurs en attente</option>
+                        <option value="amicale">Amicales ({amicalesCount})</option>
+                        <option value="superadmin">SuperAdmins ({adminsCount})</option>
+                        <option value="suspended">Suspendus</option>
+                      </select>
+                    </div>
+
+                    <div className="w-full max-w-full min-w-0 overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          <tr>
+                            <th className="px-3 sm:px-5 py-3">Compte</th>
+                            <th className="px-3 sm:px-5 py-3 hidden sm:table-cell">Email</th>
+                            <th className="px-3 sm:px-5 py-3">Rôle</th>
+                            <th className="px-3 sm:px-5 py-3 hidden md:table-cell text-right">Inscription</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-xs">
+                          {filteredAccounts.map((acc) => {
+                            const isSA = acc.role === 'superadmin';
+                            const displayName =
+                              acc.shop_name ||
+                              `${acc.prenom || ''} ${acc.nom || ''}`.trim() ||
+                              acc.email?.split('@')[0] ||
+                              'Utilisateur';
+                            const dateStr = acc.created_at
+                              ? new Date(acc.created_at).toLocaleDateString('fr-FR', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—';
+                            return (
+                              <tr key={acc.id} className="hover:bg-slate-50/70">
+                                <td className="px-3 sm:px-5 py-3">
+                                  <p className="font-bold text-slate-900 truncate max-w-[160px] sm:max-w-none">
+                                    {displayName}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400 sm:hidden truncate max-w-[155px]">
+                                    {acc.email || '—'}
+                                  </p>
+                                  {acc.telephone && (
+                                    <p className="text-[11px] text-slate-500 tabular-nums">
+                                      {acc.telephone}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="px-3 sm:px-5 py-3 text-slate-600 hidden sm:table-cell max-w-[220px] truncate">
+                                  {acc.email || '—'}
+                                </td>
+                                <td className="px-3 sm:px-5 py-3">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border whitespace-nowrap ${
+                                      isSA
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : acc.is_suspended
+                                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                          : acc.role === 'vendeur'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : acc.role === 'amicale'
+                                              ? 'bg-primary-light text-primary border-blue-200'
+                                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                                    }`}
+                                  >
+                                    {isSA && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                                    {acc.is_suspended ? 'Suspendu' : getRoleLabel(acc.role)}
+                                  </span>
+                                </td>
+                                <td className="px-3 sm:px-5 py-3 text-right text-slate-500 tabular-nums hidden md:table-cell whitespace-nowrap">
+                                  {dateStr}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                </div>
+              );
+            })()
           ) : tab === 'ranking' ? (
             <section className="w-full max-w-full min-w-0 bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
               {leaderboard.length === 0 ? (
@@ -1683,6 +2005,13 @@ export function SuperAdminDashboardClient() {
                         <img
                           src={ad.image_url}
                           alt={ad.title || 'Annonce'}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (!target.dataset.fb) {
+                              target.dataset.fb = '1';
+                              target.src = '/assets/placeholder.webp';
+                            }
+                          }}
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -1806,6 +2135,13 @@ export function SuperAdminDashboardClient() {
                         <img
                           src={s.image_url}
                           alt={s.title || 'Slide'}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (!target.dataset.fb) {
+                              target.dataset.fb = '1';
+                              target.src = '/assets/placeholder.webp';
+                            }
+                          }}
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -1932,6 +2268,13 @@ export function SuperAdminDashboardClient() {
                         <img
                           src={pt.logo_url}
                           alt={pt.name || 'Partenaire'}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (!target.dataset.fb) {
+                              target.dataset.fb = '1';
+                              target.src = '/assets/logo.webp';
+                            }
+                          }}
                           className="w-11 h-11 rounded-xl object-contain border border-slate-200 bg-white p-1 shrink-0"
                         />
                       )}
@@ -2539,6 +2882,189 @@ export function SuperAdminDashboardClient() {
                 )}
               </section>
             </div>
+          ) : tab === 'reviews' ? (
+            (() => {
+              const q = reviewSearch.trim().toLowerCase();
+              const filteredReviews = q
+                ? reviews.filter((r) =>
+                    `${r.seller_name || ''} ${r.buyer_name || ''} ${r.comment || ''}`
+                      .toLowerCase()
+                      .includes(q),
+                  )
+                : reviews;
+              const totalCount = reviews.length;
+              const avgScore =
+                totalCount > 0
+                  ? reviews.reduce((acc, r) => acc + Math.max(1, Math.min(5, Number(r.rating) || 0)), 0) /
+                    totalCount
+                  : 0;
+              const positiveCount = reviews.filter((r) => Number(r.rating) >= 4).length;
+
+              return (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4">
+                      <p className="text-[11px] font-semibold text-slate-500">Total avis</p>
+                      <p className="font-heading font-extrabold text-xl sm:text-2xl text-slate-900 mt-1 tabular-nums">
+                        {totalCount}
+                      </p>
+                    </div>
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4">
+                      <p className="text-[11px] font-semibold text-slate-500">Note moyenne</p>
+                      <p className="font-heading font-extrabold text-xl sm:text-2xl text-amber-600 mt-1 tabular-nums flex items-center gap-1">
+                        {totalCount > 0 ? avgScore.toFixed(1) : '—'}
+                        <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
+                      </p>
+                    </div>
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4">
+                      <p className="text-[11px] font-semibold text-slate-500">Positifs (4–5★)</p>
+                      <p className="font-heading font-extrabold text-xl sm:text-2xl text-emerald-600 mt-1 tabular-nums">
+                        {totalCount > 0 ? `${Math.round((positiveCount / totalCount) * 100)}%` : '—'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {reviewsError && (
+                    <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+                      {reviewsError}
+                    </div>
+                  )}
+
+                  <section className="w-full max-w-full min-w-0 bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
+                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <h2 className="font-heading font-bold text-sm text-slate-900">
+                        Avis publiés ({filteredReviews.length})
+                      </h2>
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          value={reviewSearch}
+                          onChange={(e) => setReviewSearch(e.target.value)}
+                          placeholder="Boutique, client ou texte…"
+                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-primary/40"
+                        />
+                      </div>
+                    </div>
+
+                    {filteredReviews.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500">
+                        Aucun avis client trouvé.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100">
+                        {filteredReviews.map((rev) => {
+                          const score = Math.max(1, Math.min(5, Math.round(Number(rev.rating) || 0)));
+                          const dateStr = rev.created_at
+                            ? new Date(rev.created_at).toLocaleDateString('fr-FR', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '';
+                          return (
+                            <article
+                              key={rev.id}
+                              className="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 hover:bg-slate-50/70"
+                            >
+                              <div className="space-y-1.5 min-w-0 flex-1">
+                                <div className="flex items-center flex-wrap gap-2">
+                                  <span className="inline-flex items-center gap-0.5">
+                                    {[1, 2, 3, 4, 5].map((n) => (
+                                      <Star
+                                        key={n}
+                                        className={`w-3.5 h-3.5 ${
+                                          n <= score
+                                            ? 'fill-amber-400 text-amber-400'
+                                            : 'text-slate-200'
+                                        }`}
+                                      />
+                                    ))}
+                                  </span>
+                                  <span className="text-xs font-bold text-slate-900">
+                                    {rev.buyer_name || 'Étudiant'}
+                                  </span>
+                                  <span className="text-[11px] text-slate-400">→</span>
+                                  {rev.seller_id ? (
+                                    <Link
+                                      href={`/shop/${rev.seller_id}`}
+                                      className="text-xs font-bold text-primary hover:underline truncate"
+                                    >
+                                      {rev.seller_name || 'Boutique'}
+                                    </Link>
+                                  ) : (
+                                    <span className="text-xs font-bold text-slate-700 truncate">
+                                      {rev.seller_name || 'Boutique'}
+                                    </span>
+                                  )}
+                                  {dateStr && (
+                                    <span className="text-[11px] text-slate-400 tabular-nums">
+                                      · {dateStr}
+                                    </span>
+                                  )}
+                                </div>
+                                {rev.comment ? (
+                                  <p className="text-xs text-slate-700 leading-relaxed break-words">
+                                    {rev.comment}
+                                  </p>
+                                ) : (
+                                  <p className="text-[11px] italic text-slate-400">
+                                    Note sans commentaire.
+                                  </p>
+                                )}
+                              </div>
+                              <div className="shrink-0 flex items-center gap-1.5 self-end sm:self-start">
+                                {confirmDeleteReviewId === rev.id ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          await deleteReviewAdmin(rev.id);
+                                          setConfirmDeleteReviewId(null);
+                                          setReviews((prev) => prev.filter((item) => item.id !== rev.id));
+                                          notify('success', 'Avis supprimé.');
+                                        } catch (err) {
+                                          notify(
+                                            'error',
+                                            err instanceof Error
+                                              ? err.message
+                                              : 'Suppression impossible.',
+                                          );
+                                        }
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                      Confirmer
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteReviewId(null)}
+                                      className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold cursor-pointer"
+                                    >
+                                      Non
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteReviewId(rev.id)}
+                                    aria-label="Supprimer cet avis"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span className="sm:hidden">Supprimer</span>
+                                  </button>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              );
+            })()
           ) : (
             <div className="space-y-5">
               {popupsError && (
@@ -2937,6 +3463,137 @@ export function SuperAdminDashboardClient() {
       </div>
       {previewPopup && (
         <PromoPopupModal popup={previewPopup} onDismiss={() => setPreviewPopup(null)} />
+      )}
+
+      {promoteSeller && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Changer le pack vendeur"
+          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[2px]"
+          onClick={() => !promotingSeller && setPromoteSeller(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-heading font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>Promouvoir / Activer un pack</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {promoteSeller.shop_name ||
+                    `${promoteSeller.prenom || ''} ${promoteSeller.nom || ''}`.trim()}{' '}
+                  ({promoteSeller.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={promotingSeller}
+                onClick={() => setPromoteSeller(null)}
+                aria-label="Fermer"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-700">Choisir la formule</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPromotePlan('starter')}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    promotePlan === 'starter'
+                      ? 'border-primary bg-primary-light ring-1 ring-primary/30'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="font-heading font-extrabold text-sm text-slate-900">Pack Pro</p>
+                  <p className="text-[11px] font-semibold text-primary mt-0.5">1 000 F / mois</p>
+                  <p className="text-[10px] text-slate-500 mt-1">5 articles · 1 promo/mois</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPromotePlan('pro')}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    promotePlan === 'pro'
+                      ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="font-heading font-extrabold text-sm text-slate-900">Pack Business</p>
+                  <p className="text-[11px] font-semibold text-amber-700 mt-0.5">2 000 F / mois</p>
+                  <p className="text-[10px] text-slate-500 mt-1">10 articles · 1 promo/sem.</p>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="promote-duration" className="block text-xs font-bold text-slate-700">
+                Durée d’activation
+              </label>
+              <select
+                id="promote-duration"
+                value={promoteDays}
+                onChange={(e) => setPromoteDays(Number(e.target.value))}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+              >
+                <option value={30}>30 jours (1 mois)</option>
+                <option value={60}>60 jours (2 mois)</option>
+                <option value={90}>90 jours (3 mois)</option>
+                <option value={365}>365 jours (1 an)</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={promotingSeller}
+                onClick={() => setPromoteSeller(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={promotingSeller}
+                onClick={async () => {
+                  setPromotingSeller(true);
+                  try {
+                    await manuallyActivateSubscription(
+                      promoteSeller.id,
+                      promotePlan,
+                      promoteDays,
+                    );
+                    notify(
+                      'success',
+                      `Pack ${promotePlan === 'pro' ? 'Business' : 'Pro'} activé (${promoteDays} j) pour ${
+                        promoteSeller.shop_name || promoteSeller.email || 'ce vendeur'
+                      }.`,
+                    );
+                    setPromoteSeller(null);
+                    await loadAll(true);
+                  } catch (err) {
+                    notify(
+                      'error',
+                      err instanceof Error ? err.message : 'Erreur lors de l’activation du pack.',
+                    );
+                  } finally {
+                    setPromotingSeller(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+              >
+                {promotingSeller && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Activer le pack</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

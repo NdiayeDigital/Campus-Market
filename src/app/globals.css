@@ -16,6 +16,15 @@
 
   body {
     @apply bg-background text-slate-900 font-sans antialiased;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  header,
+  aside,
+  section,
+  article,
+  nav {
+    transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4, h5, h6 {

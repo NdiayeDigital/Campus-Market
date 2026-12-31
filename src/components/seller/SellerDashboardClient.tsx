@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   Camera,
   Check,
+  Crown,
   ExternalLink,
   ImagePlus,
   KeyRound,
@@ -23,11 +24,16 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Star,
   Store,
   Trash2,
+  Trophy,
   X,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { DashboardMobileDrawer } from '@/components/layout/DashboardMobileDrawer';
+import { SUBSCRIPTION_PLANS } from '@/config/subscription';
+import { SUPPORT_CONFIG } from '@/config/support';
 import {
   changeSellerPassword,
   getSellerDashboardData,
@@ -46,7 +52,10 @@ import {
   updateProduct,
 } from '@/services/product-management';
 import { CATEGORIES, getCategoryLabel } from '@/services/catalog-service';
+import { fetchSellerReviews, getSellerRatingStats } from '@/services/review-service';
+import { fetchCampusLeaderboard } from '@/services/seller-ranking-service';
 import { formatSenegalPhone } from '@/utils/security';
+import { getFallbackStorageUrl } from '@/utils/image-compressor';
 import {
   getOrderStatusBadge,
   getPaymentMethodLabel,
@@ -103,6 +112,11 @@ interface SubscriptionInfo {
   status?: string;
   maxProducts?: number;
   isUnlimited?: boolean;
+  isSuperAdmin?: boolean;
+  plan?: {
+    id?: string;
+    name?: string;
+  };
 }
 
 interface PhotoSlot {
@@ -116,12 +130,35 @@ const OFFICIAL_CATEGORIES = CATEGORIES.filter(
   (c: { id: string; label: string }) => c.id !== 'all',
 ) as Array<{ id: string; label: string }>;
 
+interface SellerReviewRow {
+  id: string;
+  rating: number;
+  comment?: string;
+  created_at?: string;
+  buyer_name?: string | null;
+}
+
+interface SellerLeaderboardRow {
+  id: string;
+  rank: number;
+  shopName: string;
+  deliveredCount: number;
+  cancelledBySellerCount: number;
+  activeProducts: number;
+  avgRating: number;
+  reviewCount: number;
+  points: number;
+  tier?: { name?: string; icon?: string };
+}
+
 export function SellerDashboardClient() {
   const router = useRouter();
   const { user, profile, authLoading, setAuthModalOpen, refreshProfile, signOut } = useApp();
-  const [tab, setTab] = useState<'overview' | 'products' | 'orders' | 'add' | 'profile'>('overview');
+  const [tab, setTab] = useState<'overview' | 'products' | 'orders' | 'reviews' | 'ranking' | 'add' | 'plans' | 'profile'>('overview');
   const [products, setProducts] = useState<SellerProduct[]>([]);
   const [orders, setOrders] = useState<SellerOrder[]>([]);
+  const [reviews, setReviews] = useState<SellerReviewRow[]>([]);
+  const [leaderboard, setLeaderboard] = useState<SellerLeaderboardRow[]>([]);
   const [dashStats, setDashStats] = useState<DashboardStats>({
     totalRevenue: 0,
     deliveredCount: 0,
@@ -190,7 +227,7 @@ export function SellerDashboardClient() {
     if (!user?.id || !isSeller) return;
     setLoading(true);
     try {
-      const [dash, prods] = await Promise.all([
+      const [dash, prods, revs, lb] = await Promise.all([
         getSellerDashboardData(user.id) as Promise<{
           recentOrders?: SellerOrder[];
           totalRevenue?: number;
@@ -200,11 +237,15 @@ export function SellerDashboardClient() {
           maxAllowed?: number;
         } | null>,
         getSellerProducts(user.id),
+        fetchSellerReviews(user.id).catch(() => []),
+        fetchCampusLeaderboard({ currentSellerId: user.id }).catch(() => []),
       ]);
       const ordersList = Array.isArray(dash?.recentOrders) ? dash.recentOrders : [];
       const prodsList = (Array.isArray(prods) ? prods : []) as SellerProduct[];
       setOrders(ordersList);
       setProducts(prodsList);
+      setReviews(Array.isArray(revs) ? (revs as SellerReviewRow[]) : []);
+      setLeaderboard(Array.isArray(lb) ? (lb as SellerLeaderboardRow[]) : []);
       setDashStats({
         totalRevenue: Number(dash?.totalRevenue || 0),
         deliveredCount: Number(dash?.deliveredCount || 0),
@@ -350,9 +391,15 @@ export function SellerDashboardClient() {
   }
 
   const sub = getSellerSubscription(profile) as SubscriptionInfo | null;
+  const isSuperAdmin = profile?.role === 'superadmin' || Boolean(sub?.isSuperAdmin);
+  const planDisplayLabel = isSuperAdmin
+    ? 'Accès SuperAdmin · Illimité'
+    : String(sub?.label || sub?.name || sub?.plan?.name || 'Pack Découverte');
   const isOpen = Boolean(profile?.is_open ?? true);
   const maxProducts = Number(sub?.maxProducts || dashStats.maxAllowed || 1);
-  const isUnlimitedPlan = Boolean(sub?.isUnlimited || maxProducts >= 999 || maxProducts <= 0);
+  const isUnlimitedPlan = Boolean(
+    isSuperAdmin || sub?.isUnlimited || maxProducts >= 999 || maxProducts <= 0,
+  );
   const quotaPct = isUnlimitedPlan
     ? 0
     : Math.min(100, Math.round((dashStats.activeProductsCount / maxProducts) * 100));
@@ -550,22 +597,53 @@ export function SellerDashboardClient() {
     }
   };
 
+  const sellerTabs = [
+    { id: 'overview', label: 'Aperçu', icon: Store },
+    { id: 'products', label: 'Produits', icon: Package, badge: products.length },
+    { id: 'orders', label: 'Commandes', icon: ShoppingBag, badge: orders.length },
+    { id: 'reviews', label: 'Avis clients', icon: Star, badge: reviews.length || undefined },
+    { id: 'ranking', label: 'Classement', icon: Trophy },
+    {
+      id: 'add',
+      label: editingProductId ? 'Modifier' : 'Publier',
+      icon: editingProductId ? Pencil : Plus,
+    },
+    ...(isSuperAdmin ? [] : [{ id: 'plans', label: 'Abonnement', icon: Crown }]),
+    { id: 'profile', label: 'Ma boutique', icon: Settings },
+  ];
+  const activeSellerTab = sellerTabs.find((t) => t.id === tab) || sellerTabs[0];
+
+  const handleSelectSellerTab = (id: string) => {
+    if (id === 'add' && tab !== 'add' && !editingProductId) {
+      resetProductForm();
+    }
+    setTab(id as typeof tab);
+  };
+
   return (
-    <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 py-5 space-y-5 overflow-x-hidden">
-      {/* En-tête boutique */}
-      <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-3 pb-24 lg:py-5 space-y-4 lg:space-y-5 overflow-x-hidden">
+      {/* En-tête boutique DESKTOP uniquement (caché sur mobile pour éviter le bloc encombrant) */}
+      <section className="hidden lg:flex bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <img
             src={profile?.avatar_url || '/assets/logo.webp'}
             alt={String(profile?.shop_name || 'Ma boutique')}
             onError={(e) => {
               const target = e.currentTarget;
+              if (!target.dataset.r2fb && profile?.avatar_url) {
+                target.dataset.r2fb = '1';
+                const fb = getFallbackStorageUrl(String(profile.avatar_url));
+                if (fb && fb !== String(profile.avatar_url)) {
+                  target.src = fb;
+                  return;
+                }
+              }
               if (!target.dataset.fb) {
                 target.dataset.fb = '1';
                 target.src = '/assets/logo.webp';
               }
             }}
-            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border border-slate-200 bg-slate-50 shrink-0 ${
+            className={`w-14 h-14 rounded-2xl border border-slate-200 bg-slate-50 shrink-0 ${
               profile?.avatar_url ? 'object-cover' : 'object-contain p-1'
             }`}
           />
@@ -574,12 +652,12 @@ export function SellerDashboardClient() {
               {profile?.shop_name || 'Ma Boutique'}
             </h1>
             <p className="text-xs text-slate-500">
-              Formule : <strong className="text-primary">{sub?.label || sub?.name || 'Pack Découverte'}</strong>
+              Formule : <strong className="text-primary">{planDisplayLabel}</strong>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {profile?.role === 'superadmin' && (
             <Link
               href="/admin"
@@ -623,30 +701,64 @@ export function SellerDashboardClient() {
         </div>
       </section>
 
-      {/* Onglets */}
-      <div className="w-full max-w-full min-w-0 flex gap-2 overflow-x-auto no-scrollbar pb-1">
-        {[
-          { id: 'overview', label: 'Aperçu', icon: Store },
-          { id: 'products', label: `Produits (${products.length})`, icon: Package },
-          { id: 'orders', label: `Commandes (${orders.length})`, icon: ShoppingBag },
+      {/* Barre mobile unifiée avec menu hamburger (gestion du compte isolée dans le tiroir) */}
+      <DashboardMobileDrawer
+        variant="light"
+        triggerBreakpointClass="lg:hidden"
+        title={String(profile?.shop_name || 'Ma boutique')}
+        subtitle={planDisplayLabel}
+        logoUrl={profile?.avatar_url || null}
+        HeaderIcon={Store}
+        activeId={tab}
+        activeLabel={activeSellerTab.label}
+        activeBadge={activeSellerTab.badge}
+        ActiveIcon={activeSellerTab.icon}
+        groups={[
           {
-            id: 'add',
-            label: editingProductId ? 'Modifier' : 'Publier',
-            icon: editingProductId ? Pencil : Plus,
+            group: 'Boutique',
+            items: sellerTabs,
           },
-          { id: 'profile', label: 'Ma boutique', icon: Settings },
-        ].map((t) => {
+        ]}
+        onSelect={handleSelectSellerTab}
+        footerLinks={[
+          { href: `/shop/${user.id}`, label: 'Voir ma vitrine', icon: Store },
+          ...(profile?.role === 'superadmin'
+            ? [{ href: '/admin', label: 'Console Admin', icon: ShieldCheck }]
+            : []),
+        ]}
+        onSignOut={async () => {
+          await signOut();
+          router.replace('/');
+        }}
+        rightSlot={
+          <button
+            type="button"
+            disabled={togglingShop}
+            onClick={handleToggleShop}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors disabled:opacity-50 ${
+              isOpen
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border border-amber-200'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-amber-500'}`}
+            />
+            <span>{isOpen ? 'Ouverte' : 'Pause'}</span>
+          </button>
+        }
+      />
+
+      {/* Onglets desktop */}
+      <div className="hidden lg:flex w-full max-w-full min-w-0 gap-2 overflow-x-auto no-scrollbar pb-1">
+        {sellerTabs.map((t) => {
           const Icon = t.icon;
+          const label = t.badge !== undefined ? `${t.label} (${t.badge})` : t.label;
           return (
             <button
               key={t.id}
               type="button"
-              onClick={() => {
-                if (t.id === 'add' && tab !== 'add' && !editingProductId) {
-                  resetProductForm();
-                }
-                setTab(t.id as typeof tab);
-              }}
+              onClick={() => handleSelectSellerTab(t.id)}
               className={`shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                 tab === t.id
                   ? 'bg-slate-900 text-white'
@@ -654,7 +766,7 @@ export function SellerDashboardClient() {
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span>{t.label}</span>
+              <span>{label}</span>
             </button>
           );
         })}
@@ -688,95 +800,155 @@ export function SellerDashboardClient() {
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
       ) : tab === 'overview' ? (
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-              <p className="text-xs text-slate-500">CA livré</p>
-              <p className="font-heading font-extrabold text-xl sm:text-2xl text-slate-900 mt-1 tabular-nums">
+        <div className="space-y-4">
+          {/* Grille KPI compacte & cliquable */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setOrderFilter('delivered');
+                setTab('orders');
+              }}
+              className="text-left bg-white hover:border-emerald-300 active:scale-[0.98] rounded-2xl border border-slate-200/80 p-3 sm:p-4 transition-all cursor-pointer"
+            >
+              <p className="text-[11px] font-semibold text-slate-500">CA livré</p>
+              <p className="font-heading font-extrabold text-lg sm:text-2xl text-slate-900 mt-1 tabular-nums leading-tight">
                 {dashStats.totalRevenue.toLocaleString('fr-FR')}{' '}
-                <span className="text-xs font-semibold text-slate-500">FCFA</span>
+                <span className="text-[11px] font-semibold text-slate-500">FCFA</span>
               </p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-              <p className="text-xs text-slate-500">En cours</p>
-              <p className="font-heading font-extrabold text-xl sm:text-2xl text-amber-600 mt-1 tabular-nums">
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOrderFilter('pending');
+                setTab('orders');
+              }}
+              className="text-left bg-white hover:border-amber-300 active:scale-[0.98] rounded-2xl border border-slate-200/80 p-3 sm:p-4 transition-all cursor-pointer"
+            >
+              <p className="text-[11px] font-semibold text-slate-500">En cours</p>
+              <p className="font-heading font-extrabold text-lg sm:text-2xl text-amber-600 mt-1 tabular-nums leading-tight">
                 {dashStats.pendingCount}
               </p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-              <p className="text-xs text-slate-500">Livrées</p>
-              <p className="font-heading font-extrabold text-xl sm:text-2xl text-emerald-600 mt-1 tabular-nums">
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOrderFilter('delivered');
+                setTab('orders');
+              }}
+              className="text-left bg-white hover:border-emerald-300 active:scale-[0.98] rounded-2xl border border-slate-200/80 p-3 sm:p-4 transition-all cursor-pointer"
+            >
+              <p className="text-[11px] font-semibold text-slate-500">Livrées</p>
+              <p className="font-heading font-extrabold text-lg sm:text-2xl text-emerald-600 mt-1 tabular-nums leading-tight">
                 {dashStats.deliveredCount}
               </p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4">
-              <p className="text-xs text-slate-500">Articles actifs</p>
-              <p className="font-heading font-extrabold text-xl sm:text-2xl text-primary mt-1 tabular-nums">
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('products')}
+              className="text-left bg-white hover:border-primary/40 active:scale-[0.98] rounded-2xl border border-slate-200/80 p-3 sm:p-4 transition-all cursor-pointer"
+            >
+              <p className="text-[11px] font-semibold text-slate-500">Articles actifs</p>
+              <p className="font-heading font-extrabold text-lg sm:text-2xl text-primary mt-1 tabular-nums leading-tight">
                 {dashStats.activeProductsCount}
               </p>
-            </div>
+            </button>
           </div>
 
-          {/* Barre de quota catalogue */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-2.5">
+          {/* Barre compacte de quota catalogue (sans bouton redondant avec le FAB mobile) */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-bold text-slate-800">Quota d’articles actifs</span>
-              <span className="font-bold tabular-nums text-slate-600">
-                {isUnlimitedPlan
-                  ? `${dashStats.activeProductsCount} / Illimité`
-                  : `${dashStats.activeProductsCount} / ${maxProducts}`}
-              </span>
+              <div className="flex items-center gap-2.5">
+                <span className="font-bold tabular-nums text-slate-600">
+                  {isUnlimitedPlan
+                    ? `${dashStats.activeProductsCount} / Illimité`
+                    : `${dashStats.activeProductsCount} / ${maxProducts}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('products')}
+                  className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                >
+                  Gérer →
+                </button>
+              </div>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  quotaPct >= 100
-                    ? 'bg-rose-500'
-                    : quotaPct >= 80
-                      ? 'bg-amber-500'
-                      : 'bg-emerald-500'
-                }`}
-                style={{ width: `${quotaPct}%` }}
-              />
-            </div>
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  resetProductForm();
-                  setTab('add');
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Publier un article</span>
-              </button>
-            </div>
+            {!isSuperAdmin && (
+              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    quotaPct >= 100
+                      ? 'bg-rose-500'
+                      : quotaPct >= 80
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${quotaPct}%` }}
+                />
+              </div>
+            )}
+            {!isSuperAdmin &&
+              String(profile?.pack_actuel || profile?.subscription_plan || 'decouverte').toLowerCase() !== 'pro' &&
+              String(profile?.pack_actuel || profile?.subscription_plan || 'decouverte').toLowerCase() !== 'business' && (
+                <div className="pt-1 flex items-center justify-between gap-2 border-t border-slate-100">
+                  <p className="text-[11px] text-slate-500">
+                    Besoin de plus d’articles et de promotions ?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab('plans')}
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold transition-colors cursor-pointer"
+                  >
+                    <Crown className="w-3 h-3" />
+                    <span>Upgrader</span>
+                  </button>
+                </div>
+              )}
           </div>
 
           {/* Dernières commandes */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-heading font-bold text-sm text-slate-900">
                 Dernières commandes reçues
               </h2>
               <button
                 type="button"
-                onClick={() => setTab('orders')}
-                className="text-xs font-bold text-primary hover:underline"
+                onClick={() => {
+                  setOrderFilter('all');
+                  setTab('orders');
+                }}
+                className="text-xs font-bold text-primary hover:underline cursor-pointer"
               >
                 Tout voir →
               </button>
             </div>
             {orders.length === 0 ? (
-              <p className="text-xs text-slate-500">Aucune commande reçue pour le moment.</p>
+              <div className="py-5 px-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center space-y-1.5">
+                <ShoppingBag className="w-6 h-6 text-slate-400 mx-auto" />
+                <p className="text-xs font-semibold text-slate-700">
+                  Aucune commande reçue pour le moment
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Vos prochaines commandes étudiantes s’afficheront ici dès validation.
+                </p>
+              </div>
             ) : (
               <div className="divide-y divide-slate-100">
                 {orders.slice(0, 5).map((o) => {
                   const badge = getOrderStatusBadge(o.status);
                   const amount = Number(o.price ?? o.total_price ?? 0);
                   return (
-                    <div key={o.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => {
+                        setOrderFilter('all');
+                        setTab('orders');
+                      }}
+                      className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-xl px-1.5 -mx-1.5 transition-colors cursor-pointer"
+                    >
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 truncate">
                           {o.product?.title || o.reference || `#${o.id.slice(0, 8)}`}
@@ -790,10 +962,66 @@ export function SellerDashboardClient() {
                       >
                         {badge.label}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
+            )}
+          </div>
+
+          {/* Petit historique synthétique des commandes récentes */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-heading font-bold text-sm text-slate-900">
+                Historique récent
+              </h2>
+              <span className="text-[11px] font-medium text-slate-400">
+                {orders.length} {orders.length > 1 ? 'commandes' : 'commande'}
+              </span>
+            </div>
+            {orders.length === 0 ? (
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2.5 rounded-xl bg-slate-50">
+                  <p className="text-[10px] font-semibold text-slate-500">En attente</p>
+                  <p className="font-heading font-extrabold text-sm text-amber-600 tabular-nums mt-0.5">0</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50">
+                  <p className="text-[10px] font-semibold text-slate-500">Livrées</p>
+                  <p className="font-heading font-extrabold text-sm text-emerald-600 tabular-nums mt-0.5">0</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50">
+                  <p className="text-[10px] font-semibold text-slate-500">Annulées</p>
+                  <p className="font-heading font-extrabold text-sm text-slate-500 tabular-nums mt-0.5">0</p>
+                </div>
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {orders.slice(0, 4).map((o) => {
+                  const badge = getOrderStatusBadge(o.status);
+                  const dateLabel = o.created_at
+                    ? new Date(o.created_at).toLocaleDateString('fr-FR', {
+                        day: '2-digit',
+                        month: 'short',
+                      })
+                    : '';
+                  return (
+                    <li
+                      key={`hist-${o.id}`}
+                      className="flex items-center justify-between gap-2 text-xs py-1.5 border-b last:border-b-0 border-slate-100"
+                    >
+                      <span className="truncate text-slate-700 font-medium">
+                        {dateLabel && (
+                          <span className="text-slate-400 mr-1.5 tabular-nums">{dateLabel}</span>
+                        )}
+                        {o.reference || `#${o.id.slice(0, 6)}`} — {badge.label}
+                      </span>
+                      <span className="shrink-0 font-bold text-slate-900 tabular-nums">
+                        {Number(o.price ?? o.total_price ?? 0).toLocaleString('fr-FR')} F
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
         </div>
@@ -1290,15 +1518,419 @@ export function SellerDashboardClient() {
             <span>{editingProductId ? 'Enregistrer les modifications' : 'Publier l’article'}</span>
           </button>
         </form>
+      ) : tab === 'plans' ? (
+        (() => {
+          const rawPlan = String(
+            profile?.pack_actuel || profile?.subscription_plan || 'decouverte',
+          ).toLowerCase();
+          const currentPlanKey =
+            rawPlan === 'business' || rawPlan === 'pro'
+              ? 'pro'
+              : rawPlan === 'starter'
+                ? 'starter'
+                : 'decouverte';
+
+          const orderedPlans = [
+            SUBSCRIPTION_PLANS.decouverte,
+            SUBSCRIPTION_PLANS.starter,
+            SUBSCRIPTION_PLANS.pro,
+          ] as Array<{
+            id: string;
+            name: string;
+            priceDisplay: string;
+            period: string;
+            description: string;
+            features: string[];
+            paymentLink: string | null;
+            badge: string;
+          }>;
+
+          return (
+            <div className="space-y-4 min-w-0 max-w-full">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-1 min-w-0">
+                <h2 className="font-heading font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <Crown className="w-4 h-4 text-amber-500" />
+                  <span>Changer de formule</span>
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Paiement sécurisé via <strong>Wave</strong> ou <strong>Orange Money</strong> (SasPay). Activation immédiate après validation.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {orderedPlans.map((plan) => {
+                  const isCurrent = plan.id === currentPlanKey;
+                  const isPopular = plan.id === 'starter';
+                  const isBusiness = plan.id === 'pro';
+                  return (
+                    <div
+                      key={plan.id}
+                      className={`rounded-2xl border p-4 flex flex-col justify-between gap-4 bg-white ${
+                        isBusiness
+                          ? 'border-amber-300 ring-1 ring-amber-200'
+                          : isPopular
+                            ? 'border-primary/50 ring-1 ring-primary/15'
+                            : 'border-slate-200/80'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              isBusiness
+                                ? 'bg-amber-400 text-slate-950'
+                                : isPopular
+                                  ? 'bg-primary text-white'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
+                          >
+                            {plan.badge}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold text-emerald-600">
+                              ✓ Formule actuelle
+                            </span>
+                          )}
+                        </div>
+
+                        <div>
+                          <h3 className="font-heading font-extrabold text-base text-slate-900">
+                            {plan.name}
+                          </h3>
+                          <p className="font-heading font-extrabold text-xl text-slate-900 mt-1 tabular-nums">
+                            {plan.priceDisplay}
+                            {plan.paymentLink && (
+                              <span className="text-xs font-semibold text-slate-500">
+                                {' '}
+                                / {plan.period}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                            {plan.description}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-1.5 text-xs text-slate-700">
+                          {plan.features.map((feat) => (
+                            <li key={feat} className="flex items-start gap-2">
+                              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {isCurrent ? (
+                        <div className="w-full py-2.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold text-center">
+                          Actif sur votre boutique
+                        </div>
+                      ) : plan.paymentLink ? (
+                        <a
+                          href={plan.paymentLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-extrabold transition-colors ${
+                            isBusiness
+                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                              : 'bg-primary hover:bg-primary-hover text-white'
+                          }`}
+                        >
+                          <span>Passer au {plan.name}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      ) : (
+                        <div className="w-full py-2.5 rounded-xl bg-slate-50 text-slate-500 text-xs font-semibold text-center">
+                          Formule gratuite incluse
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="bg-slate-50 rounded-2xl border border-slate-200/80 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-600">
+                  Paiement déjà effectué ou besoin d’aide pour activer votre pack ?
+                </span>
+                <a
+                  href={`https://wa.me/${SUPPORT_CONFIG.phoneRaw}?text=${encodeURIComponent(
+                    `Bonjour Campus Market ! Je souhaite mettre à niveau ma boutique (${profile?.shop_name || user.email}).`,
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Support WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          );
+        })()
+      ) : tab === 'reviews' ? (
+        (() => {
+          const stats = getSellerRatingStats(reviews) as {
+            avgRating: number;
+            totalReviews: number;
+            distribution: Record<number, number>;
+            recommendationRate: number;
+          };
+          return (
+            <div className="space-y-4 min-w-0 max-w-full">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-5">
+                <div className="flex sm:flex-col items-center sm:items-start gap-3 sm:gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-heading font-extrabold text-3xl text-slate-900 tabular-nums">
+                      {stats.totalReviews > 0 ? stats.avgRating.toFixed(1) : '—'}
+                    </span>
+                    <Star className="w-6 h-6 fill-amber-400 text-amber-400" />
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    <p className="font-bold text-slate-700">
+                      {stats.totalReviews} {stats.totalReviews > 1 ? 'avis reçus' : 'avis reçu'}
+                    </p>
+                    {stats.totalReviews > 0 && (
+                      <p className="text-emerald-600 font-semibold">
+                        {stats.recommendationRate}% recommandent
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex-1 w-full space-y-1.5">
+                  {[5, 4, 3, 2, 1].map((star) => {
+                    const count = stats.distribution[star as 1 | 2 | 3 | 4 | 5] || 0;
+                    const pct =
+                      stats.totalReviews > 0 ? Math.round((count / stats.totalReviews) * 100) : 0;
+                    return (
+                      <div key={star} className="flex items-center gap-2 text-xs">
+                        <span className="w-7 font-bold text-slate-600 tabular-nums shrink-0">
+                          {star}★
+                        </span>
+                        <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-400 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-7 text-right text-slate-500 tabular-nums shrink-0">
+                          {count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+                  <h2 className="font-heading font-bold text-sm text-slate-900">
+                    Retours de vos clients
+                  </h2>
+                </div>
+                {reviews.length === 0 ? (
+                  <div className="p-8 text-center space-y-1.5">
+                    <Star className="w-6 h-6 text-slate-300 mx-auto" />
+                    <p className="text-xs font-semibold text-slate-700">
+                      Aucun avis client pour le moment
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Les évaluations laissées après livraison de vos commandes apparaîtront ici.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {reviews.map((rev) => {
+                      const score = Math.max(1, Math.min(5, Math.round(Number(rev.rating) || 0)));
+                      const dateStr = rev.created_at
+                        ? new Date(rev.created_at).toLocaleDateString('fr-FR', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : '';
+                      return (
+                        <article key={rev.id} className="p-4 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <Star
+                                    key={n}
+                                    className={`w-3.5 h-3.5 ${
+                                      n <= score
+                                        ? 'fill-amber-400 text-amber-400'
+                                        : 'text-slate-200'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <span className="text-xs font-bold text-slate-900">
+                                {rev.buyer_name || 'Étudiant'}
+                              </span>
+                            </div>
+                            {dateStr && (
+                              <span className="text-[11px] text-slate-400 tabular-nums">
+                                {dateStr}
+                              </span>
+                            )}
+                          </div>
+                          {rev.comment ? (
+                            <p className="text-xs text-slate-700 leading-relaxed break-words">
+                              {rev.comment}
+                            </p>
+                          ) : (
+                            <p className="text-[11px] italic text-slate-400">
+                              Note sans commentaire.
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()
+      ) : tab === 'ranking' ? (
+        (() => {
+          const myRank = leaderboard.find((r) => r.id === user.id) || null;
+          return (
+            <div className="space-y-4 min-w-0 max-w-full">
+              {/* Ma position personnelle */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                    <Trophy className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-500">Votre classement campus</p>
+                    <p className="font-heading font-extrabold text-xl text-slate-900 tabular-nums">
+                      {myRank
+                        ? `#${myRank.rank} sur ${leaderboard.length} boutiques`
+                        : 'Non classé pour le moment'}
+                    </p>
+                    {myRank && (
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        {myRank.tier?.icon ? `${myRank.tier.icon} ` : ''}
+                        {myRank.tier?.name || 'Vendeur'} · {myRank.deliveredCount} livrée(s) ·{' '}
+                        {myRank.activeProducts} article(s)
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {myRank && (
+                  <div className="px-4 py-2 rounded-2xl bg-primary-light border border-blue-200 text-center shrink-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                      Score
+                    </p>
+                    <p className="font-heading font-extrabold text-xl text-primary tabular-nums">
+                      {myRank.points} pts
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Explication barème */}
+              <div className="bg-slate-50 rounded-2xl border border-slate-200/80 px-4 py-3 text-[11px] text-slate-600 leading-snug">
+                Le classement récompense les <strong>commandes livrées</strong>, les{' '}
+                <strong>avis positifs</strong> et les <strong>articles actifs</strong>, et pénalise
+                les annulations vendeur.
+              </div>
+
+              {/* Tableau du classement */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                  <h2 className="font-heading font-bold text-sm text-slate-900">
+                    Classement des vendeurs UIDT
+                  </h2>
+                  <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                    {leaderboard.length} boutiques
+                  </span>
+                </div>
+                {leaderboard.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    Classement indisponible pour le moment.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {leaderboard.map((row) => {
+                      const isMe = row.id === user.id;
+                      return (
+                        <div
+                          key={row.id}
+                          className={`px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 ${
+                            isMe ? 'bg-primary-light/60' : 'hover:bg-slate-50/70'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className={`w-7 h-7 rounded-lg font-extrabold text-xs inline-flex items-center justify-center shrink-0 tabular-nums ${
+                                row.rank === 1
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : row.rank === 2
+                                    ? 'bg-slate-200 text-slate-800'
+                                    : row.rank === 3
+                                      ? 'bg-orange-100 text-orange-800'
+                                      : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {row.rank}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                                <span className="truncate">{row.shopName}</span>
+                                {isMe && (
+                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-primary text-white text-[9px] font-extrabold">
+                                    Vous
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-[11px] text-slate-500 tabular-nums truncate">
+                                {row.tier?.icon ? `${row.tier.icon} ` : ''}
+                                {row.deliveredCount} livr. · {row.activeProducts} art.
+                                {row.reviewCount > 0 ? ` · ${row.avgRating.toFixed(1)}★` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="font-heading font-extrabold text-sm text-primary tabular-nums shrink-0">
+                            {row.points} pts
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()
       ) : (
-        <div className="space-y-5 max-w-2xl">
+        <div className="space-y-5 max-w-2xl min-w-0 w-full">
           {/* Logo boutique */}
-          <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
             <div className="flex items-center gap-4">
               <img
                 src={profile?.avatar_url || '/assets/logo.webp'}
                 alt="Logo boutique"
-                className={`w-16 h-16 rounded-2xl border border-slate-200 bg-slate-50 ${
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (!target.dataset.r2fb && profile?.avatar_url) {
+                    target.dataset.r2fb = '1';
+                    const fb = getFallbackStorageUrl(String(profile.avatar_url));
+                    if (fb && fb !== String(profile.avatar_url)) {
+                      target.src = fb;
+                      return;
+                    }
+                  }
+                  if (!target.dataset.fb) {
+                    target.dataset.fb = '1';
+                    target.src = '/assets/logo.webp';
+                  }
+                }}
+                className={`w-16 h-16 rounded-2xl border border-slate-200 bg-slate-50 shrink-0 ${
                   profile?.avatar_url ? 'object-cover' : 'object-contain p-1.5'
                 }`}
               />
@@ -1450,6 +2082,34 @@ export function SellerDashboardClient() {
               <span>Mettre à jour le mot de passe</span>
             </button>
           </form>
+
+          {/* Carte Service client & Support WhatsApp bien visible */}
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <MessageCircle className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <h3 className="font-heading font-extrabold text-sm text-emerald-950">
+                  Service client Campus Market
+                </h3>
+                <p className="text-xs text-emerald-800 leading-snug">
+                  Un souci avec une commande, votre boutique ou un abonnement ? Notre équipe vous répond directement sur WhatsApp ({SUPPORT_CONFIG.phoneDisplay}).
+                </p>
+              </div>
+            </div>
+            <a
+              href={`https://wa.me/${SUPPORT_CONFIG.phoneRaw}?text=${encodeURIComponent(
+                `Bonjour le service client Campus Market ! Je contacte le support pour ma boutique (${profile?.shop_name || user.email}).`,
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition-all"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Contacter le support</span>
+            </a>
+          </div>
         </div>
       )}
 
