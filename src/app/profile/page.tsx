@@ -24,6 +24,7 @@ import { updateBuyerProfile } from '@/services/buyer-service';
 import { changeSellerPassword } from '@/services/seller-service';
 import { getRoleLabel } from '@/utils/order-status';
 import { ThemeSelectorRow } from '@/components/theme/ThemeToggle';
+import { AmbassadorCard } from '@/components/ambassador/AmbassadorCard';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -458,6 +459,9 @@ export default function ProfilePage() {
           </button>
         </div>
       </form>
+
+      {/* Programme Ambassadeurs */}
+      <AmbassadorCard profile={profile} onProfileUpdated={refreshProfile} />
     </div>
   );
 }

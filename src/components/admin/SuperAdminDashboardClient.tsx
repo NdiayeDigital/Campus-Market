@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   BellRing,
   Building2,
   Check,
@@ -95,6 +96,13 @@ import {
 } from '@/services/popup-service';
 import { PromoPopupModal } from '@/components/popups/PromoPopupModal';
 import { deleteReviewAdmin, fetchAllReviewsAdmin } from '@/services/review-service';
+import {
+  adminGetAmbassadorsReport,
+  adminRemoveAmbassador,
+  adminReviewAmbassador,
+  adminToggleAmbassadorPayout,
+  getCurrentPeriodMonth,
+} from '@/services/ambassador-service';
 import { CATEGORIES, clearProductsCache, getCategoryLabel } from '@/services/catalog-service';
 import { getFallbackStorageUrl, resolveMediaUrl } from '@/utils/image-compressor';
 import {
@@ -236,6 +244,7 @@ type AdminTab =
   | 'ads'
   | 'carousel'
   | 'partners'
+  | 'ambassadors'
   | 'campus'
   | 'broadcast'
   | 'popups';
@@ -280,6 +289,10 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   partners: {
     title: 'Partenaires & amicales',
     subtitle: 'Organisations partenaires affichées sur la plateforme.',
+  },
+  ambassadors: {
+    title: 'Programme Ambassadeurs',
+    subtitle: 'Validez les demandes, suivez les parrainages et gérez les récompenses mensuelles.',
   },
   campus: {
     title: 'Campus Life',
@@ -336,6 +349,10 @@ export function SuperAdminDashboardClient() {
   const [ads, setAds] = useState<AdRow[]>([]);
   const [slides, setSlides] = useState<SlideRow[]>([]);
   const [partners, setPartners] = useState<PartnerRow[]>([]);
+  const [ambassadorMonth, setAmbassadorMonth] = useState(getCurrentPeriodMonth());
+  const [ambassadorPending, setAmbassadorPending] = useState<Array<Record<string, unknown>>>([]);
+  const [ambassadorsList, setAmbassadorsList] = useState<Array<Record<string, unknown>>>([]);
+  const [ambassadorsError, setAmbassadorsError] = useState<string | null>(null);
   const [housings, setHousings] = useState<Array<Record<string, unknown>>>([]);
   const [events, setEvents] = useState<Array<Record<string, unknown>>>([]);
   const [donations, setDonations] = useState<Array<Record<string, unknown>>>([]);
@@ -429,6 +446,7 @@ export function SuperAdminDashboardClient() {
           pSubsRes,
           popupsRes,
           reviewsRes,
+          ambassadorsRes,
         ] = await Promise.all([
           fetchGlobalMetrics().catch(() => ({})),
           fetchPendingSellers().catch(() => []),
@@ -464,6 +482,12 @@ export function SuperAdminDashboardClient() {
               ok: false as const,
               error: err instanceof Error ? err.message : 'Erreur chargement avis.',
             })),
+          adminGetAmbassadorsReport(ambassadorMonth)
+            .then((rep) => ({ ok: true as const, rep }))
+            .catch((err: unknown) => ({
+              ok: false as const,
+              error: err instanceof Error ? err.message : 'Erreur chargement ambassadeurs.',
+            })),
         ]);
 
         setMetrics((m as Record<string, unknown>) || {});
@@ -497,6 +521,13 @@ export function SuperAdminDashboardClient() {
           setReviewsError(null);
         } else {
           setReviewsError(reviewsRes.error);
+        }
+        if (ambassadorsRes.ok) {
+          setAmbassadorPending(ambassadorsRes.rep.pending_requests as Array<Record<string, unknown>>);
+          setAmbassadorsList(ambassadorsRes.rep.ambassadors as Array<Record<string, unknown>>);
+          setAmbassadorsError(null);
+        } else {
+          setAmbassadorsError(ambassadorsRes.error);
         }
 
         const studentAds = Array.isArray(studentAdsRes?.data)
@@ -532,7 +563,7 @@ export function SuperAdminDashboardClient() {
         setRefreshing(false);
       }
     },
-    [isSuperAdmin],
+    [isSuperAdmin, ambassadorMonth],
   );
 
   useEffect(() => {
@@ -785,6 +816,13 @@ export function SuperAdminDashboardClient() {
         },
         { id: 'carousel', label: 'Carrousel', icon: Images },
         { id: 'partners', label: 'Partenaires', icon: Handshake },
+        {
+          id: 'ambassadors',
+          label: 'Ambassadeurs',
+          icon: Award,
+          badge: ambassadorPending.length || undefined,
+          badgeTone: ambassadorPending.length > 0 ? 'bg-amber-400 text-slate-950' : undefined,
+        },
         { id: 'campus', label: 'Campus Life', icon: Building2 },
         {
           id: 'broadcast',
@@ -2307,6 +2345,203 @@ export function SuperAdminDashboardClient() {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : tab === 'ambassadors' ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4">
+                  <p className="text-[11px] font-semibold text-slate-500">En attente</p>
+                  <p className="font-heading font-extrabold text-xl sm:text-2xl text-amber-600 mt-0.5 tabular-nums">
+                    {ambassadorPending.length}
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4">
+                  <p className="text-[11px] font-semibold text-slate-500">Ambassadeurs</p>
+                  <p className="font-heading font-extrabold text-xl sm:text-2xl text-primary mt-0.5 tabular-nums">
+                    {ambassadorsList.length}
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4">
+                  <p className="text-[11px] font-semibold text-slate-500">Période</p>
+                  <input
+                    type="month"
+                    value={ambassadorMonth}
+                    onChange={(e) => setAmbassadorMonth(e.target.value)}
+                    aria-label="Mois du suivi ambassadeurs"
+                    className="mt-0.5 w-full text-xs font-bold text-slate-900 bg-transparent border border-slate-200 rounded-lg px-2 py-1"
+                  />
+                </div>
+              </div>
+
+              {ambassadorsError && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+                  {ambassadorsError}
+                </div>
+              )}
+
+              {ambassadorPending.length > 0 && (
+                <section className="bg-white rounded-2xl lg:rounded-3xl border border-amber-200 overflow-hidden">
+                  <div className="px-4 sm:px-5 py-3 bg-amber-50/70 border-b border-amber-100">
+                    <h2 className="font-heading font-bold text-sm text-amber-900">
+                      Demandes en attente ({ambassadorPending.length})
+                    </h2>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {ambassadorPending.map((req) => {
+                      const id = String(req.id || req.user_id || '');
+                      const fullName =
+                        [req.prenom, req.nom].filter(Boolean).join(' ') ||
+                        String(req.shop_name || req.email || 'Étudiant');
+                      return (
+                        <div
+                          key={id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-slate-900 truncate">{fullName}</p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {String(req.email || '')}
+                              {req.telephone ? ` · ${String(req.telephone)}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await adminReviewAmbassador(id, 'approved');
+                                  notify('success', `Ambassadeur approuvé : ${fullName}.`);
+                                  await loadAll(true);
+                                } catch (err) {
+                                  notify(
+                                    'error',
+                                    err instanceof Error ? err.message : 'Erreur approbation.',
+                                  );
+                                }
+                              }}
+                              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Approuver
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await adminReviewAmbassador(id, 'rejected');
+                                  notify('success', 'Demande refusée.');
+                                  await loadAll(true);
+                                } catch (err) {
+                                  notify(
+                                    'error',
+                                    err instanceof Error ? err.message : 'Erreur refus.',
+                                  );
+                                }
+                              }}
+                              className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                            >
+                              Refuser
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              <section className="w-full max-w-full min-w-0 bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+                  <h2 className="font-heading font-bold text-sm text-slate-900">
+                    Ambassadeurs actifs ({ambassadorsList.length})
+                  </h2>
+                </div>
+                {ambassadorsList.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    Aucun ambassadeur approuvé pour le moment.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {ambassadorsList.map((amb) => {
+                      const id = String(amb.id || amb.user_id || '');
+                      const fullName =
+                        [amb.prenom, amb.nom].filter(Boolean).join(' ') ||
+                        String(amb.shop_name || amb.email || 'Ambassadeur');
+                      const isPaid = Boolean(amb.is_paid);
+                      return (
+                        <div
+                          key={id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-bold text-sm text-slate-900 truncate flex items-center gap-2">
+                              <span>{fullName}</span>
+                              {amb.ambassador_code ? (
+                                <span className="px-2 py-0.5 rounded bg-primary-light text-primary text-[10px] font-extrabold">
+                                  {String(amb.ambassador_code)}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              {Number(amb.inscrits_count || 0)} inscrits ·{' '}
+                              {Number(amb.active_buyers_count || 0)} acheteurs actifs ·{' '}
+                              {Number(amb.paid_sellers_count || 0)} vendeurs payants ·{' '}
+                              <strong className="text-primary">
+                                {Number(amb.points_sargal || 0)} pts Sargal
+                              </strong>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await adminToggleAmbassadorPayout(id, ambassadorMonth, !isPaid);
+                                  notify(
+                                    'success',
+                                    !isPaid ? 'Récompense marquée versée.' : 'Versement annulé.',
+                                  );
+                                  await loadAll(true);
+                                } catch (err) {
+                                  notify(
+                                    'error',
+                                    err instanceof Error ? err.message : 'Erreur versement.',
+                                  );
+                                }
+                              }}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                isPaid
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {isPaid ? '✓ Versée' : 'Marquer versée'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await adminRemoveAmbassador(id);
+                                  notify('success', 'Statut ambassadeur retiré.');
+                                  await loadAll(true);
+                                } catch (err) {
+                                  notify(
+                                    'error',
+                                    err instanceof Error ? err.message : 'Erreur suppression.',
+                                  );
+                                }
+                              }}
+                              aria-label={`Retirer ${fullName}`}
+                              className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             </div>
           ) : tab === 'partners' ? (
             <div className="space-y-5">

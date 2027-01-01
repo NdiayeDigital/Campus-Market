@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { DashboardMobileDrawer } from '@/components/layout/DashboardMobileDrawer';
+import { AmbassadorCard } from '@/components/ambassador/AmbassadorCard';
 import { SUBSCRIPTION_PLANS } from '@/config/subscription';
 import { SUPPORT_CONFIG } from '@/config/support';
 import {
@@ -2082,6 +2083,9 @@ export function SellerDashboardClient() {
               <span>Mettre à jour le mot de passe</span>
             </button>
           </form>
+
+          {/* Programme Ambassadeurs */}
+          <AmbassadorCard profile={profile} onProfileUpdated={refreshProfile} />
 
           {/* Carte Service client & Support WhatsApp bien visible */}
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
