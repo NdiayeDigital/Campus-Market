@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Award,
   Building2,
   Check,
   GraduationCap,
@@ -24,7 +25,6 @@ import { updateBuyerProfile } from '@/services/buyer-service';
 import { changeSellerPassword } from '@/services/seller-service';
 import { getRoleLabel } from '@/utils/order-status';
 import { ThemeSelectorRow } from '@/components/theme/ThemeToggle';
-import { AmbassadorCard } from '@/components/ambassador/AmbassadorCard';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -460,8 +460,25 @@ export default function ProfilePage() {
         </div>
       </form>
 
-      {/* Programme Ambassadeurs */}
-      <AmbassadorCard profile={profile} onProfileUpdated={refreshProfile} />
+      {/* Accès dédié Programme Ambassadeurs */}
+      <Link
+        href="/ambassadeur"
+        className="flex items-center justify-between gap-3 bg-white hover:border-primary/40 rounded-2xl sm:rounded-3xl border border-slate-200/80 p-4 sm:p-5 transition-colors"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-primary-light text-primary flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-heading font-bold text-sm text-slate-900">
+              Programme Ambassadeurs
+            </p>
+            <p className="text-xs text-slate-500 truncate">
+              Ouvrir votre espace parrainage et suivre vos points Sargal →
+            </p>
+          </div>
+        </div>
+      </Link>
     </div>
   );
 }

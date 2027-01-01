@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Award,
   Camera,
   Check,
   Crown,
@@ -155,7 +156,7 @@ interface SellerLeaderboardRow {
 export function SellerDashboardClient() {
   const router = useRouter();
   const { user, profile, authLoading, setAuthModalOpen, refreshProfile, signOut } = useApp();
-  const [tab, setTab] = useState<'overview' | 'products' | 'orders' | 'reviews' | 'ranking' | 'add' | 'plans' | 'profile'>('overview');
+  const [tab, setTab] = useState<'overview' | 'products' | 'orders' | 'reviews' | 'ranking' | 'ambassador' | 'add' | 'plans' | 'profile'>('overview');
   const [products, setProducts] = useState<SellerProduct[]>([]);
   const [orders, setOrders] = useState<SellerOrder[]>([]);
   const [reviews, setReviews] = useState<SellerReviewRow[]>([]);
@@ -604,6 +605,7 @@ export function SellerDashboardClient() {
     { id: 'orders', label: 'Commandes', icon: ShoppingBag, badge: orders.length },
     { id: 'reviews', label: 'Avis clients', icon: Star, badge: reviews.length || undefined },
     { id: 'ranking', label: 'Classement', icon: Trophy },
+    { id: 'ambassador', label: 'Ambassadeur', icon: Award },
     {
       id: 'add',
       label: editingProductId ? 'Modifier' : 'Publier',
@@ -1908,6 +1910,19 @@ export function SellerDashboardClient() {
             </div>
           );
         })()
+      ) : tab === 'ambassador' ? (
+        <div className="space-y-4 min-w-0 max-w-2xl">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-1">
+            <h2 className="font-heading font-extrabold text-base text-slate-900 flex items-center gap-2">
+              <Award className="w-4 h-4 text-primary" />
+              <span>Programme Ambassadeurs</span>
+            </h2>
+            <p className="text-xs text-slate-500">
+              Partagez votre lien de parrainage sur le campus pour cumuler des points Sargal chaque mois.
+            </p>
+          </div>
+          <AmbassadorCard profile={profile} onProfileUpdated={refreshProfile} />
+        </div>
       ) : (
         <div className="space-y-5 max-w-2xl min-w-0 w-full">
           {/* Logo boutique */}
@@ -2083,9 +2098,6 @@ export function SellerDashboardClient() {
               <span>Mettre à jour le mot de passe</span>
             </button>
           </form>
-
-          {/* Programme Ambassadeurs */}
-          <AmbassadorCard profile={profile} onProfileUpdated={refreshProfile} />
 
           {/* Carte Service client & Support WhatsApp bien visible */}
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
