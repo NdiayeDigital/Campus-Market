@@ -15,6 +15,7 @@ import {
   Eye,
   Handshake,
   Images,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -47,6 +48,7 @@ import {
   addCarouselSlide,
   addPartner,
   adminCreateAccount,
+  adminResetSellerPassword,
   approveSeller,
   approveSubscriptionPayment,
   broadcastPushNotification,
@@ -55,6 +57,7 @@ import {
   deleteProductAdmin,
   deleteSellerAccount,
   fetchActiveSellers,
+  fetchAdminDailyVisits,
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
   fetchAllProfilesAdmin,
@@ -317,6 +320,15 @@ export function SuperAdminDashboardClient() {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [metrics, setMetrics] = useState<Record<string, unknown>>({});
+  const [dailyVisits, setDailyVisits] = useState<{
+    today_visits: number;
+    today_unique: number;
+    yesterday_visits: number;
+    last_7_days_visits: number;
+    history: Array<Record<string, unknown>>;
+  }>({ today_visits: 0, today_unique: 0, yesterday_visits: 0, last_7_days_visits: 0, history: [] });
+  const [resettingPwdId, setResettingPwdId] = useState<string | null>(null);
+  const [tempResetPwd, setTempResetPwd] = useState<{ email: string; password: string } | null>(null);
   const [pendingSellers, setPendingSellers] = useState<SellerRow[]>([]);
   const [activeSellers, setActiveSellers] = useState<SellerRow[]>([]);
   const [allAccounts, setAllAccounts] = useState<AccountRow[]>([]);
@@ -447,6 +459,7 @@ export function SuperAdminDashboardClient() {
           popupsRes,
           reviewsRes,
           ambassadorsRes,
+          visitsRes,
         ] = await Promise.all([
           fetchGlobalMetrics().catch(() => ({})),
           fetchPendingSellers().catch(() => []),
@@ -488,6 +501,13 @@ export function SuperAdminDashboardClient() {
               ok: false as const,
               error: err instanceof Error ? err.message : 'Erreur chargement ambassadeurs.',
             })),
+          fetchAdminDailyVisits(7).catch(() => ({
+            today_visits: 0,
+            today_unique: 0,
+            yesterday_visits: 0,
+            last_7_days_visits: 0,
+            history: [],
+          })),
         ]);
 
         setMetrics((m as Record<string, unknown>) || {});
@@ -528,6 +548,9 @@ export function SuperAdminDashboardClient() {
           setAmbassadorsError(null);
         } else {
           setAmbassadorsError(ambassadorsRes.error);
+        }
+        if (visitsRes && typeof visitsRes === 'object') {
+          setDailyVisits(visitsRes);
         }
 
         const studentAds = Array.isArray(studentAdsRes?.data)
@@ -1200,6 +1223,43 @@ export function SuperAdminDashboardClient() {
                 </div>
               )}
 
+              {/* Bandeau statistiques de visites journalières */}
+              <section className="bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-heading font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-primary" />
+                    <span>Audience & visites</span>
+                  </h2>
+                  <span className="text-[11px] font-semibold text-slate-400">7 derniers jours</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                    <p className="text-[10px] font-semibold text-slate-500">Aujourd’hui</p>
+                    <p className="font-heading font-extrabold text-lg text-slate-900 tabular-nums mt-0.5">
+                      {dailyVisits.today_visits.toLocaleString('fr-FR')}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                    <p className="text-[10px] font-semibold text-slate-500">Visiteurs uniques</p>
+                    <p className="font-heading font-extrabold text-lg text-primary tabular-nums mt-0.5">
+                      {dailyVisits.today_unique.toLocaleString('fr-FR')}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                    <p className="text-[10px] font-semibold text-slate-500">Hier</p>
+                    <p className="font-heading font-extrabold text-lg text-slate-700 tabular-nums mt-0.5">
+                      {dailyVisits.yesterday_visits.toLocaleString('fr-FR')}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-primary-light border border-blue-200">
+                    <p className="text-[10px] font-semibold text-primary">Total 7 jours</p>
+                    <p className="font-heading font-extrabold text-lg text-primary tabular-nums mt-0.5">
+                      {dailyVisits.last_7_days_visits.toLocaleString('fr-FR')}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
               {/* Deux colonnes synthèse */}
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <section className="bg-white rounded-2xl lg:rounded-3xl border border-slate-200/80 overflow-hidden">
@@ -1766,15 +1826,50 @@ export function SuperAdminDashboardClient() {
                                       </button>
                                     </div>
                                   ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteAccountId(acc.id)}
-                                      aria-label={`Supprimer le compte ${displayName}`}
-                                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                      <span className="hidden sm:inline">Supprimer</span>
-                                    </button>
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={resettingPwdId === acc.id}
+                                        onClick={async () => {
+                                          setResettingPwdId(acc.id);
+                                          try {
+                                            const res = await adminResetSellerPassword(acc.id);
+                                            setTempResetPwd({
+                                              email: acc.email || displayName,
+                                              password: res.temporaryPassword,
+                                            });
+                                            notify('success', `Mot de passe réinitialisé pour ${displayName}.`);
+                                          } catch (err) {
+                                            notify(
+                                              'error',
+                                              err instanceof Error
+                                                ? err.message
+                                                : 'Impossible de réinitialiser le mot de passe.',
+                                            );
+                                          } finally {
+                                            setResettingPwdId(null);
+                                          }
+                                        }}
+                                        aria-label={`Réinitialiser le mot de passe de ${displayName}`}
+                                        title="Réinitialiser le mot de passe"
+                                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-primary hover:bg-primary-light text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                                      >
+                                        {resettingPwdId === acc.id ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <KeyRound className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteAccountId(acc.id)}
+                                        aria-label={`Supprimer le compte ${displayName}`}
+                                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        <span className="hidden sm:inline">Supprimer</span>
+                                      </button>
+                                    </div>
                                   )}
                                 </td>
                               </tr>
@@ -4067,6 +4162,42 @@ export function SuperAdminDashboardClient() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {tempResetPwd && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mot de passe temporaire"
+          className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[2px]"
+          onClick={() => setTempResetPwd(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-heading font-extrabold text-base text-slate-900 flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-primary shrink-0" />
+              <span>Mot de passe temporaire généré</span>
+            </h3>
+            <p className="text-xs text-slate-600">
+              Compte : <strong>{tempResetPwd.email}</strong>
+            </p>
+            <p className="font-mono font-extrabold text-base bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-900 select-all text-center">
+              {tempResetPwd.password}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Transmettez ce mot de passe en privé à l’utilisateur. Il ne sera plus affiché après fermeture.
+            </p>
+            <button
+              type="button"
+              onClick={() => setTempResetPwd(null)}
+              className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold cursor-pointer"
+            >
+              Fermer
+            </button>
           </div>
         </div>
       )}
