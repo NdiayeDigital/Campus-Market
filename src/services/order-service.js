@@ -178,6 +178,7 @@ export function buildOrderPayload({
  * @param {string} orderData.chambre - Chambre ou précision de lieu
  * @param {('cash'|'wave'|'om')} [orderData.paymentMethod='cash'] - Méthode de paiement choisie
  * @param {Array} orderData.items - Articles du panier ({ id, seller_id, price, quantity, title })
+ * @param {string} [orderData.website] - Champ honeypot anti-bot
  * @returns {Promise<{ success: boolean, reference: string, isOffline: boolean, error?: string }>}
  */
 export async function createOrder({
@@ -188,6 +189,7 @@ export async function createOrder({
     chambre,
     paymentMethod = 'cash',
     items = [],
+    website = '',
 }) {
     if (!items || items.length === 0) {
         throw new Error('Le panier est vide. Impossible de passer la commande.');
@@ -219,9 +221,38 @@ export async function createOrder({
     }
 
     if (!buyerId) {
-        const authErr = new Error('Veuillez créer un compte ou vous connecter avec votre email @univ-thies.sn pour passer commande.');
-        authErr.code = 'AUTH_REQUIRED';
-        throw authErr;
+        if (typeof fetch === 'undefined') {
+            const authErr = new Error('Connexion requise hors navigateur pour passer commande.');
+            authErr.code = 'AUTH_REQUIRED';
+            throw authErr;
+        }
+        const guestRes = await fetch('/api/create-guest-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                clientNom,
+                clientPrenom,
+                clientTelephone,
+                pavillon,
+                chambre,
+                paymentMethod,
+                items,
+                website,
+            }),
+        });
+        const guestBody = await guestRes.json().catch(() => ({}));
+        if (!guestRes.ok || !guestBody?.success) {
+            throw new Error(
+                guestBody?.error || 'Impossible d’enregistrer votre commande sans compte.',
+            );
+        }
+        clearCart();
+        return {
+            success: true,
+            reference: guestBody.reference,
+            isGuest: true,
+            isOffline: false,
+        };
     }
 
     // Les comptes amicale (organisations) ne peuvent pas passer de commande sur la plateforme

@@ -17,6 +17,7 @@ export function CheckoutModal() {
   const [telephone, setTelephone] = useState('');
   const [pavillon, setPavillon] = useState('');
   const [chambre, setChambre] = useState('');
+  const [website, setWebsite] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'wave' | 'om'>('cash');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -53,6 +54,7 @@ export function CheckoutModal() {
         chambre: chambre.trim(),
         paymentMethod,
         items: cart.cart,
+        website,
       });
       cart.clearCart();
       setSuccessRef(res.reference);
@@ -166,6 +168,24 @@ export function CheckoutModal() {
                 {error}
               </div>
             )}
+
+            {!profile && (
+              <div className="p-2.5 rounded-xl bg-primary-light/70 border border-blue-200/80 text-[11px] text-slate-700 leading-snug">
+                Commande rapide <strong>sans compte</strong>. Notez votre référence après validation — ou connectez-vous pour suivre vos commandes en direct.
+              </div>
+            )}
+
+            {/* Champ honeypot invisible anti-bot */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+              className="hidden"
+            />
 
             <div className="grid grid-cols-2 gap-3">
               <div>
