@@ -10,7 +10,7 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { cart, favorites, setSelectedProduct } = useApp();
+  const { cart, favorites, setSelectedProduct, setCartOpen } = useApp();
   const unavailable = isProductUnavailable(product);
   const fav = favorites.isFavorite(product.id);
 
@@ -41,6 +41,7 @@ export function ProductCard({ product }: ProductCardProps) {
     e.stopPropagation();
     if (unavailable) return;
     cart.addItem(product, 1);
+    setCartOpen(true);
   };
 
   const handleFav = (e: React.MouseEvent) => {
