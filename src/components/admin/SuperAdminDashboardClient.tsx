@@ -644,48 +644,14 @@ export function SuperAdminDashboardClient() {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (authLoading) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-16 text-center text-sm text-slate-500 flex flex-col items-center gap-3">
-        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-        <span>Chargement de la console SuperAdmin…</span>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (!authLoading && (!user || !isSuperAdmin)) {
+      router.replace('/');
+    }
+  }, [authLoading, user, isSuperAdmin, router]);
 
-  if (!user) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
-          <ShieldCheck className="w-7 h-7" />
-        </div>
-        <h1 className="font-heading font-extrabold text-xl text-slate-900">Console SuperAdmin</h1>
-        <p className="text-sm text-slate-500">
-          Connectez-vous avec un compte administrateur autorisé pour accéder au pilotage.
-        </p>
-        <button
-          type="button"
-          onClick={() => setAuthModalOpen(true)}
-          className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors"
-        >
-          Se connecter
-        </button>
-      </div>
-    );
-  }
-
-  if (!isSuperAdmin) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-16 text-center space-y-3">
-        <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
-          <Lock className="w-7 h-7" />
-        </div>
-        <h1 className="font-heading font-extrabold text-xl text-slate-900">Accès restreint</h1>
-        <p className="text-sm text-slate-600">
-          Cette console est strictement réservée aux comptes SuperAdmin.
-        </p>
-      </div>
-    );
+  if (authLoading || !user || !isSuperAdmin) {
+    return null;
   }
 
   const notify = (type: 'success' | 'error', text: string) => setFeedback({ type, text });
