@@ -35,7 +35,7 @@ assert.ok(adminSelectMigration.includes('CREATE POLICY "SuperAdmin Read Student 
 assert.ok(adminSelectMigration.includes('public.is_super_admin(auth.uid())'), 'La lecture complète doit rester limitée aux superadmins');
 assert.ok(!adminSelectMigration.includes('TO anon'), 'La migration ne doit pas élargir les permissions de lecture anonymes');
 
-const webhookSrc = fs.readFileSync('api/webhook-saspay.js', 'utf8');
+const webhookSrc = fs.readFileSync('server-api/webhook-saspay.js', 'utf8');
 console.assert(webhookSrc.includes("from('student_announcements')"), 'webhook-saspay.js doit supporter la confirmation de paiement sur student_announcements');
 
 const migrationSql = fs.readFileSync('database/migration_student_ads_payment_carousel.sql', 'utf8');

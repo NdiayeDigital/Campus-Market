@@ -7,8 +7,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createWebhookHandler } from '../api/webhook-saspay.js';
-import { createSubscriptionCheckoutHandler } from '../api/create-subscription-checkout.js';
+import { createWebhookHandler } from '../server-api/webhook-saspay.js';
+import { createSubscriptionCheckoutHandler } from '../server-api/create-subscription-checkout.js';
 import { scanContentForSecrets, runSecretScan } from '../scripts/verify-no-secrets.js';
 
 const __filename = fileURLToPath(import.meta.url);

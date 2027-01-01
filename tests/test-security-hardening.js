@@ -13,12 +13,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createSendOrderPushHandler } from '../api/send-order-push.js';
-import { createSubscriptionCheckoutHandler } from '../api/create-subscription-checkout.js';
-import { createVerifyPaymentHandler } from '../api/verify-payment.js';
-import { createGetR2UploadUrlHandler } from '../api/get-r2-upload-url.js';
-import { createAdminResetPasswordHandler, generateTemporaryPassword } from '../api/admin-reset-password.js';
-import { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
+import { createSendOrderPushHandler } from '../server-api/send-order-push.js';
+import { createSubscriptionCheckoutHandler } from '../server-api/create-subscription-checkout.js';
+import { createVerifyPaymentHandler } from '../server-api/verify-payment.js';
+import { createGetR2UploadUrlHandler } from '../server-api/get-r2-upload-url.js';
+import { createAdminResetPasswordHandler, generateTemporaryPassword } from '../server-api/admin-reset-password.js';
+import { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../server-api/admin-broadcast-push.js';
 import { validatePasswordStrength, sanitizeSafeUrl } from '../src/utils/security.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -435,7 +435,7 @@ function collectJsFiles(dir) {
 
 const appJsFiles = [
     ...collectJsFiles(path.join(rootDir, 'src')),
-    ...collectJsFiles(path.join(rootDir, 'api')),
+    ...collectJsFiles(path.join(rootDir, 'server-api')),
 ];
 
 for (const file of appJsFiles) {
@@ -536,7 +536,7 @@ assert.equal(replayReq2.getStatus(), 200);
 assert.equal(replayReq2.getBody()?.deduplicated, true, 'Le rejeu immédiat sur send-order-push doit être dédupliqué');
 assert.equal(replayPushCalls, 1, 'Aucune seconde notification ne doit être envoyée lors du rejeu');
 
-const broadcastSrc = fs.readFileSync(path.join(rootDir, 'api', 'admin-broadcast-push.js'), 'utf8');
+const broadcastSrc = fs.readFileSync(path.join(rootDir, 'server-api', 'admin-broadcast-push.js'), 'utf8');
 assert.ok(broadcastSrc.includes('PUSH_BATCH_SIZE') && broadcastSrc.includes('Promise.allSettled'), 'Broadcast push doit envoyer par lots');
 assert.ok(broadcastSrc.includes("from('audit_logs').insert"), 'Broadcast push doit tracer dans audit_logs');
 console.log('✅ [STRIDE] sanitizeSafeUrl, anti-rejeu send-order-push, batching & audit_logs broadcast validés !');

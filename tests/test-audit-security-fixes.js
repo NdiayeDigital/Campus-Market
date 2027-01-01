@@ -4,8 +4,8 @@
  */
 
 import crypto from 'node:crypto';
-import adminResetHandler from '../api/admin-reset-password.js';
-import webhookHandler from '../api/webhook-saspay.js';
+import adminResetHandler from '../server-api/admin-reset-password.js';
+import webhookHandler from '../server-api/webhook-saspay.js';
 
 console.log('🛡️ Lancement des tests de validation des correctifs de sécurité...\n');
 

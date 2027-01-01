@@ -33,7 +33,7 @@ console.log('✅ [main.js] Enregistrement résilient et sans race-condition vali
 
 // 2. Contrôle de l'API Serverless send-order-push.js
 console.log('\n--- 2. Contrôle Serverless API (api/send-order-push.js) ---');
-const sendPushJs = fs.readFileSync(path.join(rootDir, 'api/send-order-push.js'), 'utf-8');
+const sendPushJs = fs.readFileSync(path.join(rootDir, 'server-api/send-order-push.js'), 'utf-8');
 assert.ok(
     sendPushJs.includes('BHqBPmVryy2hCYhoRicHjMK-mKP7d211SBwUOVaVxnXBU52ljxIAPCNGuw9fMJjqqC9O_iaBvhNgpoyALrci3w4'),
     "api/send-order-push.js doit inclure la clé publique VAPID de secours pour tolérer l'absence de variable d'environnement sur Node"

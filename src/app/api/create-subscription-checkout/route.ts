@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import handler from '../../../../api/create-subscription-checkout.js';
+import handler from '../../../../server-api/create-subscription-checkout.js';
 import { runLegacyApiHandler } from '@/lib/server/nextjs-route-adapter';
 
 export const runtime = 'nodejs';

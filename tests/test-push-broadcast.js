@@ -19,7 +19,7 @@ import {
     fetchPushBroadcasts,
     fetchPushSubscribersCount,
 } from '../src/services/admin-service.js';
-import broadcastHandler, { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../api/admin-broadcast-push.js';
+import broadcastHandler, { createAdminBroadcastPushHandler, sanitizeBroadcastUrl } from '../server-api/admin-broadcast-push.js';
 
 console.log('🧪 Démarrage des tests du Studio de Diffusion Push SuperAdmin...');
 
@@ -147,7 +147,7 @@ assert.ok(/authentification|jeton/i.test(postResponse.error), 'Message d\'erreur
 console.log('✅ [Serverless API Security] Protection 405 et 401 Bearer Token validées !');
 
 // Test 5.3: Vérification de l'enregistrement systématique dans push_broadcasts (y compris avec 0 abonné)
-const apiBroadcastFile = fs.readFileSync(path.resolve('api/admin-broadcast-push.js'), 'utf8');
+const apiBroadcastFile = fs.readFileSync(path.resolve('server-api/admin-broadcast-push.js'), 'utf8');
 assert.ok(apiBroadcastFile.includes(".from('push_broadcasts').insert("), 'L\'API doit insérer dans push_broadcasts');
 assert.ok(apiBroadcastFile.includes('.select()'), 'L\'API doit sélectionner et retourner la ligne insérée');
 assert.ok(apiBroadcastFile.includes('broadcast: savedBroadcast'), 'L\'API doit retourner l\'objet broadcast dans la réponse');

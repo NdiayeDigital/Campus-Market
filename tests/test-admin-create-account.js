@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createAdminCreateAccountHandler } from '../api/admin-create-account.js';
+import { createAdminCreateAccountHandler } from '../server-api/admin-create-account.js';
 
 console.log('🧪 Démarrage des tests sécurité : Création de compte Admin & Suspension...');
 

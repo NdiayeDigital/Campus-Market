@@ -12,9 +12,9 @@ import {
     computeSubscriptionStatus,
 } from '../src/config/subscription.js';
 
-import createCheckoutHandler from '../api/create-subscription-checkout.js';
-import verifyPaymentHandler from '../api/verify-payment.js';
-import webhookHandler from '../api/webhook-saspay.js';
+import createCheckoutHandler from '../server-api/create-subscription-checkout.js';
+import verifyPaymentHandler from '../server-api/verify-payment.js';
+import webhookHandler from '../server-api/webhook-saspay.js';
 
 console.log('🚀 Démarrage de la suite de tests Free Tier & SasPay...\n');
 

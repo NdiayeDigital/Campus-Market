@@ -6,7 +6,7 @@ import { SUPPORT_CONFIG } from '../src/config/support.js';
 import { changeSellerPassword } from '../src/services/seller-service.js';
 import { adminResetSellerPassword } from '../src/services/admin-service.js';
 import { createForcePasswordChangeModal } from '../src/components/seller/ForcePasswordChangeModal.js';
-import { generateTemporaryPassword } from '../api/admin-reset-password.js';
+import { generateTemporaryPassword } from '../server-api/admin-reset-password.js';
 
 console.log('🧪 Démarrage des tests de réinitialisation de mot de passe vendeur...\n');
 

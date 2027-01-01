@@ -50,7 +50,7 @@ console.log('✅ [ServiceWorker] Prise en charge du cache Cloudflare R2 et purge
 // 6. Test de présence du script de migration SQL et de l'endpoint serverless
 const sqlPath = path.resolve(process.cwd(), 'database/migration_cloudflare_r2_urls.sql');
 console.assert(fs.existsSync(sqlPath), 'Échec: Le script SQL de migration doit exister');
-const apiPath = path.resolve(process.cwd(), 'api/get-r2-upload-url.js');
+const apiPath = path.resolve(process.cwd(), 'server-api/get-r2-upload-url.js');
 console.assert(fs.existsSync(apiPath), 'Échec: L\'endpoint /api/get-r2-upload-url.js doit exister');
 console.log('✅ [Infrastructure] Scripts de migration et endpoint serverless R2 validés !');
 

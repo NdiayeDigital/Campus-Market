@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import handler from '../../../../api/webhook-saspay.js';
+import handler from '../../../../server-api/webhook-saspay.js';
 import { runLegacyApiHandler } from '@/lib/server/nextjs-route-adapter';
 
 export const runtime = 'nodejs';

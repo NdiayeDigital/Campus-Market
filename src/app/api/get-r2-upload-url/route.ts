@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import handler from '../../../../api/get-r2-upload-url.js';
+import handler from '../../../../server-api/get-r2-upload-url.js';
 import { runLegacyApiHandler } from '@/lib/server/nextjs-route-adapter';
 
 export const runtime = 'nodejs';
